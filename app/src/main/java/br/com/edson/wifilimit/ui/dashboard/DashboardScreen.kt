@@ -75,7 +75,20 @@ fun DashboardScreen(
                     Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("Rede e família • " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                TextButton(onClick = toggleTheme) { Text(if (state.dark) "Claro" else "Escuro") }
+                FilledTonalIconButton(
+                    onClick = toggleTheme,
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    ),
+                ) {
+                    Icon(
+                        painterResource(if (state.dark) R.drawable.ic_theme_sun else R.drawable.ic_theme_moon),
+                        contentDescription = if (state.dark) "Ativar tema claro" else "Ativar tema escuro",
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
             }
             Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
