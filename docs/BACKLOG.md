@@ -65,3 +65,6 @@
 
 - [x] 0.10.1: login nativo sem adornos do firmware, consentimento de armazenamento ao entrar, navegação Android e espelhamento voluntário de telas não sensíveis; testes e prévia visual aprovados.
 - [ ] Validar login nativo no ZTE real e espelhamento/prints no Samsung; confirmar recuperação automática e Sair sem mudar regras.
+
+- [x] 0.10.2: padronizar botões e card de espelhamento; seta à direita; Meu Wi-Fi; registrar Design System aprovado.
+- [ ] Validar tela inicial e Meu Wi-Fi no aparelho; depois continuar revisão por tela, preservando o login aprovado.

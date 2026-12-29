@@ -142,3 +142,10 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - [Prévia visual isolada](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52630616261): 1 teste aprovado e captura de componente nativo vazio nos dois temas, inspecionada; nenhum dado real. Código produtivo idêntico ao testado no emulador anterior; apenas teste e workflows foram ajustados para exportação.
 - [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52630146607): APK exato 0.10.1 instalado por cima de 0.10.0 e coexistência normal, versionCode 22. SHA-256 `bf66805f106ecc613868ecb5a135ac82675ea59a3821876002177e0daa603d0b`, 9.826.095 bytes. Certificado original, alinhamento e 131 entradas de payload verificados.
 - Validação física: aparência e autenticação reais no ZTE, persistência ao voltar, Sair e espelhamento pelo Vincular ao Celular continuam pendentes.
+
+
+### 0.10.2 — refinamento visual da entrada
+- Botões principais com superfície, gradiente, ripple e entrada alinhados à mesma geometria; chevron à direita nos cards de navegação; card de espelhamento harmonizado. Rótulo Meu Wi-Fi no card, tela de roteador e painel. Componente nativo de login 0.10.1 preservado, conforme aprovação visual do usuário.
+- [CI de verificação](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52633274405): Android, backend, DOM do ZTE e manifesto aprovados.
+- [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52633274451): 8 testes, 0 falhas/erros/skips, incluindo uniformidade vertical do gradiente, altura e largura das ações de entrada em ambos os temas, consentimento, privacidade do espelhamento, roteador e VPN.
+- [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52634376006): APK exato 0.10.2 instalado sobre 0.10.1, coexistência com normal confirmada, versionCode 23. SHA-256 `0d87815f259fa822c79a0017a8010067b2e4371acc1cfaecb3aebb44d5219c2c`, 9.826.095 bytes. Certificado original, alinhamento e 131 entradas de payload verificados.

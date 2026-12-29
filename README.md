@@ -117,3 +117,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 ### Laboratório 0.10.1-alpha01 — login nativo e espelhamento de teste
 
 [Baixar APK de laboratório 0.10.1](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.10.1-Laboratorio.apk) — versionCode 22, certificado original. Tela nativa no Pure Neon com usuário, senha e um único botão Entrar, sem marca ZTE, idioma ou ações duplicadas. A opção de salvar é solicitada no momento de entrar; credenciais só são persistidas após confirmação real do painel e mediante consentimento. Formulários desconhecidos ou com verificações adicionais usam o painel original, sem contornar desafios. Voltar usa o sistema Android. Espelhar para testes é opção voluntária e temporária do Laboratório; libera a entrada e a tela de login vazia, mas protege credenciais/invites e o login durante edição. Capturas visuais do componente vazio, testes Android e atualização exata aprovados; teste no ZTE físico pendente.
+
+
+### Laboratório 0.10.2-alpha01 — consistência visual e tela Meu Wi-Fi
+
+[Baixar APK de laboratório 0.10.2](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.10.2-Laboratorio.apk) — versionCode 23, assinatura original. Ação primária Pure Neon com uma única superfície arredondada e gradiente uniforme, setas à direita nas ações de navegação, card de espelhamento alinhado à identidade dos demais cartões. Modo doméstico nomeado Meu Wi-Fi, sem modificar o login nativo aprovado na 0.10.1 nem alterar as regras de rede. [Design System aprovado](docs/DESIGN_SYSTEM.md) registra as cores, componentes e critérios de validação. Testes Android e atualização exata aprovados; aparência física da nova versão ainda precisa de validação.
