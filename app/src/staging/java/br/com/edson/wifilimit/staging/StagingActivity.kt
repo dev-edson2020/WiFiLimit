@@ -208,13 +208,13 @@ class StagingActivity : ComponentActivity() {
                 style = MaterialTheme.typography.labelMedium)
             if (role == null && entryMode == EntryMode.CHOOSE) {
                 Text("Como deseja usar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                LabModeCard(R.drawable.ic_pure_router, "Wi-Fi de casa",
+                LabModeCard(R.drawable.ic_pure_wifi_home, "Wi-Fi de casa",
                     "Gerencie o roteador compatível, sem instalar nos outros aparelhos.",
                     "Detectar roteador") {
                     gateway = NetworkReader.read(this@StagingActivity).routerAddress
                     entryMode = EntryMode.ROUTER
                 }
-                LabModeCard(R.drawable.ic_pure_shield, "Qualquer Wi-Fi",
+                LabModeCard(R.drawable.ic_pure_wifi_shield, "Qualquer Wi-Fi",
                     "Limite diário e controle familiar dentro ou fora de casa.", "Controle familiar") {
                     entryMode = EntryMode.FAMILY
                 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.View
 import android.widget.ScrollView
 import androidx.compose.ui.test.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,6 +61,13 @@ class RouterCardsTest {
             }
             toggle(1).assertIsOff()
             toggle(4).assertIsOn()
+            fun iconColor(i: Int): Int {
+                val image = requireNotNull(compose.onNodeWithTag("router_wifi_icon_$i",useUnmergedTree=true)
+                    .captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888,false))
+                return image.getPixel(4,image.height/2)
+            }
+            assertEquals(if (dark) 0xff0a2720.toInt() else 0xffdff8e9.toInt(), iconColor(0))
+            assertEquals(if (dark) 0xff34141d.toInt() else 0xfffbe6eb.toInt(), iconColor(3))
             scenario.onActivity { interactivity.invoke(cards,true,"fixture-1",true) }
             compose.onNodeWithText("Confirmando alteração…").assertIsDisplayed()
             toggle(1).assertIsOn().assertIsNotEnabled()

@@ -90,7 +90,7 @@ class RemoteLabTest {
             adapter.click()
             ui.waitForIdle()
             visible("Roteador da rede atual")
-            assertFalse(ui.hasObject(By.text("Entrar e salvar login")))
+            assertFalse(ui.hasObject(By.text("Entrar e lembrar senha")))
 
             ui.pressBack()
             visible("Controle familiar").click()
@@ -204,6 +204,9 @@ class RemoteLabTest {
         val save = type.getDeclaredMethod("save",String::class.java,JSONObject::class.java).apply { isAccessible = true }
         val load = type.getDeclaredMethod("load",String::class.java).apply { isAccessible = true }
         val clear = type.getDeclaredMethod("clear").apply { isAccessible = true }
+        val auto = type.getDeclaredMethod("loadForAutomaticLogin",String::class.java).apply { isAccessible = true }
+        val suspendAuto = type.getDeclaredMethod("suspendAutomaticLogin",String::class.java).apply { isAccessible = true }
+        val resumeAuto = type.getDeclaredMethod("resumeAutomaticLogin",String::class.java).apply { isAccessible = true }
         val identity = type.getDeclaredMethod("networkId",String::class.java,String::class.java).apply { isAccessible = true }
         val first = identity.invoke(null,"Rede-fictícia","02:11:22:33:44:55") as String
         val other = identity.invoke(null,"Outra rede","02:11:22:33:44:56") as String
@@ -214,6 +217,14 @@ class RemoteLabTest {
             assertNull(identity.invoke(null,"Rede-fictícia","02:00:00:00:00:00"))
             assertEquals(true,save.invoke(vault,first,value))
             assertNotNull(load.invoke(vault,first))
+            assertNotNull(auto.invoke(vault,first))
+            suspendAuto.invoke(vault,first)
+            assertNull("Sair impede nova entrada automática",auto.invoke(vault,first))
+            assertNotNull("A credencial criptografada não é apagada ao sair",load.invoke(vault,first))
+            val reopenedVault=ctor.newInstance(target)
+            assertNull("Bloqueio automático sobrevive à recriação",auto.invoke(reopenedVault,first))
+            resumeAuto.invoke(reopenedVault,first)
+            assertNotNull(auto.invoke(reopenedVault,first))
             assertEquals(value.getString("senha"),(load.invoke(vault,first) as JSONObject).getString("senha"))
             assertNull(load.invoke(vault,other))
             val stored = requireNotNull(prefs.getString(first,null))

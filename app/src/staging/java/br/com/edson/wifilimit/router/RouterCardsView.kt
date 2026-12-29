@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,16 +90,23 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             row.state == "ligado" -> colors.error
                             else -> pure.positive
                         }
+                        val iconConfirmed = known && !editing && row.kind == "internet" && row.editable
+                        val iconTint = if (iconConfirmed) tint else colors.secondary
+                        val iconBackground = when {
+                            !iconConfirmed -> colors.primaryContainer
+                            row.state == "ligado" -> pure.negativeContainer
+                            else -> pure.positiveContainer
+                        }
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
                             border = BorderStroke(1.dp, colors.outlineVariant)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(44.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
+                                    .background(iconBackground), contentAlignment = Alignment.Center) {
                                     Icon(painterResource(R.drawable.ic_pure_wifi), null,
-                                        tint = colors.secondary, modifier = Modifier.size(27.dp))
+                                        tint = iconTint, modifier = Modifier.size(27.dp))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

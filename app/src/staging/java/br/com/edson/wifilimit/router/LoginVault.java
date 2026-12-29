@@ -55,7 +55,7 @@ final class LoginVault {
             cipher.updateAAD(network.getBytes(StandardCharsets.UTF_8));
             byte[] encrypted=cipher.doFinal(login.toString().getBytes(StandardCharsets.UTF_8));
             return prefs.edit().putString(network,Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+"."+
-                Base64.encodeToString(encrypted,Base64.NO_WRAP)).commit();
+                Base64.encodeToString(encrypted,Base64.NO_WRAP)).remove("paused_"+network).commit();
         } catch (Exception e) { return false; }
     }
     JSONObject load(String network) {
@@ -71,6 +71,16 @@ final class LoginVault {
             cipher.updateAAD(network.getBytes(StandardCharsets.UTF_8));
             return new JSONObject(new String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),StandardCharsets.UTF_8));
         } catch (Exception e) { return null; }
+    }
+    JSONObject loadForAutomaticLogin(String network) {
+        if (network == null || prefs.getBoolean("paused_"+network,false)) return null;
+        return load(network);
+    }
+    void suspendAutomaticLogin(String network) {
+        if (network != null) prefs.edit().putBoolean("paused_"+network,true).commit();
+    }
+    void resumeAutomaticLogin(String network) {
+        if (network != null) prefs.edit().remove("paused_"+network).apply();
     }
     void clear() {
         prefs.edit().clear().commit();

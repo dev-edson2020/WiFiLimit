@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class RouterActivity extends ComponentActivity {
     private static final String HOME = RouterScope.HOME;
+    private static final RouterSessionLease COOKIE_LEASE = new RouterSessionLease();
     private int INK=0xfff8fbff, TEAL=0xff28caff, MUTED=0xffaab7c8, BG=0xff030406, PANEL=0xff0d131c;
     private boolean dark=true, manualPanel;
     private Button manageRules;
@@ -52,6 +53,8 @@ public final class RouterActivity extends ComponentActivity {
     private String pendingNetwork;
     private long pendingLoginAt;
     private boolean autoTried;
+    private Network awaitingSavePermission;
+    private boolean savePermissionGranted;
     private static final int WIFI_ID_PERMISSION = 41;
     private JSONArray lastConfirmedRows;
     private boolean pendingVisual;
@@ -145,13 +148,15 @@ public final class RouterActivity extends ComponentActivity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_wifilimit);
         header.addView(icon,dp(38),dp(38));
-        TextView title = label("WiFi Limit",20,INK,true);
+        TextView title = label("WiFi Limit",19,INK,true);
         title.setPadding(dp(8),0,0,0);
         header.addView(title,weight());
-        logout = action("Sair",false);
+        logout = headerAction("Sair",R.drawable.ic_pure_logout);
         logout.setOnClickListener(v -> signOut());
-        header.addView(logout);
-        Button back=action("Voltar",false);
+        LinearLayout.LayoutParams logoutParams = new LinearLayout.LayoutParams(-2,-2);
+        logoutParams.rightMargin=dp(6);
+        header.addView(logout,logoutParams);
+        Button back=headerAction("Voltar",R.drawable.ic_pure_back);
         back.setOnClickListener(v -> finish());
         header.addView(back);
         root.addView(header);
@@ -160,19 +165,20 @@ public final class RouterActivity extends ComponentActivity {
         routerSubtitle.setVisibility(View.GONE);
         root.addView(routerSubtitle);
         tools = row();
-        status = label("Preparando…",15,MUTED,false);
+        status = label("Preparando…",14,MUTED,false);
         status.setPadding(0,dp(8),dp(6),dp(8));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         tools.addView(status,weight());
         refreshButton = action("Atualizar",true);
         refreshButton.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x331687ff),
-                neonShape(dark?0xff0c2b58:0xffdceaff,0,16),null));
+                neonShape(dark?0xff0c2b58:0xffdceaff,dark?0xff24619b:0xffb7d6ff,14),null));
 
-        refreshButton.setCompoundDrawablePadding(dp(7));
+        attachIcon(refreshButton,R.drawable.ic_pure_refresh,TEAL,18);
+        refreshButton.setTypeface(Typeface.DEFAULT_BOLD);
         refreshButton.setOnClickListener(v -> refresh());
         tools.addView(refreshButton);
-        tools.setPadding(0,dp(4),0,dp(4));
+        tools.setPadding(0,dp(5),0,dp(14));
         root.addView(tools);
         manageRules=action("Gerenciar regras",true);
         manageRules.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -181,7 +187,7 @@ public final class RouterActivity extends ComponentActivity {
         manageRules.setOnClickListener(v -> toggleManualPanel());
         manageRules.setVisibility(View.GONE);
         LinearLayout.LayoutParams manageLayout = new LinearLayout.LayoutParams(-1,-2);
-        manageLayout.bottomMargin = dp(8);
+        manageLayout.bottomMargin = dp(10);
         root.addView(manageRules,manageLayout);
         versionName = installedVersion();
         versionLabel = label("v"+versionName,12,MUTED,false);
@@ -205,7 +211,7 @@ public final class RouterActivity extends ComponentActivity {
         loginOptions.addView(loginAppearance);
         loginOptions.setVisibility(View.GONE);
         root.addView(loginOptions);
-        rememberAction = action("Entrar e salvar login",true);
+        rememberAction = action("Entrar e lembrar senha",true);
         rememberAction.setVisibility(View.GONE);
         rememberAction.setOnClickListener(v -> saveEnteredLogin());
         root.addView(rememberAction);
@@ -260,6 +266,26 @@ public final class RouterActivity extends ComponentActivity {
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x221687ff), rounded(primary?PANEL:0x00000000), null));
         return b;
     }
+    private void attachIcon(Button button,int resource,int color,int size) {
+        android.graphics.drawable.Drawable icon = getDrawable(resource);
+        if (icon==null) return;
+        icon=icon.mutate();
+        icon.setTint(color);
+        icon.setBounds(0,0,dp(size),dp(size));
+        button.setCompoundDrawablesRelative(icon,null,null,null);
+        button.setCompoundDrawablePadding(dp(5));
+    }
+    private Button headerAction(String title,int resource) {
+        Button button=action(title,false);
+        button.setTextSize(12);
+        button.setTextColor(INK);
+        button.setPadding(dp(8),0,dp(8),0);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x221687ff),
+                neonShape(PANEL,dark?0xff1d2632:0xffdce5f1,12),null));
+        attachIcon(button,resource,TEAL,15);
+        return button;
+    }
     private void showLoginOptions() {
         if (session.screen != Session.Screen.LOGIN) return;
         new android.app.AlertDialog.Builder(this)
@@ -286,7 +312,11 @@ public final class RouterActivity extends ComponentActivity {
     }
 
     private String currentWifiId() {
-        if (!wifi() || checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        return wifi() ? wifiIdentity(pinnedNetwork) : null;
+    }
+    private String wifiIdentity(Network candidate) {
+        if (candidate==null || !candidate.equals(supportedNetwork()) ||
+                checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return null;
         try {
             android.net.wifi.WifiManager manager = (android.net.wifi.WifiManager)
@@ -302,9 +332,13 @@ public final class RouterActivity extends ComponentActivity {
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             new android.app.AlertDialog.Builder(this).setTitle("Lembrar login neste Wi-Fi")
                 .setMessage("A senha fica criptografada neste celular. O Android exige permissão de localização precisa para reconhecer o Wi-Fi autorizado e evitar preencher a senha em outra rede. Use apenas seu Wi-Fi de confiança; o painel do roteador usa HTTP local. Nenhuma localização é enviada.")
-                .setPositiveButton("Continuar",(d,w)->requestPermissions(new String[]{
-                    android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                    android.Manifest.permission.ACCESS_FINE_LOCATION},WIFI_ID_PERMISSION))
+                .setPositiveButton("Continuar",(d,w)->{
+                    awaitingSavePermission=pinnedNetwork;
+                    savePermissionGranted=false;
+                    requestPermissions(new String[]{
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                        android.Manifest.permission.ACCESS_FINE_LOCATION},WIFI_ID_PERMISSION);
+                })
                 .setNegativeButton("Cancelar",null).show();
             return;
         }
@@ -335,8 +369,24 @@ public final class RouterActivity extends ComponentActivity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result) {
         super.onRequestPermissionsResult(code,permissions,result);
-        if (code==WIFI_ID_PERMISSION && currentWifiId()!=null)
-            Toast.makeText(this,"Toque novamente em Entrar e salvar login.",Toast.LENGTH_LONG).show();
+        if (code==WIFI_ID_PERMISSION) {
+            savePermissionGranted=checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                ==android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (savePermissionGranted) resumeSaveAfterPermission();
+            else {
+                awaitingSavePermission=null;
+                Toast.makeText(this,"Login manual continua disponível.",Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+    private void resumeSaveAfterPermission() {
+        if (!savePermissionGranted || !active || awaitingSavePermission==null) return;
+        Network requested=awaitingSavePermission;
+        awaitingSavePermission=null;
+        savePermissionGranted=false;
+        if (requested.equals(pinnedNetwork) && wifi() && session.screen==Session.Screen.LOGIN) {
+            saveEnteredLogin();
+        }
     }
     private void submitLogin(JSONObject credentials,String networkId,boolean auto) {
         if (web==null || !active || !networkId.equals(currentWifiId())
@@ -361,7 +411,7 @@ public final class RouterActivity extends ComponentActivity {
         if (autoTried || pendingLogin!=null || !active || web==null || session.screen!=Session.Screen.LOGIN) return;
         String networkId=currentWifiId();
         if (networkId==null) return;
-        JSONObject login=vault.load(networkId);
+        JSONObject login=vault.loadForAutomaticLogin(networkId);
         if (login==null) return;
         autoTried=true; // one attempt per login challenge; failed credentials never loop
         status.setText("Entrando com o login salvo…");
@@ -378,6 +428,7 @@ public final class RouterActivity extends ComponentActivity {
             boolean saved=vault.save(pendingNetwork,pendingLogin);
             Toast.makeText(this,saved?"Login salvo neste Wi-Fi":"Não foi possível salvar o login.",Toast.LENGTH_LONG).show();
         }
+        vault.resumeAutomaticLogin(currentWifiId());
         clearPendingLogin();
         autoTried=false;
     }
@@ -475,6 +526,12 @@ public final class RouterActivity extends ComponentActivity {
         return active && n!=null && n.equals(pinnedNetwork) && !clearingCookies;
     }
     private void invalidateNetwork() {
+        invalidateNetwork(false);
+    }
+    private void invalidateNetwork(boolean preserveVerifiedLease) {
+        if (!preserveVerifiedLease) COOKIE_LEASE.clear();
+        awaitingSavePermission=null;
+        savePermissionGranted=false;
         pinnedNetwork=null;
         manualPanel=false;
         clearPendingLogin();
@@ -501,6 +558,7 @@ public final class RouterActivity extends ComponentActivity {
                 retryDocument = false;
                 renderScreen();
                 poll(epoch);
+                resumeSaveAfterPermission();
             } else {
                 refresh();
                 returningWithSession = session.authenticated;
@@ -520,9 +578,11 @@ public final class RouterActivity extends ComponentActivity {
     }
     @Override protected void onDestroy() {
         if (network != null) try { network.unregisterNetworkCallback(watch); } catch (RuntimeException ignored) {}
+        // Do not clear authenticated cookies on Voltar or Activity recreation.
+        // The isolated process never opens a WebView on a new network before
+        // checking COOKIE_LEASE (or clearing all cookies).
         destroyPanel();
         pinnedNetwork=null;
-        CookieManager.getInstance().removeAllCookies(null);
         super.onDestroy();
     }
     private void cancelRead() {
@@ -544,6 +604,10 @@ public final class RouterActivity extends ComponentActivity {
     private void signOut() {
         if (exiting) return;
         exiting = true;
+        COOKIE_LEASE.clear();
+        vault.suspendAutomaticLogin(currentWifiId());
+        awaitingSavePermission=null;
+        savePermissionGranted=false;
         manualPanel=false;
         restorePendingVisual();
         clearPendingLogin();
@@ -557,6 +621,7 @@ public final class RouterActivity extends ComponentActivity {
         if (autofill != null) autofill.cancel();
         destroyPanel();
         CookieManager.getInstance().removeAllCookies(done -> {
+            CookieManager.getInstance().flush();
             if (isDestroyed() || isFinishing()) return;
             exiting = false;
             retryDocument = false;
@@ -587,13 +652,26 @@ public final class RouterActivity extends ComponentActivity {
             return;
         }
         if (!candidate.equals(pinnedNetwork)) {
-            invalidateNetwork();
+            // Only a fresh Activity on the exact authenticated Android network
+            // can reuse cookies. A live network change always clears them.
+            boolean reuse = pinnedNetwork==null && web==null &&
+                COOKIE_LEASE.matches(candidate.getNetworkHandle(),wifiIdentity(candidate),SystemClock.elapsedRealtime());
+            invalidateNetwork(reuse);
             pinnedNetwork=candidate;
+            if (reuse) {
+                returningWithSession=true;
+                documentRetried=false;
+                verifyAfterNavigation=false;
+                retryDocument=false;
+                startRead(); // authenticated state is proved again by the real router.
+                return;
+            }
             clearingCookies=true;
             session.begin();
             status.setText("Preparando conexão segura com o roteador…");
             renderScreen();
             CookieManager.getInstance().removeAllCookies(done -> {
+                CookieManager.getInstance().flush();
                 clearingCookies=false;
                 if (isDestroyed() || isFinishing() || !active) return;
                 if (!candidate.equals(supportedNetwork()) || !candidate.equals(pinnedNetwork)) {
@@ -765,6 +843,7 @@ public final class RouterActivity extends ComponentActivity {
                     if (waited>=30_000L || (login && waited>=8_000L)) clearPendingLogin();
                 }
                 if (session.screen != Session.Screen.LOGIN && session.form(login,web.getProgress()==100)) {
+                    COOKIE_LEASE.clear();
                     cards.clearRows();
                     lastConfirmedRows=null;
                     pendingVisual=false;
@@ -957,6 +1036,9 @@ public final class RouterActivity extends ComponentActivity {
         lastConfirmedRows=rows;
         renderRows(rows);
         session.cards();
+        if (wifi()) {
+            COOKIE_LEASE.confirm(pinnedNetwork.getNetworkHandle(),currentWifiId(),SystemClock.elapsedRealtime());
+        }
         confirmSavedLogin();
         renderScreen();
     }
