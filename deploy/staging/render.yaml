@@ -1,0 +1,27 @@
+# Closed free staging, never commercial production.
+# Database must be provisioned separately and exclusively for WiFi Limit.
+# Only the scoped family_api connection and hashed staging identities go here.
+services:
+  - type: web
+    name: wifilimit-family-staging
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: backend/family
+    buildCommand: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    startCommand: npm run start:staging
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: FAMILY_STAGING_ENABLED
+        value: "true"
+      - key: FAMILY_BEHIND_TLS_PROXY
+        value: "true"
+      - key: FAMILY_STAGING_DATABASE_URL
+        sync: false
+      - key: FAMILY_STAGING_ACTORS_JSON
+        sync: false
+      - key: FAMILY_STAGING_END_AT
+        sync: false

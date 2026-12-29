@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test family.test.mjs transport.test.mjs",
-    "start": "node server.mjs"
+    "test": "node --test family.test.mjs transport.test.mjs staging-auth.test.mjs",
+    "start": "node server.mjs",
+    "start:staging": "node staging-server.mjs",
+    "provision:staging": "node provision-staging.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4"
