@@ -53,6 +53,26 @@ class DashboardFlowTest {
     }
     private fun switch(tag: String) = compose.onNodeWithTag(tag)
 
+    /** Check geometry in every state, including switches that cannot be used. */
+    private fun assertToggleGeometry(tag: String) {
+        val root = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        fun parts(part: String) = compose.onNode(
+            hasTestTag("pure_toggle_$part") and hasAnyAncestor(hasTestTag(tag)),
+            useUnmergedTree = true,
+        ).getUnclippedBoundsInRoot()
+        val track = parts("track")
+        val thumb = parts("thumb")
+        fun eq(expected: Float, actual: Float) = org.junit.Assert.assertEquals(expected, actual, 1f)
+        eq(56f, root.right.value - root.left.value)
+        eq(48f, root.bottom.value - root.top.value)
+        eq(52f, track.right.value - track.left.value)
+        eq(30f, track.bottom.value - track.top.value)
+        eq(22f, thumb.right.value - thumb.left.value)
+        eq(22f, thumb.bottom.value - thumb.top.value)
+        eq((track.top.value + track.bottom.value)/2f, (thumb.top.value + thumb.bottom.value)/2f)
+    }
+
+
     private fun assertAlignedShortcutCards() {
         fun bounds(kind: String, name: String) =
             compose.onNodeWithTag("shortcut_${kind}_$name", useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -77,6 +97,8 @@ class DashboardFlowTest {
         compose.onNodeWithText("Controle da internet").assertIsDisplayed()
         switch("control_toggle").assertIsDisplayed().assertIsOff()
         switch("pause_toggle").assertIsNotEnabled()
+        assertToggleGeometry("control_toggle")
+        assertToggleGeometry("pause_toggle")
         compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
         assertAlignedShortcutCards()
         screenshot("dark-home")
@@ -100,10 +122,17 @@ class DashboardFlowTest {
         compose.onNodeWithTag("tab_home").assertIsSelected()
 
         tab("settings")
-        switch("theme_toggle").assertIsOn().performClick()
+        switch("theme_toggle").assertIsOn()
+        assertToggleGeometry("theme_toggle")
+        assertToggleGeometry("supervision_toggle")
+        switch("theme_toggle").performClick()
         switch("theme_toggle").assertIsOff()
+        assertToggleGeometry("theme_toggle")
+        assertToggleGeometry("supervision_toggle")
         tab("home")
         assertAlignedShortcutCards()
+        assertToggleGeometry("control_toggle")
+        assertToggleGeometry("pause_toggle")
         screenshot("light-home")
         tab("settings")
         screenshot("light-settings")
@@ -126,10 +155,18 @@ class DashboardFlowTest {
         click("Fechar")
 
         // Main toggle applies the real local schedule directly.
-        switch("schedule_toggle").assertIsOff().performClick()
+        switch("schedule_toggle").assertIsOff()
+        assertToggleGeometry("schedule_toggle")
+        switch("schedule_toggle").performClick()
         switch("schedule_toggle").assertIsOn()
+        assertToggleGeometry("schedule_toggle")
         awaitText("22:00 – 07:00", substring = true)
         compose.onNodeWithContentDescription("Configurar horários").performClick()
+        switch("schedule_dialog_toggle").assertIsOn()
+        assertToggleGeometry("schedule_dialog_toggle")
+        switch("schedule_dialog_toggle").performClick()
+        assertToggleGeometry("schedule_dialog_toggle")
+        switch("schedule_dialog_toggle").performClick()
         replaceField("Início (HH:mm)", "12:00")
         replaceField("Fim (HH:mm)", "12:00")
         compose.onNodeWithText("Salvar").assertIsNotEnabled()
