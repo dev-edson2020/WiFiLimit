@@ -1,6 +1,8 @@
 package br.com.edson.wifilimit.ui
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import br.com.edson.wifilimit.MainActivity
@@ -50,6 +52,20 @@ class DashboardFlowTest {
         compose.onNodeWithText("Limites e horários").assertIsDisplayed()
         compose.onNodeWithText("Histórico de Wi-Fi").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Sem registro").assertCountEquals(6)
+        compose.onNodeWithText("Limpar dias anteriores").performScrollTo().assertIsNotEnabled()
+
+        // Schedule is a real persisted local setting, not a simulated screen.
+        click("Configurar horários", scroll = true)
+        val scheduleSwitch = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        scheduleSwitch.assertIsOff().performClick()
+        click("Salvar")
+        awaitText("22:00 às 07:00", substring = true)
+        click("Configurar horários", scroll = true)
+        scheduleSwitch.assertIsOn()
+        replaceField("Início (HH:mm)", "12:00")
+        replaceField("Fim (HH:mm)", "12:00")
+        compose.onNodeWithText("Salvar").assertIsNotEnabled()
+        click("Cancelar")
 
         // Basic one-minute configuration remains valid, no VPN started.
         changeLimit("1")
@@ -78,6 +94,36 @@ class DashboardFlowTest {
         click("Confirmar")
         awaitText("00:02:00 por dia")
 
+        click("Configurar horários", scroll = true)
+        replaceField("Fim (HH:mm)", "06:00")
+        click("Salvar")
+        awaitText("Confirme seu PIN")
+        click("Cancelar")
+        awaitText("22:00 às 07:00", substring = true)
+
+        click("Ajustes")
+        click("Ativar modo supervisionado", scroll = true)
+        awaitText("Confirme seu PIN")
+        replaceField("PIN de 6 números", "492815")
+        click("Confirmar")
+        awaitText("Área do responsável")
+        compose.onNodeWithText("Limites").assertDoesNotExist()
+        compose.onNodeWithText("Parar controle").assertDoesNotExist()
+        compose.onNodeWithText("Iniciar controle").assertDoesNotExist()
+        compose.activityRule.scenario.recreate()
+        awaitText("Área do responsável")
+        click("Área do responsável", scroll = true)
+        awaitText("Confirme seu PIN")
+        replaceField("PIN de 6 números", "492816")
+        click("Confirmar")
+        awaitText("PIN incorreto.", substring = true)
+        click("Cancelar")
+        awaitText("Área do responsável")
+        click("Área do responsável", scroll = true)
+        awaitText("Confirme seu PIN")
+        replaceField("PIN de 6 números", "492815")
+        click("Confirmar")
+        awaitText("Ajustes")
         click("Ajustes")
         click("Remover PIN", scroll = true)
         awaitText("Confirme seu PIN")

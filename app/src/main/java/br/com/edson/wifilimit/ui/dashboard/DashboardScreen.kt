@@ -29,6 +29,10 @@ import br.com.edson.wifilimit.BuildConfig
 import br.com.edson.wifilimit.domain.WeeklySchedule
 import br.com.edson.wifilimit.domain.RestrictionReason
 import br.com.edson.wifilimit.domain.UsageHistory
+import br.com.edson.wifilimit.domain.TimeNotice
+import br.com.edson.wifilimit.domain.DailyQuota
+import br.com.edson.wifilimit.monitor.MonitorState
+import androidx.compose.ui.unit.Dp
 import java.time.format.DateTimeFormatter
 import java.time.DayOfWeek
 import br.com.edson.wifilimit.R
@@ -46,6 +50,7 @@ fun DashboardScreen(
     onLimit: (Int) -> Unit,
     onExtra: () -> Unit,
     onClearHistory: () -> Unit,
+    onSupervisedMode: (Boolean) -> Unit,
     onSchedule: (WeeklySchedule) -> Unit,
     onManualPause: (Boolean) -> Unit,
     onStart: (Boolean) -> Unit,
@@ -59,6 +64,13 @@ fun DashboardScreen(
     onPinCancel: () -> Unit,
     onOpenRouter: (String) -> Unit,
 ) {
+    if (state.supervisedLocal) {
+        SupervisedHome(state, toggleTheme, onParentPanel = { onSupervisedMode(false) })
+        state.pinPrompt?.let { prompt ->
+            ParentPinDialog(prompt = prompt, onSubmit = onPinSubmit, onCancel = onPinCancel)
+        }
+        return
+    }
     val q = state.quota
     val monitor = state.monitor
     var sectionName by rememberSaveable { mutableStateOf(DashboardSection.HOME.name) }
@@ -154,19 +166,9 @@ fun DashboardScreen(
                             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(status, fontWeight = FontWeight.Bold, color = if(monitor.blocking || monitor.restriction != null) colors.error else colors.primary)
-                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        val proportion = (q.remainingMs.toDouble() / q.budgetMs).toFloat().coerceIn(0f, 1f)
-                                        Box(Modifier.size(174.dp).semantics { contentDescription = "Tempo restante " + duration(q.remainingMs, true) }, contentAlignment = Alignment.Center) {
-                                            Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-                                                val width = 10.dp.toPx()
-                                                drawArc(colors.surfaceVariant, -90f, 360f, false, style = Stroke(width = width, cap = StrokeCap.Round))
-                                                if (proportion > 0f) drawArc(if (q.exhausted) colors.error else colors.tertiary, -90f, 360f * proportion, false, style = Stroke(width = width, cap = StrokeCap.Round))
-                                            }
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(duration(q.remainingMs, true), fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                                                Text("restantes hoje", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                            }
-                                        }
+                                    QuotaRing(q, 174.dp)
+                                    if (TimeNotice.lowTime(monitor.running, monitor.blocking, q.remainingMs)) {
+                                        Text(TimeNotice.remainingText(q.remainingMs) + " de Wi-Fi.", color = colors.error, fontWeight = FontWeight.Medium)
                                     }
                                     Text("Usado: " + duration(q.usedMs) + " de " + duration(q.budgetMs), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                     Button(
@@ -294,7 +296,14 @@ fun DashboardScreen(
                                     Text("Controle local", fontWeight = FontWeight.SemiBold, color = colors.primary)
                                     Text("Este aparelho é monitorado localmente. Não há conta, servidor ou pareamento remoto conectado nesta alfa.")
                                     HorizontalDivider()
-                                    Text("Modo familiar", fontWeight = FontWeight.SemiBold)
+                                    Text("Modo supervisionado neste aparelho", fontWeight = FontWeight.SemiBold)
+                                    Text("Tela simples com tempo restante e acesso à área responsável mediante PIN. O controle atual é mantido; iniciar e parar continuam exigindo autorização.")
+                                    Button(onClick = { onSupervisedMode(true) }, enabled = state.pinConfigured,
+                                        modifier = Modifier.fillMaxWidth()) { Text("Ativar modo supervisionado") }
+                                    if (!state.pinConfigured) Text("Configure o PIN do responsável primeiro.", color = colors.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall)
+                                    HorizontalDivider()
+                                    Text("Modo familiar remoto", fontWeight = FontWeight.SemiBold)
                                     Text("Em preparação: um responsável poderá vincular aparelhos com consentimento explícito. Nenhum dado é compartilhado hoje.",
                                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 }
@@ -490,6 +499,90 @@ private fun HistoryCard(state: DashboardUiState, onClear: () -> Unit) {
             }
             OutlinedButton(onClick = onClear, enabled = state.monitor.history.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()) { Text("Limpar dias anteriores") }
+        }
+    }
+}
+
+@Composable
+private fun QuotaRing(quota: DailyQuota, size: Dp) {
+    val colors = MaterialTheme.colorScheme
+    val proportion = (quota.remainingMs.toDouble() / quota.budgetMs).toFloat().coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).semantics { contentDescription = "Tempo restante " + duration(quota.remainingMs, true) }, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                val width = 10.dp.toPx()
+                drawArc(colors.surfaceVariant, -90f, 360f, false, style = Stroke(width = width, cap = StrokeCap.Round))
+                if (proportion > 0f) drawArc(if (quota.exhausted) colors.error else colors.tertiary, -90f, 360f * proportion, false,
+                    style = Stroke(width = width, cap = StrokeCap.Round))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(duration(quota.remainingMs, true), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("restantes hoje", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupervisedHome(state: DashboardUiState, toggleTheme: () -> Unit, onParentPanel: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val q = state.quota
+    val monitor = state.monitor
+    Scaffold(containerColor = colors.background) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_wifilimit), contentDescription = null, modifier = Modifier.size(46.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Modo supervisionado neste aparelho", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                FilledTonalIconButton(onClick = toggleTheme, modifier = Modifier.size(48.dp)) {
+                    Icon(painterResource(if (state.dark) R.drawable.ic_theme_sun else R.drawable.ic_theme_moon),
+                        contentDescription = if (state.dark) "Ativar tema claro" else "Ativar tema escuro",
+                        modifier = Modifier.size(26.dp))
+                }
+            }
+            Text("Meu tempo de Wi-Fi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    val label = when {
+                        monitor.blocking -> when(monitor.restriction) {
+                            RestrictionReason.MANUAL -> "Wi-Fi pausado pelo responsável"
+                            RestrictionReason.SCHEDULE -> "Horário de descanso"
+                            RestrictionReason.QUOTA -> "Limite de Wi-Fi atingido"
+                            null -> "Verificando liberação"
+                        }
+                        !monitor.running -> "Controle desativado"
+                        monitor.restriction != null -> "Restrição configurada; bloqueio ainda não aplicado"
+                        monitor.counting -> "Wi-Fi em uso"
+                        else -> "Contagem pausada"
+                    }
+                    Text(label, fontWeight = FontWeight.Bold, color = if(monitor.blocking) colors.error else colors.primary)
+                    QuotaRing(q, 200.dp)
+                    if(TimeNotice.lowTime(monitor.running,monitor.blocking,q.remainingMs))
+                        Text(TimeNotice.remainingText(q.remainingMs) + " de Wi-Fi.", color = colors.error, fontWeight = FontWeight.Medium)
+                    Text("Usado: " + duration(q.usedMs) + " • Limite: " + duration(q.budgetMs), color = colors.onSurfaceVariant)
+                    Text("O limite conta o uso ativo em Wi-Fi e não bloqueia o celular inteiro.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (monitor.schedule.enabled) Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Horário de descanso", fontWeight = FontWeight.Bold)
+                    Text(WeeklySchedule.formatTime(monitor.schedule.startMinute) + " às " + WeeklySchedule.formatTime(monitor.schedule.endMinute))
+                    Text(DayOfWeek.values().filter { monitor.schedule.selected(it) }.joinToString(", ") { shortDay(it) })
+                }
+            }
+            monitor.blockError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
+            OutlinedButton(onClick = onParentPanel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Área do responsável")
+            }
+            Text("O aplicativo funciona localmente e não lê mensagens, sites ou localização. Se necessário, desconecte a VPN nas configurações do Android.",
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

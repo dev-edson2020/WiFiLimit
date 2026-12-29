@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                     onLimit = { vm.request(ParentAction.SetLimit(it)) },
                     onExtra = { vm.request(ParentAction.AddExtra) },
                     onClearHistory = { vm.request(ParentAction.ClearHistory) },
+                    onSupervisedMode = { vm.request(ParentAction.LocalSupervision(it)) },
                     onSchedule = { vm.request(ParentAction.SetSchedule(it)) },
                     onManualPause = { vm.request(ParentAction.ManualPause(it)) },
                     onStop = { vm.request(ParentAction.Stop) },

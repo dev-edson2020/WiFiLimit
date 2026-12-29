@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.domain.WeeklySchedule
+import br.com.edson.wifilimit.domain.SupervisionPolicy
 import br.com.edson.wifilimit.monitor.MonitorState
 import br.com.edson.wifilimit.monitor.QuotaRuntime
 import br.com.edson.wifilimit.monitor.WifiUsageService
@@ -38,6 +39,7 @@ sealed class ParentAction(val label: String) {
     data object ChangePin : ParentAction("Alterar PIN")
     data object RemovePin : ParentAction("Remover PIN")
     data object ClearHistory : ParentAction("Limpar histórico dos dias anteriores")
+    data class LocalSupervision(val enabled: Boolean) : ParentAction(if (enabled) "Ativar modo supervisionado" else "Acessar área do responsável")
 }
 enum class PinPromptMode { VERIFY, CREATE, CHANGE }
 data class PinPrompt(
@@ -51,6 +53,7 @@ data class DashboardUiState(
     val dark: Boolean = true,
     val monitor: MonitorState = MonitorState(),
     val pinConfigured: Boolean = false,
+    val supervisedLocal: Boolean = false,
     val pinPrompt: PinPrompt? = null,
 )
 
@@ -58,7 +61,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("display", Context.MODE_PRIVATE)
     private val pins = ParentPinStore(app)
     private val _ui = MutableStateFlow(DashboardUiState(dark = preferences.getBoolean("dark", true),
-        pinConfigured = pins.configured()))
+        pinConfigured = pins.configured(),
+        supervisedLocal = SupervisionPolicy.restore(preferences.getBoolean("supervised_local", false), pins.configured())))
     val ui: StateFlow<DashboardUiState> = _ui.asStateFlow()
     private var pendingAction: ParentAction? = null
     private var expectedChangeRecord: String? = null
@@ -92,6 +96,10 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!configured) {
+            if (action is ParentAction.LocalSupervision && action.enabled) {
+                QuotaRuntime.note("Configure o PIN do responsável antes de ativar o modo supervisionado.")
+                return
+            }
             if (action != ParentAction.ChangePin && action != ParentAction.RemovePin) execute(action)
             return
         }
@@ -177,6 +185,14 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             is ParentAction.ManualPause -> { QuotaRuntime.setManualPause(action.paused); recheck() }
             ParentAction.AddExtra -> { QuotaRuntime.addTime(15); recheck() }
             ParentAction.ClearHistory -> QuotaRuntime.clearHistory()
+            is ParentAction.LocalSupervision -> {
+                // execute is private and is reached only after the gate above.
+                if (!SupervisionPolicy.mayChangeMode(action.enabled, pins.configured(), true)) return
+                if (preferences.edit().putBoolean("supervised_local", action.enabled).commit()) {
+                    _ui.value = _ui.value.copy(supervisedLocal = action.enabled)
+                    QuotaRuntime.note(if (action.enabled) "Modo supervisionado ativo neste aparelho." else "Área do responsável aberta.")
+                } else QuotaRuntime.note("Não foi possível confirmar a gravação do modo.")
+            }
             ParentAction.Reset -> { QuotaRuntime.resetForTest(); recheck() }
             ParentAction.OneMinute -> { QuotaRuntime.resetForTest(oneMinute = true); recheck() }
             ParentAction.Stop -> stopMonitor()

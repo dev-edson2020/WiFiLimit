@@ -22,6 +22,7 @@ import br.com.edson.wifilimit.MainActivity
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.domain.BlockPolicy
 import br.com.edson.wifilimit.domain.RestrictionReason
+import br.com.edson.wifilimit.domain.TimeNotice
 import br.com.edson.wifilimit.security.ParentPinStore
 
 /**
@@ -297,8 +298,10 @@ class WifiUsageService : VpnService() {
             state.blockError != null -> state.blockError
             state.restriction != null && state.protectionArmed -> "Restrição ativa; aguardando Wi-Fi verificável."
             state.restriction != null -> "Há uma restrição; bloqueio desativado."
-            state.counting -> "Contando uso ativo em Wi-Fi."
-            else -> "Contagem pausada. Wi-Fi ativo e tela desbloqueada são necessários."
+            TimeNotice.lowTime(state.running, state.blocking, state.quota.remainingMs) ->
+                "Atenção: " + TimeNotice.remainingText(state.quota.remainingMs) + " de Wi-Fi."
+            state.counting -> "Wi-Fi em uso • " + TimeNotice.remainingText(state.quota.remainingMs) + "."
+            else -> "Medição pausada • " + TimeNotice.remainingText(state.quota.remainingMs) + " de Wi-Fi."
         }
         val now = SystemClock.elapsedRealtime()
         val pinRequired = ParentPinStore.hasPin(this)
@@ -337,6 +340,7 @@ class WifiUsageService : VpnService() {
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(Notification.Action.Builder(null, if (pinRequired) "Abrir para parar" else "Parar controle", stop).build())
             .build()

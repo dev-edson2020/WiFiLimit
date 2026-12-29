@@ -2,7 +2,7 @@ name: Testes de interface Android
 
 on:
   push:
-    branches: [qa/android-ui]
+    branches: [qa/android-ui, qa/supervised-ui]
   workflow_dispatch:
 
 permissions:
