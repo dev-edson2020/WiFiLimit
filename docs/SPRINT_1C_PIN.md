@@ -17,3 +17,9 @@
 7. Se houver problema, interromper o teste e desconectar a VPN no Android (Samsung: Configurações > Conexões > Mais configurações de conexão > VPN > WiFi Limit > Desconectar).
 
 Referências: https://developer.android.com/reference/javax/crypto/SecretKeyFactory ; https://developer.android.com/reference/android/os/SystemClock .
+
+## Evidência técnica (29/12/2026)
+- Código compilado: `21947a50afd70a5aa17053ca03459b834487df88`. Registro de credencial versionado para impedir alteração/remoção baseada em uma verificação antiga.
+- Gradle testDebugUnitTest, assembleDebug e lintDebug aprovados: 49 testes unitários, zero falhas/erros e 10 avisos de lint (dependências e sugestões KTX); a UI e o armazenamento Android precisam de validação física.
+- APK 0.4.0-alpha01-dev (code 5), assinatura v2 com certificado original. SHA-256: `9910fb49e28be0790c413289396a0404c6cabdc05d69c6316748394aacd805de`.
+- [APK de teste verificado por HTTP 200 e hash](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/6ba958377225309bd350a3e760bdf5dd9b84f6a6/downloads/WiFiLimit-v0.4.0-alpha01-dev.apk).
