@@ -12,3 +12,8 @@ Este laboratório não é a versão comercial. A entrada recebe tokens temporár
 
 Antes de fornecer APK: testar o fluxo real com dois dispositivos/emuladores, incluindo comunicação de gestão durante bloqueio, revogação, retomada e liberação. Confirmar também em Samsung físico, incluindo dados móveis. Não confundir prova do backend ou teste unitário com prova de rede real. A variante local continua sem INTERNET.
 
+
+## Evidências de 29/12
+- [Verificação Android e backend](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52573041655): 141 unitários Android, 45 backend, sem falhas, erros ou skips. Assemble e lint dos dois APKs aprovados (0 erros, 26 avisos e 1 hint); manifestos auditados separadamente.
+- [Emulador com API e banco reais descartáveis](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52573041622): 1 cenário completo, sem falhas/erros/skips. Consentimento em duas etapas, três perfis, isolamento entre famílias, publicação/revisão, VPN bloqueia outro UID, canal de gestão comunica durante bloqueio, liberação por nova revisão e revogação remota com liberação. Transporte de fixture restrito ao loopback e presente apenas no APK de teste; HTTPS Neon verificado separadamente na Sprint de infraestrutura.
+- Teste físico entre dois Android e identidades temporárias ainda pendentes; não afirmar que a versão comercial ou a conta definitiva estão prontas.

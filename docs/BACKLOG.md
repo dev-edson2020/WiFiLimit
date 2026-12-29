@@ -27,8 +27,10 @@
 - [x] 0.9.1: entrada, Home e modo supervisionado separados, validar no Samsung.
 - [x] Perfis familiares e vínculo a aparelhos testados no backend local (33 casos).
 - [x] Provisionar ambiente de staging Neon dedicado gratuito e validar HTTPS com dados fictícios; isolamento e chave de implantação revogada.
-- [ ] Login do responsável, identidade do aparelho, convite, dupla confirmação e revogação reais.
-- [ ] Sincronizar regras/painel via API, exibir enviado x confirmado, teste de offline e dois aparelhos.
+- [x] Variante de laboratório com identidade temporária, convite, dupla confirmação e revogação; teste integrado com API real local.
+- [ ] Login comercial verificado e identidade permanente do aparelho.
+- [x] Sincronizar regras/painel via API, exibir enviado x confirmado; validar VPN e canal de gestão em emulador com API real local.
+- [ ] Validar com credenciais temporárias na API Neon e dois aparelhos Android físicos; cenários offline.
 - [ ] Decidir suporte iOS e modo básico roteador de acordo com permissões/modelos, sem prometer bloqueio universal.
 
 ## Sprint 4 — Comercialização
