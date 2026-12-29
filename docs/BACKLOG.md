@@ -62,3 +62,6 @@
 
 - [x] 0.10.0: simplificar login ZTE, padronizar ação de lembrar senha e retirar molduras de navegação; regressões e atualização Android 12 aprovadas.
 - [ ] Validar aparência do login, Voltar e Sair na rede doméstica, mantendo as regras atuais.
+
+- [x] 0.10.1: login nativo sem adornos do firmware, consentimento de armazenamento ao entrar, navegação Android e espelhamento voluntário de telas não sensíveis; testes e prévia visual aprovados.
+- [ ] Validar login nativo no ZTE real e espelhamento/prints no Samsung; confirmar recuperação automática e Sair sem mudar regras.
