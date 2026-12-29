@@ -60,3 +60,6 @@ Card central de 20dp, mesma superfície do login, ícone de roteador centrado em
 
 ### Espelhamento do controle familiar (em validação)
 A opção de espelhamento do Laboratório permite exibir a entrada familiar vazia e as telas de teste sem credenciais ou convites. Proteção de captura é ativada antes de focar/digitar credenciais e códigos, durante autenticação e enquanto houver convite emitido. Mantém-se desativada por padrão e a autenticação real não é alterada. Conferir espelhamento no Samsung após validação automatizada.
+
+### Acesso familiar (proposta aprovada, implementação em validação)
+Edson aprovou em 29/12 às 20h38 a adaptação ao login ZTE: card centralizado com ícone acima do título Controle familiar, campo alinhado, consentimento curto preservando dados enviados e ação Entrar sem ícone de chave. Remover aviso redundante, manter qualquer diagnóstico real. Antes de novas instalações, mostrar captura real no emulador para validação visual; não marcar a tela como aprovada antes da confirmação do usuário.

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
 
@@ -21,10 +22,11 @@ import br.com.edson.wifilimit.ui.theme.LocalPureNeon
 @Composable
 fun PureActionButton(
     text: String,
-    icon: Int,
+    icon: Int?,
     modifier: Modifier = Modifier.fillMaxWidth(),
     enabled: Boolean = true,
     trailingIcon: Boolean = false,
+    textStyle: TextStyle? = null,
     onClick: () -> Unit,
 ) {
     val pure = LocalPureNeon.current
@@ -44,9 +46,9 @@ fun PureActionButton(
             verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)
         ) {
-            if (!trailingIcon) Icon(painterResource(icon),null,modifier=Modifier.size(20.dp),tint=content)
-            Text(text,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold,color=content)
-            if (trailingIcon) Icon(painterResource(icon),null,modifier=Modifier.size(18.dp),tint=content)
+            if (icon!=null && !trailingIcon) Icon(painterResource(icon),null,modifier=Modifier.size(20.dp),tint=content)
+            Text(text,style=textStyle?:MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold,color=content)
+            if (icon!=null && trailingIcon) Icon(painterResource(icon),null,modifier=Modifier.size(18.dp),tint=content)
         }
     }
 }

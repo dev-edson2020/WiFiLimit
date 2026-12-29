@@ -225,8 +225,10 @@ class StagingActivity : ComponentActivity() {
             while (true) { now = Instant.now(); delay(5_000) }
         }
 
-        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
             LabHeader(dark, toggleTheme)
             Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium)
@@ -318,52 +320,65 @@ class StagingActivity : ComponentActivity() {
                     }
                 }
             } else if (role == null) {
-                val colors = MaterialTheme.colorScheme
-                Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(19.dp),
-                    colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer),
-                    border=BorderStroke(1.dp,colors.outlineVariant)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(colors.primaryContainer),
-                                contentAlignment=Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_pure_wifi_shield),null,Modifier.size(27.dp),tint=colors.secondary)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text("Acesso de teste",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                                Text("Controle familiar",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
-                            }
-                        }
-                        OutlinedTextField(token,{ value ->
-                            if(value.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                            token=value
-                        },
-                            Modifier.fillMaxWidth().testTag("family_login_token").onFocusChanged {
-                                if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                                tokenFocused=it.isFocused
-                            },
-                            label={Text("Credencial temporária")},enabled=!busy,
-                            shape=RoundedCornerShape(12.dp),singleLine=true,
-                            visualTransformation=PasswordVisualTransformation())
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Checkbox(consent,{consent=it},enabled=!busy,modifier=Modifier.testTag("family_login_consent"))
-                            Text("Aceito testar com perfis fictícios; apenas regras, consumo e estado serão enviados.",
-                                Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
-                        }
-                        PureActionButton("Entrar",R.drawable.ic_pure_key,
-                            modifier=Modifier.fillMaxWidth().testTag("family_login_primary"),
-                            enabled=consent && token.isNotBlank() && !busy,onClick={
-                                val supplied=token.trim()
-                                token=""; tokenFocused=false
-                                api {
-                                    val client=FamilyClient(HttpsFamilyTransport(origin)){ supplied }
-                                    val verified=withContext(Dispatchers.IO){ client.register(true) }
-                                    LabIdentity.client=client; LabIdentity.role=verified
-                                    role=verified; notice="Acesso confirmado."
-                                    refresh()
+                val colors=MaterialTheme.colorScheme
+                Box(Modifier.fillMaxWidth().heightIn(min=loginViewport),contentAlignment=Alignment.Center) {
+                    Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(20.dp),
+                        colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=24.dp,bottom=20.dp),
+                            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
+                                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(colors.primaryContainer),
+                                    contentAlignment=Alignment.Center) {
+                                    Icon(painterResource(R.drawable.ic_pure_wifi_shield),null,Modifier.size(34.dp),tint=colors.secondary)
                                 }
-                            })
-                        Text(notice,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                                Spacer(Modifier.height(8.dp))
+                                Text("Controle familiar",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,
+                                    textAlign=TextAlign.Center)
+                                Text("Acesso de teste",style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant,
+                                    textAlign=TextAlign.Center)
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Text("Credencial temporária",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
+                                OutlinedTextField(token,{ value ->
+                                    if(value.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                    token=value
+                                },
+                                    Modifier.fillMaxWidth().testTag("family_login_token").onFocusChanged {
+                                        if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                        tokenFocused=it.isFocused
+                                    },
+                                    placeholder={Text("Digite a credencial")},enabled=!busy,
+                                    colors=OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor=colors.background,unfocusedContainerColor=colors.background,
+                                        focusedBorderColor=colors.secondary,unfocusedBorderColor=colors.outline),
+                                    shape=RoundedCornerShape(12.dp),singleLine=true,
+                                    visualTransformation=PasswordVisualTransformation())
+                            }
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                Checkbox(consent,{consent=it},enabled=!busy,modifier=Modifier.testTag("family_login_consent"))
+                                Text("Aceito usar perfis fictícios. Apenas regras, consumo e estado serão enviados.",
+                                    Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                            }
+                            PureActionButton("Entrar",icon=null,
+                                modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("family_login_primary"),
+                                enabled=consent && token.isNotBlank() && !busy,
+                                textStyle=MaterialTheme.typography.bodyLarge,onClick={
+                                    val supplied=token.trim()
+                                    token=""; tokenFocused=false
+                                    api {
+                                        val client=FamilyClient(HttpsFamilyTransport(origin)){ supplied }
+                                        val verified=withContext(Dispatchers.IO){ client.register(true) }
+                                        LabIdentity.client=client; LabIdentity.role=verified
+                                        role=verified; notice="Acesso confirmado."
+                                        refresh()
+                                    }
+                                })
+                            if(notice!="Ambiente fechado: use apenas dados fictícios.")
+                                Text(notice,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        }
                     }
                 }
             } else {
@@ -564,6 +579,7 @@ class StagingActivity : ComponentActivity() {
                         }) { Text("Parar controle e liberar Wi-Fi") }
                     }
                 }
+            }
             }
         }
         if (profileDialog && role == FamilyRole.PARENT) {
