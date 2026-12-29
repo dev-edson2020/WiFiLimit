@@ -157,7 +157,7 @@ public final class RouterActivity extends ComponentActivity {
         logoutParams.rightMargin=dp(2);
         header.addView(logout,logoutParams);
         root.addView(header);
-        routerSubtitle = label("Wi-Fi de casa · ZTE F670L",13,TEAL,false);
+        routerSubtitle = label("Meu Wi-Fi · ZTE F670L",13,TEAL,false);
         routerSubtitle.setPadding(0,dp(5),0,dp(5));
         routerSubtitle.setVisibility(View.GONE);
         root.addView(routerSubtitle);
@@ -500,7 +500,7 @@ public final class RouterActivity extends ComponentActivity {
         loginView.forget.setVisibility(visibleForm && nativeLogin && vault.hasSavedLogin()?View.VISIBLE:View.GONE);
         loginView.setBusy(loginAttemptAt!=0);
         routerSubtitle.setText(form ? (session.expired ? "Sessão encerrada · entre novamente" : "Autenticação do roteador")
-            : "Wi-Fi de casa · ZTE F670L");
+            : "Meu Wi-Fi · ZTE F670L");
         routerSubtitle.setVisibility((form && (!nativeLogin || session.expired)) || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);

@@ -224,7 +224,7 @@ class StagingActivity : ComponentActivity() {
                 style = MaterialTheme.typography.labelMedium)
             if (role == null && entryMode == EntryMode.CHOOSE) {
                 Text("Como deseja usar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                LabModeCard(R.drawable.ic_pure_wifi_home, "Wi-Fi de casa",
+                LabModeCard(R.drawable.ic_pure_wifi_home, "Meu Wi-Fi",
                     "Gerencie o roteador compatível, sem instalar nos outros aparelhos.",
                     "Detectar roteador") {
                     gateway = NetworkReader.read(this@StagingActivity).routerAddress
@@ -254,7 +254,7 @@ class StagingActivity : ComponentActivity() {
                     }
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {
-                Text("Wi-Fi de casa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Meu Wi-Fi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Roteador da rede atual", style = MaterialTheme.typography.titleMedium)
@@ -347,7 +347,7 @@ class StagingActivity : ComponentActivity() {
                     OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         gateway = NetworkReader.read(this@StagingActivity).routerAddress
                         entryMode = EntryMode.ROUTER
-                    }) { Text("Wi-Fi de casa") }
+                    }) { Text("Meu Wi-Fi") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = fresh && !busy && children.size < 10, modifier = Modifier.weight(1f),
                             onClick = { profileDialog = true }) { Text("+ Perfil") }
