@@ -32,3 +32,9 @@ Referências oficiais:
 
 ## ADR-004 — Separar decisão, confirmação e interface
 A decisão de bloquear só é enviada ao adaptador VPN quando regras locais solicitam e o Wi-Fi físico está verificável. Estado de túnel confirmado é distinto de intenção. O modo supervisionado limita a interface, não é gestão do Android. O backend remoto será dedicado, com identidade autenticada, consentimento mútuo, revisão monotônica e confirmação explícita do aparelho.
+
+## ADR-005 — Dois modos no Android (prévia de laboratório)
+- A entrada permite escolher Wi-Fi de casa (roteador) ou controle familiar (qualquer Wi-Fi). Na versão de laboratório, a opção roteador apenas identifica o gateway privado fornecido pelo Android e abre voluntariamente o painel original em um navegador externo; não autentica, não modifica regras, nem declara compatibilidade. O conector ZTE será implementado em etapa isolada e validado no firmware real.
+- A identidade familiar continua derivada do servidor, sem escolher permissões somente pela tela. O consentimento explícito do aparelho e a autorização de VPN permanecem obrigatórios; o botão de parada local permanece visível.
+- O painel usa estados de apresentação derivados da confirmação real e oculta o tempo remoto quando desatualizado. A pausa manual usa o componente PureToggle e envia revisões ao servidor; nenhum estado livre/bloqueado é inferido da intenção. Limite, perfil e desvinculação ficam sob demanda em diálogo.
+- O modo supervisionado usa o mesmo aro de cota aprovado. O convite completo é validado localmente antes do envio; botão Colar convite, erros claros e estado de aceite pendente evitam recopiá-lo inadvertidamente.

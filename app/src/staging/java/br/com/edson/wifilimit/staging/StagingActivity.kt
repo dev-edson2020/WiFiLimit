@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -21,13 +23,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.domain.WeeklySchedule
+import br.com.edson.wifilimit.ui.dashboard.QuotaRing
 import br.com.edson.wifilimit.family.*
 import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.monitor.QuotaRuntime
@@ -46,6 +53,10 @@ import java.util.UUID
 private val origin = URI("https://br-quiet-band-blj5q9n0-wifilimitstaging.compute.c-17.us-east-1.aws.neon.tech")
 
 /** Volatile identity only, issued to consenting adult testers outside the APK. */
+private fun freshFor(last: Instant?, now: Instant) = last?.let { !now.isBefore(it) && now.epochSecond - it.epochSecond <= 120 } == true
+
+private enum class EntryMode { CHOOSE, FAMILY, ROUTER }
+
 private object LabIdentity {
     var client: FamilyClient? = null
     var role: FamilyRole? = null
@@ -70,6 +81,14 @@ class StagingActivity : ComponentActivity() {
     @Composable
     private fun LabScreen(dark: Boolean, toggleTheme: () -> Unit) {
         var role by remember { mutableStateOf(LabIdentity.role) }
+        var entryMode by remember { mutableStateOf(if (LabIdentity.role == null) EntryMode.CHOOSE else EntryMode.FAMILY) }
+        var gateway by remember { mutableStateOf<String?>(null) }
+        var claimPending by remember { mutableStateOf(false) }
+        var editLink by remember { mutableStateOf<UUID?>(null) }
+        var profileDialog by remember { mutableStateOf(false) }
+        BackHandler(enabled = role == null && entryMode != EntryMode.CHOOSE) {
+            entryMode = EntryMode.CHOOSE
+        }
         var token by remember { mutableStateOf("") }
         var consent by remember { mutableStateOf(false) }
         var pairingConsent by remember { mutableStateOf(false) }
@@ -92,9 +111,17 @@ class StagingActivity : ComponentActivity() {
             scope.launch {
                 try { block() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) {
+                catch (e: FamilyApiException) {
                     lastRefresh = null
-                    notice = "Operação não confirmada. Verifique a conexão, sessão ou estado do convite."
+                    notice = when (e.httpStatus) {
+                        401 -> "Sessão inválida ou expirada. Entre novamente."
+                        403, 404, 409 -> "Operação não confirmada. Verifique se o convite ainda está válido."
+                        429 -> "Muitas tentativas. Aguarde e tente novamente."
+                        else -> "Sem confirmação do servidor. Verifique a conexão e tente novamente."
+                    }
+                } catch (_: Exception) {
+                    lastRefresh = null
+                    notice = "Operação não confirmada. Verifique a conexão e tente novamente."
                 } finally { busy = false }
             }
         }
@@ -105,6 +132,7 @@ class StagingActivity : ComponentActivity() {
             }
             children = result.first
             links = result.second
+            if (links.isNotEmpty()) claimPending = false
             now = Instant.now()
             lastRefresh = now
         }
@@ -173,13 +201,45 @@ class StagingActivity : ComponentActivity() {
 
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("WiFi Limit", style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = toggleTheme) { Text(if (dark) "☀" else "☾") }
-            }
-            Text("Laboratório fechado • Android", color = MaterialTheme.colorScheme.secondary)
-            Text(notice, style = MaterialTheme.typography.bodyMedium)
-            if (role == null) {
+            LabHeader(dark, toggleTheme)
+            Text("Laboratório fechado • Android", color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.labelMedium)
+            if (role == null && entryMode == EntryMode.CHOOSE) {
+                Text("Como deseja usar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                LabModeCard(R.drawable.ic_pure_router, "Wi-Fi de casa",
+                    "Gerencie o roteador compatível, sem instalar nos outros aparelhos.",
+                    "Preparar roteador") {
+                    gateway = NetworkReader.read(this@StagingActivity).routerAddress
+                    entryMode = EntryMode.ROUTER
+                }
+                LabModeCard(R.drawable.ic_pure_shield, "Qualquer Wi-Fi",
+                    "Limite diário e controle familiar dentro ou fora de casa.", "Controle familiar") {
+                    entryMode = EntryMode.FAMILY
+                }
+            } else if (role == null && entryMode == EntryMode.ROUTER) {
+                Text("Wi-Fi de casa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Roteador da rede atual", style = MaterialTheme.typography.titleMedium)
+                        Text(gateway ?: "Conecte-se ao Wi-Fi de casa", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LabStatePill("Integração em preparação", StateTone.NEUTRAL)
+                        Text("A detecção do endereço não confirma compatibilidade. O bloqueio pelo roteador ainda não está disponível nesta versão.")
+                        OutlinedButton(onClick = { gateway = NetworkReader.read(this@StagingActivity).routerAddress },
+                            modifier = Modifier.fillMaxWidth()) { Text("Atualizar rede") }
+                        OutlinedButton(enabled = gateway != null, modifier = Modifier.fillMaxWidth(), onClick = {
+                            val current = NetworkReader.read(this@StagingActivity).routerAddress
+                            if (current == gateway && current != null) {
+                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$current/"))) }
+                                    .onFailure { notice = "Não foi possível abrir o painel." }
+                            } else { gateway = current; notice = "A rede mudou. Atualize antes de continuar." }
+                        }) { Text("Abrir painel original") }
+                    }
+                }
+                Text(notice, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { entryMode = EntryMode.CHOOSE }) { Text("Voltar") }
+            } else if (role == null) {
+                Text(notice, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { token = ""; consent = false; entryMode = EntryMode.CHOOSE }) { Text("Voltar") }
                 Text("Acesso de teste", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Credencial temporária") },
                     singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -196,36 +256,32 @@ class StagingActivity : ComponentActivity() {
                     }
                 }) { Text("Entrar") }
             } else {
-                val fresh = lastRefresh?.let { !now.isBefore(it) && now.epochSecond - it.epochSecond <= 120 } == true
+                Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val fresh = freshFor(lastRefresh, now)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (role == FamilyRole.PARENT) "Responsável" else "Aparelho de teste",
+                    Text(if (role == FamilyRole.PARENT) "Minha família" else "Modo supervisionado",
                         style = MaterialTheme.typography.titleLarge)
                     TextButton(enabled = !monitor.running && !monitor.pending && startLink == null && !busy, onClick = {
                         LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
                         selectedLink = null; selectedChild = null; ticket = null; code = ""; consent = false; pairingConsent = false
+                        claimPending = false; editLink = null; profileDialog = false; entryMode = EntryMode.CHOOSE
                         lastRefresh = null; notice = "Sessão encerrada."
                     }) { Text("Sair") }
                 }
                 OutlinedButton(enabled = !busy, onClick = { api { refresh(); notice = "Dados consultados." } }) { Text("Atualizar") }
                 if (!fresh) Text("Aguardando consulta atualizada.")
                 if (role == FamilyRole.PARENT) {
-                    Text("Perfis fictícios", style = MaterialTheme.typography.titleMedium)
-                    if (children.isEmpty()) Text("Nenhum perfil cadastrado.")
-                    children.forEach { child ->
-                        FilterChip(selected = selectedChild == child.id, onClick = { selectedChild = child.id },
-                            label = { Text(child.name) })
+                    Text("${links.size} aparelho(s) vinculado(s)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = fresh && !busy && children.size < 10, modifier = Modifier.weight(1f),
+                            onClick = { profileDialog = true }) { Text("+ Perfil") }
+                        Button(enabled = fresh && !busy && ticket == null, modifier = Modifier.weight(1f), onClick = {
+                            api {
+                                ticket = withContext(Dispatchers.IO) { requireNotNull(LabIdentity.client).issueInvite() }
+                                notice = "Convite gerado. Válido por cinco minutos."
+                            }
+                        }) { Text("Vincular aparelho") }
                     }
-                    Button(enabled = fresh && !busy && children.size < 10, onClick = {
-                        val names = children.map { it.name }.toSet()
-                        val n = (1..50).first { "Filho teste $it" !in names }
-                        api { command("Perfil fictício criado.") { it.createChild("Filho teste $n") } }
-                    }) { Text("Adicionar perfil de teste") }
-                    Button(enabled = fresh && !busy, onClick = {
-                        api {
-                            ticket = withContext(Dispatchers.IO) { requireNotNull(LabIdentity.client).issueInvite() }
-                            notice = "Convite gerado. Válido por cinco minutos."
-                        }
-                    }) { Text("Vincular aparelho") }
                     ticket?.let { t ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,67 +303,88 @@ class StagingActivity : ComponentActivity() {
                             }
                         }
                     }
-                    Text("Aparelhos", style = MaterialTheme.typography.titleMedium)
                     val overview = FamilyOverview.parent(children, links, now)
-                    (overview.children.flatMap { it.devices } + overview.unassigned).forEach { entry ->
-                        val device = entry.device
-                        key(device.id) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(children.firstOrNull { it.id == device.childId }?.name ?: "Sem perfil")
-                                    Text("Aparelho · " + device.id.toString().takeLast(6))
-                                    Text(if (!fresh) "Sem confirmação atual" else when (entry.confirmation.kind) {
-                                        ConfirmationKind.NOT_CONFIGURED -> "Limite não definido"
-                                        ConfirmationKind.WAITING -> "Aguardando aparelho"
-                                        ConfirmationKind.OFFLINE_OR_STALE -> "Sem confirmação recente"
-                                        ConfirmationKind.CONFIRMED -> when (entry.confirmation.status) {
-                                            DeviceStatus.BLOCKED -> "Wi-Fi bloqueado · confirmado"
-                                            DeviceStatus.COUNTING -> "Contando tempo · confirmado"
-                                            DeviceStatus.PAUSED -> "Sem contagem · confirmado"
-                                            DeviceStatus.INACTIVE -> "Inativo"
-                                            else -> "Erro no aparelho"
-                                        }
-                                    })
-                                    var minutes by remember(device.policy?.revision) { mutableStateOf((device.policy?.limitMinutes ?: 120).toString()) }
-                                    var pause by remember(device.policy?.revision) { mutableStateOf(device.policy?.manualPause ?: false) }
-                                    OutlinedTextField(minutes, { minutes = it.take(4).filter(Char::isDigit) }, label = { Text("Limite diário (minutos)") },
-                                        modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("Bloqueio manual")
-                                        PureToggle(checked = pause, onCheckedChange = { pause = it }, enabled = fresh && !busy)
-                                    }
-                                    Button(enabled = fresh && !busy && (minutes.toIntOrNull() ?: 0) in 1..1440, onClick = {
-                                        api {
-                                            command("Regra enviada; aguardando aparelho.") {
-                                                it.publishPolicy(device.id, device.policy?.revision ?: 0L, minutes.toInt(),
-                                                    device.policy?.schedule ?: WeeklySchedule(), pause)
-                                            }
-                                        }
-                                    }) { Text("Enviar regra") }
-                                    OutlinedButton(enabled = fresh && !busy && selectedChild != null, onClick = {
-                                        api { command("Perfil associado.") { it.assignChild(requireNotNull(selectedChild), device.id) } }
-                                    }) { Text("Associar ao perfil selecionado") }
-                                    TextButton(enabled = fresh && !busy, onClick = {
-                                        selectedLink = device.id
-                                    }) { Text("Desvincular") }
+                    overview.children.filter { it.devices.isEmpty() }.forEach { profile ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.profile.name, fontWeight = FontWeight.SemiBold)
+                                    Text("Nenhum aparelho associado", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
                     }
-                    if (links.isEmpty()) Text("Nenhum aparelho vinculado.")
-                } else {
-                    if (!monitor.running && !monitor.pending) {
-                        OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Convite do responsável") }, singleLine = true)
-                        Row { Checkbox(pairingConsent, { pairingConsent = it }); Text("Aceito receber regras de Wi-Fi deste responsável. Posso parar pelo app ou Android.") }
-                        Button(enabled = fresh && !busy && pairingConsent && code.contains(":") && !busy, onClick = {
-                            val supplied = code.trim()
-                            code = ""
-                            api { command("Convite aceito. Aguarde aprovação do responsável.") {
-                                it.claimInvite(UUID.fromString(supplied.substringBefore(':')), supplied.substringAfter(':'), true)
-                            } }
-                        }) { Text("Aceitar convite") }
+                    (overview.children.flatMap { it.devices } + overview.unassigned).forEach { entry ->
+                        val device = entry.device
+                        key(device.id) {
+                            FamilyDeviceCard(
+                                name = children.firstOrNull { it.id == device.childId }?.name ?: "Aparelho sem perfil",
+                                suffix = device.id.toString().takeLast(6),
+                                state = FamilyPresentation.card(device, now, fresh),
+                                desiredPause = device.policy?.manualPause ?: false,
+                                enabled = fresh && !busy,
+                                onPause = { pause ->
+                                    api { command("Regra enviada; aguardando aparelho.") {
+                                        it.publishPolicy(device.id, device.policy?.revision ?: 0L,
+                                            device.policy?.limitMinutes ?: 120, device.policy?.schedule ?: WeeklySchedule(), pause)
+                                    } }
+                                },
+                                onDetails = { editLink = device.id; selectedChild = device.childId },
+                            )
+                        }
                     }
-                    links.forEach { link ->
+                    if (children.isEmpty() && links.isEmpty()) {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Vamos vincular o primeiro aparelho.", style = MaterialTheme.typography.titleMedium)
+                                Text("Crie um perfil fictício e envie um convite para outro Android.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                } else {
+                    if (!monitor.running && !monitor.pending && links.isEmpty()) {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (claimPending) {
+                                    LabStatePill("Convite aceito", StateTone.NEUTRAL)
+                                    Text("Aguarde a aprovação do responsável.")
+                                    TextButton(onClick = { claimPending = false; pairingConsent = false }) { Text("Usar outro convite") }
+                                } else {
+                                    Text("Vincular ao responsável", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("Cole o código inteiro recebido do responsável.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val parsed = remember(code) { PairingInput.parse(code) }
+                                    OutlinedTextField(code, { code = it.take(160) }, Modifier.fillMaxWidth(),
+                                        label = { Text("Convite do responsável") }, singleLine = true,
+                                        isError = code.isNotBlank() && parsed == null,
+                                        supportingText = { Text(if (code.isNotBlank() && parsed == null)
+                                            "Convite incompleto. Inclua as duas partes e os dois-pontos."
+                                            else if (parsed != null) "Formato correto" else "Válido por cinco minutos.") })
+                                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                        val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
+                                        val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                                        if (!pasted.isNullOrBlank()) code = pasted.take(160)
+                                        else notice = "Não há convite copiado."
+                                    }) { Text("Colar convite") }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(pairingConsent, { pairingConsent = it })
+                                        Text("Aceito as regras de Wi-Fi e posso parar o controle.")
+                                    }
+                                    Button(enabled = !busy && pairingConsent && parsed != null, modifier = Modifier.fillMaxWidth(), onClick = {
+                                        val supplied = requireNotNull(parsed)
+                                        api {
+                                            val client = requireNotNull(LabIdentity.client)
+                                            withContext(Dispatchers.IO) { client.claimInvite(supplied.id, supplied.secretForClaim(), true) }
+                                            code = ""; claimPending = true
+                                            notice = "Convite aceito. Aguarde aprovação do responsável."
+                                            refresh()
+                                        }
+                                    }) { Text("Aceitar convite") }
+                                }
+                            }
+                        }
+                    }
+                    links.filter { !monitor.running && !monitor.pending }.forEach { link ->
                         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
                             Text("Vínculo aprovado · " + link.id.toString().takeLast(6))
                             Text(link.policy?.let { "Limite recebido: ${it.limitMinutes} min" } ?: "Aguardando regra")
@@ -323,16 +400,37 @@ class StagingActivity : ComponentActivity() {
                             }
                         } }
                     }
-                    Text(when {
-                        monitor.pending -> "Aguardando início"
-                        monitor.blocking -> "Wi-Fi bloqueado localmente"
-                        monitor.counting -> "Medição ativa"
-                        monitor.running -> "Controle ativo, aguardando rede/regra"
-                        else -> "Controle desligado"
-                    })
-                    Text("Uso local: ${monitor.quota.usedMs / 60_000} min")
                     if (monitor.running || monitor.pending) {
-                        OutlinedButton(onClick = {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            LabStatePill(when {
+                                monitor.pending -> "Aguardando início"
+                                monitor.blocking -> "Wi-Fi bloqueado"
+                                monitor.blockError != null -> "Falha no controle"
+                                monitor.counting -> "Wi-Fi livre"
+                                else -> "Controle ativo"
+                            }, when {
+                                monitor.blocking || monitor.blockError != null -> StateTone.NEGATIVE
+                                monitor.counting -> StateTone.POSITIVE
+                                else -> StateTone.NEUTRAL
+                            })
+                        }
+                        if (links.any { it.policy != null } && monitor.running) {
+                            QuotaRing(monitor.quota, 210.dp)
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("${monitor.quota.usedMs / 60_000} min usados · ${monitor.quota.limitMinutes} min de limite",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else Text("Aguardando regra do responsável.")
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(painterResource(R.drawable.ic_pure_cell), null, tint = MaterialTheme.colorScheme.secondary)
+                                Text("Dados móveis livres")
+                            }
+                        }
+                    } else Text("Controle desligado", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (monitor.running || monitor.pending) {
+                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                             RemoteMonitorSession.end()
                             startService(Intent(this@StagingActivity, WifiUsageService::class.java)
                                 .setAction(WifiUsageService.ACTION_STOP)
@@ -340,6 +438,46 @@ class StagingActivity : ComponentActivity() {
                         }) { Text("Parar controle e liberar Wi-Fi") }
                     }
                 }
+            }
+        }
+        if (profileDialog && role == FamilyRole.PARENT) {
+            var name by remember { mutableStateOf("") }
+            AlertDialog(onDismissRequest = { profileDialog = false }, title = { Text("Novo perfil de teste") },
+                text = { OutlinedTextField(name, { name = it.take(48) }, label = { Text("Nome fictício") }, singleLine = true) },
+                confirmButton = { TextButton(enabled = freshFor(lastRefresh, now) && !busy && name.trim().isNotEmpty(), onClick = {
+                    api { command("Perfil fictício criado.") { it.createChild(name.trim()) }; profileDialog = false }
+                }) { Text("Criar") } }, dismissButton = { TextButton(onClick = { profileDialog = false }) { Text("Cancelar") } })
+        }
+        if (role == FamilyRole.PARENT) editLink?.let { id ->
+            val device = links.firstOrNull { it.id == id }
+            if (device != null) {
+                var minutes by remember(id, device.policy?.revision) { mutableStateOf((device.policy?.limitMinutes ?: 120).toString()) }
+                val canEdit = freshFor(lastRefresh, now) && !busy
+                AlertDialog(onDismissRequest = { editLink = null }, title = { Text("Configurar aparelho") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(minutes, { minutes = it.take(4).filter(Char::isDigit) },
+                                label = { Text("Limite diário (minutos)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Text("Associar perfil")
+                            children.forEach { profile ->
+                                FilterChip(selected = selectedChild == profile.id, onClick = { selectedChild = profile.id },
+                                    label = { Text(profile.name) })
+                            }
+                            OutlinedButton(enabled = canEdit && selectedChild != null, modifier = Modifier.fillMaxWidth(),
+                                onClick = { api { command("Perfil associado.") { it.assignChild(requireNotNull(selectedChild), id) } } }) {
+                                Text("Associar perfil")
+                            }
+                            TextButton(enabled = canEdit, onClick = { editLink = null; selectedLink = id }) { Text("Desvincular aparelho") }
+                        }
+                    },
+                    confirmButton = { TextButton(enabled = canEdit && (minutes.toIntOrNull() ?: 0) in 1..1440, onClick = {
+                        api {
+                            command("Limite enviado; aguardando aparelho.") { it.publishPolicy(id, device.policy?.revision ?: 0L,
+                                minutes.toInt(), device.policy?.schedule ?: WeeklySchedule(), device.policy?.manualPause ?: false) }
+                            editLink = null
+                        }
+                    }) { Text("Salvar limite") } },
+                    dismissButton = { TextButton(onClick = { editLink = null }) { Text("Fechar") } })
             }
         }
         selectedLink?.let { id ->

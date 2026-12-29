@@ -2,7 +2,7 @@ name: Verificação do WiFi Limit
 
 on:
   push:
-    branches: [main, qa/family-android, qa/remote-android-lab]
+    branches: [main, qa/family-android, qa/remote-android-lab, qa/family-mode-ui]
   pull_request:
     branches: [main]
   workflow_dispatch:

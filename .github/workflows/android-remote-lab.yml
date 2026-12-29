@@ -2,7 +2,7 @@ name: Laboratório familiar - API real local e VPN em emulador
 
 on:
   push:
-    branches: [qa/remote-android-lab]
+    branches: [qa/remote-android-lab, qa/family-mode-ui]
   workflow_dispatch:
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
           reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
           totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
           print(totals)
-          assert totals['tests'] >= 1 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          assert totals['tests'] >= 2 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
           PY
       - name: Diagnóstico
         if: failure()

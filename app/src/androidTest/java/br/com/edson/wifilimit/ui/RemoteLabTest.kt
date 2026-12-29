@@ -57,6 +57,34 @@ class RemoteLabTest {
         fail(description)
     }
 
+    @Test fun entryOffersBothModesWithoutPretendingRouterControlIsReady() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val target = instrument.targetContext
+        val ui = UiDevice.getInstance(instrument)
+        val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+        ActivityScenario.launch<Activity>(launcher).use {
+            fun visible(text: String) = ui.wait(Until.findObject(By.text(text)), 10_000)
+                ?: error("Missing mode UI: $text")
+            visible("Como deseja usar?")
+            visible("Preparar roteador").click()
+            visible("Integração em preparação")
+            visible("Atualizar rede")
+            assertFalse(ui.hasObject(By.text("Pausar Wi-Fi")))
+            ui.pressBack()
+            visible("Controle familiar").click()
+            visible("Acesso de teste")
+            visible("Credencial temporária")
+            ui.pressBack()
+            visible("Como deseja usar?")
+            val theme = ui.wait(Until.findObject(By.desc("Ativar tema claro")), 10_000)
+                ?: error("Theme toggle absent")
+            theme.click()
+            assertNotNull(ui.wait(Until.findObject(By.desc("Ativar tema escuro")), 10_000))
+            visible("Controle familiar")
+        }
+    }
+
     @Test fun actualServiceReceivesReportsAndReleasesRemotely() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         assertTrue("Disposable emulator required", Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))

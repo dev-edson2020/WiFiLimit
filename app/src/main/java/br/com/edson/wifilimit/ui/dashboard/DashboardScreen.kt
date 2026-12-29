@@ -728,7 +728,7 @@ private fun HistoryCard(state: DashboardUiState, onClear: () -> Unit) {
 }
 
 @Composable
-private fun QuotaRing(quota: DailyQuota, size: Dp) {
+internal fun QuotaRing(quota: DailyQuota, size: Dp) {
     val colors = MaterialTheme.colorScheme
     val pure = LocalPureNeon.current
     val proportion = (quota.remainingMs.toDouble() / quota.budgetMs).toFloat().coerceIn(0f, 1f)
