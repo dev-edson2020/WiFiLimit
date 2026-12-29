@@ -68,11 +68,11 @@ class VpnLoopbackTest {
             val consentNeeded = VpnService.prepare(target) != null
             compose.onNodeWithText("Autorizar e iniciar").performClick()
             if (consentNeeded) {
-                val ok = device.wait(Until.findObject(By.res("android","button1").pkg("com.android.vpndialogs")), 12_000)
+                val cancel = device.wait(Until.findObject(By.res("android","button2").pkg("com.android.vpndialogs")), 12_000)
                     ?: throw AssertionError("Expected Android VPN consent dialog on test emulator")
                 // Cancel the real platform consent, then immediately retry.
                 // The toggle must turn off and explain why, without asking PIN.
-                device.pressBack()
+                cancel.click()
                 compose.waitUntil(15_000) { !QuotaRuntime.state.value.pending }
                 compose.onNodeWithTag("control_toggle").assertIsOff().assertIsEnabled()
                 compose.onNodeWithText("O controle não foi iniciado.", substring = true).assertIsDisplayed()
