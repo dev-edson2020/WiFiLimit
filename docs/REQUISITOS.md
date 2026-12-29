@@ -13,11 +13,21 @@ Pais precisam de um limite diário acumulado de uso da internet por Wi-Fi, sem r
 - RF07: PIN nunca em texto claro; autenticação e operações sensíveis no aparelho. A VPN permanece visível e pode ser revogada no Android.
 - RF08: aviso claro de permissões, política de privacidade e sem servidor/monitoramento de sites na primeira versão.
 
-## Fora do MVP
-Conta e sincronização entre aparelhos, painel remoto, perfis múltiplos, integrações de roteador por modelo, agendamento, relatórios, billing, iPhone e publicação. Esses itens fazem parte de hipóteses de produto/roadmap, não promessas disponíveis.
+## Escopo comercial Android — decisão de 29/12/2026
+Um único APK Android, dois modos de uso claramente distintos no primeiro acesso:
+
+- **Controlar Wi-Fi de casa (roteador):** o responsável instala o aplicativo apenas em seu próprio Android. Configura o acesso autorizado ao roteador compatível, consulta os dispositivos/regras e pode pausar/liberar o acesso na rede doméstica; não precisa instalar o app nos outros aparelhos. Não promete controle cumulativo, redes externas ou suporte universal. Compatibilidade deve ser verificada por modelo e firmware; integrar primeiro o ZTE F670L já estudado em projeto separado, sem incorporar credenciais ou fazer alterações não autorizadas.
+- **Supervisionar em qualquer Wi-Fi (família):** um único APK Android, com papéis responsável e supervisionado. Pareamento por convite, consentimento visível e permissão Android no aparelho supervisionado. Limites de uso ativo acumulado e pausa por perfil/aparelho, dados móveis livres. O servidor transmite regras e confirmações; aplicar a última regra local válida sem depender continuamente do servidor. Exibir atrasos e falhas honestamente, nunca anunciar bloqueio antes da confirmação.
+- A tela inicial oferece as duas modalidades com textos curtos e linguagem simples. Configuração do roteador e vínculo familiar são independentes; o usuário pode usar ambas. Suporte Android apenas; iOS não faz parte do produto planejado.
+- Esta é a direção planejada; o laboratório familiar foi validado em um Samsung, mas o fluxo comercial, a integração de roteadores no WiFi Limit e a validação completa ainda não estão prontos.
+
+## Fora do MVP original e gates comerciais
+Conta permanente, integração comercial de roteadores, múltiplos dispositivos reais, relatórios, billing e publicação exigem validação própria. iOS fora do escopo.
 
 ## Produto
 Gratuito: regra diária e pausa local básica. PRO: proposta de R$ 19,90 em compra única, sem assinatura. Benefícios comerciais serão definidos após validação técnica e de loja.
+
+**Posicionamento:** escolha o jeito mais simples de cuidar do Wi-Fi da família. Demonstração curta dos dois modos, página na Google Play com capturas reais e compatibilidade explícita, tutorial de instalação em poucos passos e teste fechado com famílias voluntárias. Não anunciar funcionalidades ainda não implementadas, compatibilidade universal ou proteção impossível de desativar.
 
 ## Critérios de aceitação
 Ver docs/TESTES.md. Nenhuma publicação ou instalação em aparelhos das crianças antes de validação física do bloqueio, liberação e dados móveis. Sem prometer aprovação na Google Play.
