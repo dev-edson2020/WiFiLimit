@@ -1,9 +1,11 @@
 package br.com.edson.wifilimit.ui.dashboard
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,85 +13,126 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
+import br.com.edson.wifilimit.R
+import java.util.Locale
 
-private fun minutes(ms: Long): String {
-    val m = (ms + 59_999) / 60_000
-    return "${m / 60}h ${(m % 60).toString().padStart(2, '0')}min"
+private fun duration(ms: Long, roundUp: Boolean = false): String {
+    val seconds = (ms + if (roundUp) 999L else 0L) / 1_000L
+    return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
 }
 
 @Composable
-fun DashboardScreen(state: DashboardUiState, toggleTheme: () -> Unit, onLimit: (Int) -> Unit, onReset: () -> Unit) {
+fun DashboardScreen(
+    state: DashboardUiState,
+    toggleTheme: () -> Unit,
+    onLimit: (Int) -> Unit,
+    onExtra: () -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onOpenRouter: (String) -> Unit,
+) {
     val q = state.quota
+    val monitor = state.monitor
     var dialog by remember { mutableStateOf(false) }
-    var proposed by remember { mutableFloatStateOf(q.limitMinutes.toFloat()) }
+    var proposed by remember { mutableStateOf(q.limitMinutes.toString()) }
     val colors = MaterialTheme.colorScheme
-
+    val status = when {
+        monitor.pending -> "Iniciando medição"
+        !monitor.running -> "Medição desativada"
+        q.exhausted -> "Limite atingido"
+        monitor.counting -> "Contando Wi-Fi ativo"
+        else -> "Medição pausada"
+    }
     Scaffold(containerColor = colors.background) { padding ->
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp, vertical=20.dp),
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = toggleTheme, modifier=Modifier.heightIn(min=48.dp)) {
-                    Text(if (state.dark) "Tema claro" else "Tema escuro")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_wifilimit), contentDescription = null, modifier = Modifier.size(48.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Rede e família", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                TextButton(onClick = toggleTheme) { Text(if (state.dark) "Claro" else "Escuro") }
+            }
+            Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("MEDIÇÃO REAL • VERSÃO DE DESENVOLVIMENTO", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = colors.tertiary)
+                    Text("Conta o uso do Wi-Fi com a tela ligada e desbloqueada. Ainda não bloqueia a internet.", style = MaterialTheme.typography.bodyMedium)
+                    monitor.message?.let { Text(it, color = colors.primary, style = MaterialTheme.typography.bodySmall) }
                 }
             }
-            Text("Seu tempo, seu equilíbrio.", style=MaterialTheme.typography.bodyLarge, color=colors.onSurfaceVariant)
-            Surface(shape=RoundedCornerShape(16.dp), color=colors.surfaceContainer, modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text("DEMONSTRAÇÃO", color=colors.tertiary, fontWeight=FontWeight.Bold, fontSize=12.sp)
-                    Text("Prévia visual. O controle de internet ainda não está ativo.", style=MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Text("Perfis da família", style=MaterialTheme.typography.headlineSmall, fontWeight=FontWeight.Bold)
-            Card(shape=RoundedCornerShape(24.dp), colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer), modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
-                        Column {
-                            Text("Perfil de exemplo", fontWeight=FontWeight.SemiBold, fontSize=18.sp)
-                            Text("Android • Qualquer Wi-Fi", color=colors.onSurfaceVariant, style=MaterialTheme.typography.bodyMedium)
-                        }
-                        Text("Prévia", color=colors.tertiary, fontWeight=FontWeight.Medium)
-                    }
-                    Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center) {
-                        val proportion=(q.remainingMs.toDouble()/q.budgetMs).toFloat().coerceIn(0f,1f)
-                        Box(Modifier.size(174.dp).semantics { contentDescription="Tempo restante de exemplo: "+minutes(q.remainingMs) }, contentAlignment=Alignment.Center) {
+            Text("Meu tempo de Wi-Fi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(status, fontWeight = FontWeight.Bold, color = if(q.exhausted) colors.error else colors.primary)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val proportion = (q.remainingMs.toDouble() / q.budgetMs).toFloat().coerceIn(0f, 1f)
+                        Box(Modifier.size(174.dp).semantics { contentDescription = "Tempo restante " + duration(q.remainingMs, true) }, contentAlignment = Alignment.Center) {
                             Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-                                val width=10.dp.toPx()
-                                drawArc(colors.surfaceVariant, -90f, 360f, false, style=Stroke(width=width,cap=StrokeCap.Round))
-                                if(proportion>0f)drawArc(if(q.exhausted)colors.error else colors.tertiary, -90f, 360f*proportion, false, style=Stroke(width=width,cap=StrokeCap.Round))
+                                val width = 10.dp.toPx()
+                                drawArc(colors.surfaceVariant, -90f, 360f, false, style = Stroke(width = width, cap = StrokeCap.Round))
+                                if (proportion > 0f) drawArc(if (q.exhausted) colors.error else colors.tertiary, -90f, 360f * proportion, false, style = Stroke(width = width, cap = StrokeCap.Round))
                             }
-                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                                Text(minutes(q.remainingMs), fontSize=26.sp,fontWeight=FontWeight.Bold)
-                                Text("restantes hoje", color=colors.onSurfaceVariant, style=MaterialTheme.typography.bodySmall)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(duration(q.remainingMs, true), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                Text("restantes hoje", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                    Text("Usado: "+minutes(q.usedMs)+" de "+minutes(q.budgetMs), color=colors.onSurfaceVariant, style=MaterialTheme.typography.bodyLarge)
-                    Button(onClick={proposed=q.limitMinutes.toFloat().coerceIn(15f,360f);dialog=true}, modifier=Modifier.fillMaxWidth().heightIn(min=48.dp), shape=RoundedCornerShape(16.dp)) {
-                        Text("Ajustar limite (prévia)")
+                    Text("Usado: " + duration(q.usedMs) + " de " + duration(q.budgetMs), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = if (monitor.running) onStop else onStart,
+                        enabled = !monitor.pending,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text(if (monitor.running) "Parar medição" else if (monitor.pending) "Iniciando..." else "Iniciar medição") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Limite diário") }
+                        OutlinedButton(onClick = onExtra, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+15 min") }
                     }
-                    OutlinedButton(onClick=onReset, modifier=Modifier.fillMaxWidth().heightIn(min=48.dp), shape=RoundedCornerShape(16.dp)) { Text("Restaurar exemplo") }
+                    if (q.exhausted) Text("Cota esgotada. A internet continua liberada nesta versão.", color = colors.error, fontSize = 13.sp)
+                    Text("Medição transparente; você pode parar pelo aplicativo ou notificação.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Text("O tempo real será contado apenas com a tela desbloqueada em uma rede Wi-Fi. Dados móveis ficam fora da cota.", color=colors.onSurfaceVariant, style=MaterialTheme.typography.bodyMedium)
+            Text("Informações da rede", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(monitor.network.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    HorizontalDivider()
+                    Text("IP local: " + (monitor.network.localIp ?: "Indisponível"))
+                    Text("Gateway: " + (monitor.network.gateway ?: "Indisponível"))
+                    Text(if (monitor.network.screenInteractive && monitor.network.unlocked) "Tela ativa e desbloqueada" else "Tela bloqueada ou inativa", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    val gateway = monitor.network.routerAddress
+                    OutlinedButton(onClick = { gateway?.let(onOpenRouter) }, enabled = gateway != null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Abrir painel do roteador")
+                    }
+                    Text("Somente acesso ao seu roteador. Utilize suas credenciais administrativas no navegador.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text("A medição é uma estimativa de tempo ativo da tela, não grava sites, mensagens ou tráfego. Dados móveis e VPN externa ficam fora da cota.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
-    if(dialog) {
-        AlertDialog(onDismissRequest={dialog=false}, title={Text("Limite diário de exemplo")},
-            text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text(minutes(proposed.roundToInt().toLong()*60_000))
-                Slider(value=proposed, onValueChange={proposed=it}, valueRange=15f..360f, steps=22)
-                Text("Este ajuste não bloqueia a internet na prévia.", style=MaterialTheme.typography.bodySmall)
-            }},
-            confirmButton={TextButton(onClick={onLimit(proposed.roundToInt());dialog=false}){Text("Salvar prévia")}},
-            dismissButton={TextButton(onClick={dialog=false}){Text("Cancelar")}})
+    if (dialog) {
+        val valid = proposed.toIntOrNull()?.takeIf { it in 1..1440 }
+        AlertDialog(onDismissRequest = { dialog = false }, title = { Text("Limite diário") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = proposed, onValueChange = { proposed = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Minutos por dia") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. PIN e bloqueio serão integrados após validação.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(onLimit); dialog = false }) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancelar") } })
     }
 }
