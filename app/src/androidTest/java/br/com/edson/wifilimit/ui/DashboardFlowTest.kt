@@ -53,11 +53,25 @@ class DashboardFlowTest {
     }
     private fun switch(tag: String) = compose.onNodeWithTag(tag)
 
+    private fun assertCenteredShortcutIcons() {
+        for (name in listOf("limits", "network")) {
+            val card = compose.onNodeWithTag("shortcut_card_$name", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val icon = compose.onNodeWithTag("shortcut_icon_$name", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            org.junit.Assert.assertEquals(
+                "Icon must be horizontally centered in $name",
+                (card.left.value + card.right.value) / 2f,
+                (icon.left.value + icon.right.value) / 2f,
+                1f
+            )
+        }
+    }
+
     @Test fun nativeNavigationDailyLimitAndPinAuthorization() {
         compose.onNodeWithText("Controle da internet").assertIsDisplayed()
         switch("control_toggle").assertIsDisplayed().assertIsOff()
         switch("pause_toggle").assertIsNotEnabled()
         compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
+        assertCenteredShortcutIcons()
         screenshot("dark-home")
         tab("limits")
         compose.onNodeWithTag("tab_limits").assertIsSelected()
@@ -82,6 +96,7 @@ class DashboardFlowTest {
         switch("theme_toggle").assertIsOn().performClick()
         switch("theme_toggle").assertIsOff()
         tab("home")
+        assertCenteredShortcutIcons()
         screenshot("light-home")
         tab("settings")
         screenshot("light-settings")

@@ -2,7 +2,7 @@ name: Testes de interface Android
 
 on:
   push:
-    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon, qa/pure-visual-retry, qa/entry-and-home, qa/control-reliability, qa/entry-ui-retry, qa/entry-ui-final]
+    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon, qa/pure-visual-retry, qa/entry-and-home, qa/control-reliability, qa/shortcut-center, qa/entry-ui-retry, qa/entry-ui-final]
   workflow_dispatch:
 
 permissions:

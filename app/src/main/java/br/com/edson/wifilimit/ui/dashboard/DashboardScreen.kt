@@ -201,8 +201,8 @@ fun DashboardScreen(
                                         })
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HomeShortcut("Limites", "Tempo e horários", R.drawable.ic_nav_limits, Modifier.weight(1f)) { onNavigate(ParentTab.LIMITS) }
-                                    HomeShortcut("Minha rede", "Conexão e roteador", R.drawable.ic_nav_network, Modifier.weight(1f)) { onNavigate(ParentTab.NETWORK) }
+                                    HomeShortcut("limits", "Limites", "Tempo e horários", R.drawable.ic_nav_limits, Modifier.weight(1f)) { onNavigate(ParentTab.LIMITS) }
+                                    HomeShortcut("network", "Minha rede", "Conexão e roteador", R.drawable.ic_nav_network, Modifier.weight(1f)) { onNavigate(ParentTab.NETWORK) }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically) {
@@ -520,12 +520,13 @@ private fun PureRow(icon: Int, title: String, subtitle: String? = null,
 }
 
 @Composable
-private fun HomeShortcut(title: String, subtitle: String, icon: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun HomeShortcut(tag: String, title: String, subtitle: String, icon: Int, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card(onClick = onClick, shape = RoundedCornerShape(19.dp), modifier = modifier,
+    Card(onClick = onClick, shape = RoundedCornerShape(19.dp), modifier = modifier.testTag("shortcut_card_$tag"),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(15.dp).heightIn(min = 92.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(icon), null, tint = colors.secondary, modifier = Modifier.size(31.dp))
+            Icon(painterResource(icon), null, tint = colors.secondary,
+                modifier = Modifier.align(Alignment.CenterHorizontally).size(31.dp).testTag("shortcut_icon_$tag"))
             Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
