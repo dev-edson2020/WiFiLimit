@@ -41,7 +41,8 @@ jobs:
           adb install lab.apk
           adb shell pm path br.com.edson.wifilimit.debug
           adb shell pm path br.com.edson.wifilimit.staging
-          adb shell am start -W -n br.com.edson.wifilimit.staging/.staging.StagingActivity
+          adb shell am start -W -n br.com.edson.wifilimit.staging/br.com.edson.wifilimit.staging.StagingActivity | tee /tmp/lab-launch.txt
+          grep -q "Status: ok" /tmp/lab-launch.txt
           sleep 5
           adb shell pidof br.com.edson.wifilimit.staging
           adb shell uiautomator dump /sdcard/lab.xml
