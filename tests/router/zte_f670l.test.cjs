@@ -286,6 +286,7 @@ test('cartão mantém alertas e só esconde elementos decorativos',()=>{
   assert.equal(read(0,null,null,1).tema,true);
   assert.ok(doc.querySelector('header').classList.contains('controlepais-enfeite'));
   assert.ok(!doc.querySelector('footer').classList.contains('controlepais-enfeite'));
+  assert.ok(doc.querySelector('footer').classList.contains('controlepais-neon-band'));
   assert.equal(read(0,null,null,-1).tema,false);
   assert.ok(!doc.querySelector('header').classList.contains('controlepais-enfeite'));
 });
@@ -391,4 +392,27 @@ test('tema claro não altera o formulário nem solicita credenciais',()=>{
   assert.equal(read(0,null,null,2).tema,true);
   assert.ok(doc.getElementById('controlepais-neon-login').textContent.includes('#f8fbff'));
   assert.equal(doc.querySelector('[type=password]').value,'');
+});
+
+
+test('faixa branca e wrappers legados recebem tema sem remover alerta nem campos',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<div id="loginHeader" style="background:#fff">Marca do roteador</div>'+
+    '<div id="shell" style="background:white"><div id="notice" role="alert">Confira seu login</div>'+
+    '<form action="/original"><input type="text"><input type="password"><button type="submit">Entrar</button></form></div>';
+  const user=doc.querySelector('input[type=text]'), secret=doc.querySelector('input[type=password]');
+  Object.defineProperty(secret,'value',{get(){throw Error('senha não pode ser lida')}});
+  assert.equal(read(0,null,null,1).tema,true);
+  assert.ok(doc.querySelector('#loginHeader').classList.contains('controlepais-enfeite'));
+  assert.ok(doc.querySelector('#shell').classList.contains('controlepais-neon-wrap'));
+  assert.ok(!doc.querySelector('#notice').classList.contains('controlepais-enfeite'));
+  assert.equal(doc.querySelector('input[type=text]'),user);
+  assert.equal(doc.querySelector('input[type=password]'),secret);
+  assert.ok(doc.getElementById('controlepais-neon-login').textContent.includes('background-image:none'));
+  assert.equal(read(0,null,null,2).tema,true);
+  assert.ok(doc.getElementById('controlepais-neon-login').textContent.includes('#f8fbff'));
+  assert.equal(read(0,null,null,-1).tema,false);
+  assert.ok(!doc.querySelector('#shell').classList.contains('controlepais-neon-wrap'));
+  assert.ok(!doc.querySelector('#loginHeader').classList.contains('controlepais-enfeite'));
+  assert.equal(doc.querySelector('form').getAttribute('action'),'/original');
 });

@@ -108,3 +108,8 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - [Verificação final](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52611200767): Android, backend e DOM sintético do ZTE aprovados, inclusive teste process-only de lease e troca de rede; guarda de manifesto e isolamento aprovada.
 - [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52611200703): 6 testes, 0 falhas, erros ou skips; cofre e suspensão do login automático após Sair; cores do ícone capturadas nos temas claro/escuro; regressões de entrada, WebView e controle familiar.
 - [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52612061020): APK exato 0.9.7 instalado sobre 0.9.6 com a variante local ainda presente, versionCode 18. SHA-256 `8c0c873ca1ab42d2c03d44907f5bd93ef069d1e362f6cbbbf1ec6beee7deae55`, 9.809.711 bytes; certificado original e 131 entradas de payload verificadas.
+
+### 0.9.8 — refinamento da autenticação ZTE
+- Fundo nativo e WebView usam o tema imediatamente, formulário só aparece após estilização ou fallback limitado. Sem alterar credenciais, fluxo do painel, ações ou segurança.
+- CSS de login tratamento de wrappers/branco legado, cabeçalhos decorativos conhecidos, campos e contraste nos dois temas; alertas e ações permanecem acessíveis, e a opção Formulário original restaura DOM sem estilo.
+- Testes DOM/WebView verificam faixa branca de fixture, tema escuro/claro, preservação de aviso, identidade dos campos, restauração, autenticação sintética original, sessão e controle familiar. Não representa todos os firmwares; confirmar no ZTE físico.

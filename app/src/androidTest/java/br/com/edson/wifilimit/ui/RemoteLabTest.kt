@@ -160,6 +160,16 @@ class RemoteLabTest {
                 assertEquals("http://192.168.1.1",org.json.JSONTokener(eval("location.origin")).nextValue())
                 await("Synthetic login form must render",10_000) { read().getString("tipo") == "login" }
                 assertEquals("login",read().getString("tipo"))
+                assertTrue(read("0,null,null,1").getBoolean("tema"))
+                assertTrue(eval("getComputedStyle(document.body).backgroundColor").contains("rgb(3, 4, 6)"))
+                assertTrue(eval("getComputedStyle(document.getElementById('loginHeader')).display").contains("none"))
+                assertTrue(eval("getComputedStyle(document.getElementById('loginShell')).backgroundColor").contains("rgba(0, 0, 0, 0)"))
+                assertFalse("Aviso do roteador precisa continuar visível",
+                    eval("getComputedStyle(document.getElementById('loginNotice')).display").contains("none"))
+                assertTrue(read("0,null,null,2").getBoolean("tema"))
+                assertTrue(eval("getComputedStyle(document.body).backgroundColor").contains("rgb(248, 251, 255)"))
+                assertFalse(read("0,null,null,-1").getBoolean("tema"))
+                assertFalse(eval("getComputedStyle(document.getElementById('loginHeader')).display").contains("none"))
                 val capture = read("0,null,null,0,{mode:'capture'}")
                 assertEquals("login_capturado",capture.getString("tipo"))
                 assertEquals("senha-ficticia",capture.getString("senha"))

@@ -20,7 +20,7 @@
             botao.style.removeProperty('--controlepais-centralizar');
         }
         const classes = ['controlepais-neon-form','controlepais-enfeite','controlepais-campo',
-            'controlepais-rotulo','controlepais-linha','controlepais-tabela'];
+            'controlepais-rotulo','controlepais-linha','controlepais-tabela','controlepais-neon-wrap','controlepais-neon-band'];
         for (const el of document.querySelectorAll('.'+classes.join(',.'))) {
             el.classList.remove(...classes);
         }
@@ -101,7 +101,9 @@
             return {tipo:'login_inseguro'};
         }
 
-        if (aplicarTema === -1) limparTema();
+        const currentTheme = document.getElementById(temaId);
+        if (aplicarTema === -1 || (aplicarTema > 0 && currentTheme &&
+                currentTheme.getAttribute('data-theme') !== String(Number(aplicarTema)))) limparTema();
         if (aplicarTema > 0 && !document.getElementById(temaId) && document.head) {
             // Os controles e o envio permanecem exatamente no lugar original no DOM.
             const usuario = 'input[type=text],input[type=email],input:not([type])';
@@ -131,23 +133,58 @@
                     tabela.classList.add('controlepais-tabela');
                 }
             }
-            // Oculta apenas cabeçalhos/rodapés decorativos, nunca alertas ou controles.
-            for (const bloco of document.querySelectorAll('header,footer,#page_footer')) {
-                if (bloco.contains(cartao) || cartao.contains(bloco) ||
-                    bloco.querySelector('a,button,input,iframe,[role=alert],[aria-live]')) continue;
-                bloco.classList.add('controlepais-enfeite');
+            // Whole-page Pure Neon surface: legacy ZTE layouts put a white
+            // background on wrapper tables/divs rather than on the body.
+            // Don't move controls, change actions, or remove warnings.
+            const protectedUi = 'a,button,input,select,textarea,iframe,[role=alert],[aria-live],'+
+                '[role=status],[class*="error" i],[class*="warning" i],[class*="alert" i],'+
+                '[id*="error" i],[id*="warning" i],[id*="alert" i]';
+            const protectedBlock = el => el.matches(protectedUi) || !!el.querySelector(protectedUi);
+            const cardRect = cartao.getBoundingClientRect();
+            for (let wrap=cartao.parentElement; wrap && wrap!==document.body && wrap!==document.documentElement;
+                    wrap=wrap.parentElement) {
+                wrap.classList.add('controlepais-neon-wrap');
+            }
+            // Only known duplicate branding/footer chrome may be hidden. A
+            // header containing an action, live notice or error stays intact.
+            const chrome = 'header,footer,#page_footer,#header,#page_header,#pageHeader,'+
+                '#loginHeader,#login_header,#loginBanner,#login_banner,#topHeader,#top_banner,'+
+                '.login-header,.login-banner';
+            for (const bloco of document.querySelectorAll(chrome)) {
+                if (bloco.contains(cartao) || cartao.contains(bloco)) continue;
+                if (protectedBlock(bloco)) {
+                    // Preserve actions/alerts and recolor only the wrapper.
+                    if (!bloco.matches('[role=alert],[aria-live],[role=status]'))
+                        bloco.classList.add('controlepais-neon-band');
+                } else bloco.classList.add('controlepais-enfeite');
+            }
+            // Unidentified empty/decorative top bands are recolored, never
+            // hidden. This also handles old table-based firmware headers.
+            for (let anchor=cartao; anchor && anchor!==document.body; anchor=anchor.parentElement) {
+                if (!anchor.parentElement) break;
+                for (const sibling of anchor.parentElement.children) {
+                    if (sibling===anchor || protectedBlock(sibling) || !visivel(sibling)) continue;
+                    const bounds=sibling.getBoundingClientRect();
+                    if (bounds.height>0 && bounds.bottom<=cardRect.top+2 &&
+                        !sibling.classList.contains('controlepais-enfeite')) {
+                        sibling.classList.add('controlepais-neon-band');
+                    }
+                }
             }
             const style = document.createElement('style');
             style.id = temaId;
+            style.setAttribute('data-theme',String(Number(aplicarTema)));
             style.textContent = [
-                'html,body{background:#030406!important;color:#e8f3fa!important;color-scheme:dark}',
-                'body{margin:0!important;min-width:0!important}',
+                'html,body{background:#030406!important;background-image:none!important;color:#f8fbff!important;color-scheme:dark}',
+                'body{margin:0!important;min-width:0!important;min-height:100vh!important;overflow-x:hidden!important;box-sizing:border-box!important}',
+                '.controlepais-neon-wrap,.controlepais-neon-band{background:transparent!important;background-image:none!important;max-width:100%!important;min-width:0!important;box-shadow:none!important;border-color:transparent!important;box-sizing:border-box!important}',
+                '.controlepais-neon-band{color:#aab7c8!important}',
                 '.controlepais-enfeite{display:none!important}',
                 '.controlepais-neon-form{box-sizing:border-box!important;float:none!important;',
-                'width:calc(100% - 16px)!important;max-width:380px!important;min-width:0!important;',
-                'height:auto!important;margin:20px auto!important;padding:22px 18px!important;',
-                'background:#0d131c!important;color:#edf8ff!important;border:1px solid #2d475b!important;',
-                'border-radius:18px!important;box-shadow:0 10px 26px #0005;font-family:system-ui,sans-serif!important}',
+                'width:calc(100% - 12px)!important;max-width:360px!important;min-width:0!important;',
+                'height:auto!important;margin:14px auto 20px!important;padding:24px 18px!important;',
+                'background:#0d131c!important;color:#f8fbff!important;border:1px solid #1d2632!important;',
+                'border-radius:19px!important;box-shadow:0 8px 24px #0003;font-family:system-ui,sans-serif!important}',
                 '.controlepais-neon-form table,.controlepais-neon-form td{background-color:transparent!important}',
                 '.controlepais-neon-form table{max-width:100%!important;min-width:0!important}',
                 '.controlepais-tabela,.controlepais-tabela > tbody{display:block!important;width:100%!important}',
@@ -157,17 +194,17 @@
                 '.controlepais-neon-form .controlepais-rotulo{display:block!important;text-align:left!important;float:none!important}',
                 '.controlepais-neon-form .controlepais-campo{display:block!important;float:none!important;width:100%!important;',
                 'margin:6px 0 14px!important}',
-                '.controlepais-neon-form label{color:#e8f3fa!important;font-size:14px!important}',
+                '.controlepais-neon-form label{color:#aab7c8!important;font-size:14px!important;font-weight:600!important}',
                 '.controlepais-neon-form input[type=text],.controlepais-neon-form input[type=email],',
                 '.controlepais-neon-form input:not([type]),.controlepais-neon-form input[type=password]{',
                 'box-sizing:border-box!important;max-width:100%!important;min-width:0!important;',
-                'min-height:42px!important;padding:8px 10px!important;background:#0d131c!important;',
-                'color:#edf8ff!important;border:1px solid #4d6c80!important;border-radius:9px!important;',
+                'min-height:48px!important;padding:10px 12px!important;background:#141e2e!important;',
+                'color:#f8fbff!important;border:1px solid #3c4b5d!important;border-radius:12px!important;',
                 'font-size:16px!important}',
                 '.controlepais-neon-form button[type=submit],.controlepais-neon-form button:not([type]),',
                 '.controlepais-neon-form input[type=submit],.controlepais-neon-form .controlepais-entrar{',
-                'background:#1687ff!important;color:#09151e!important;border:0!important;',
-                'border-radius:10px!important;min-height:44px!important;padding:8px 15px!important;font-weight:700!important}',
+                'background:#1687ff!important;color:#04111f!important;border:0!important;',
+                'border-radius:12px!important;min-height:48px!important;padding:10px 15px!important;font-weight:700!important}',
                 '.controlepais-neon-form .controlepais-entrar{display:block!important;margin-inline:auto!important;',
                 'min-width:min(128px,calc(100vw - 72px))!important;text-align:center!important;translate:var(--controlepais-centralizar,0px) 0!important}',
                 '.controlepais-neon-form input:focus-visible,.controlepais-neon-form button:focus-visible',
@@ -175,10 +212,11 @@
             ].join(' ');
             if (aplicarTema === 2) {
                 style.textContent = style.textContent
-                    .split('#030406').join('#f8fbff').split('#0d131c').join('#edf3f9')
-                    .split('#e8f3fa').join('#10233e').split('#edf8ff').join('#10233e')
-                    .split('#2d475b').join('#9ba8b9').split('#4d6c80').join('#9ba8b9')
-                    .split('color-scheme:dark').join('color-scheme:light');
+                    .split('#f8fbff').join('#10233e').split('#030406').join('#f8fbff')
+                    .split('#0d131c').join('#edf3f9').split('#141e2e').join('#ffffff')
+                    .split('#aab7c8').join('#52647b').split('#1d2632').join('#dce5f1')
+                    .split('#3c4b5d').join('#9ba8b9').split('#1687ff').join('#0869ee')
+                    .split('#04111f').join('#ffffff').split('color-scheme:dark').join('color-scheme:light');
             }
             document.head.appendChild(style);
         }
