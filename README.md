@@ -4,7 +4,7 @@
 
 **Limite de internet via Wi-Fi, sem bloquear o celular inteiro.**
 
-Aplicativo Android em desenvolvimento para controle do tempo de internet na família. Mede o uso ativo em redes Wi-Fi, inclusive fora de casa, e pode pausar as conexões do aparelho onde está instalado. O modo familiar não exige senha de administração do roteador. A segunda modalidade, controle do Wi-Fi doméstico por roteadores compatíveis sem instalação nos outros aparelhos, está em desenvolvimento.
+Aplicativo Android em desenvolvimento para controle do tempo de internet na família. Mede o uso ativo em redes Wi-Fi, inclusive fora de casa, e pode pausar as conexões do aparelho onde está instalado. O modo familiar não exige senha de administração do roteador. A segunda modalidade, controle do Wi-Fi doméstico por roteadores compatíveis sem instalação nos outros aparelhos, tem um primeiro adaptador ZTE no laboratório 0.9.5; validação física pendente. Não é compatibilidade universal.
 
 [![Verificação do WiFi Limit](https://github.com/dev-edson2020/WiFiLimit/actions/workflows/verify.yml/badge.svg)](https://github.com/dev-edson2020/WiFiLimit/actions/workflows/verify.yml)
 
@@ -27,7 +27,11 @@ A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor 
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
 
-### Laboratório familiar 0.9.4-alpha01
+### Laboratório 0.9.5-alpha01 — modo Wi-Fi de casa
+
+[Baixar APK de laboratório 0.9.5](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.5-Laboratorio.apk) — atualização do pacote separado `.staging`, versão 16, assinatura original. Detecta o gateway IPv4 privado e oferece o primeiro adaptador para ZTE F670L, firmware V9.0.11P3N10 no endereço 192.168.1.1. Login opcionalmente salvo no cofre Android, lista dinâmica das regras existentes, controles Pure Neon, Aplicar e releitura da regra para confirmar gravação. Gerenciar regras abre o painel original autenticado para criação/edição manual. O bloqueio depende da política e dos horários do roteador. O pai não precisa instalar o app nos aparelhos para esse modo doméstico. Outros roteadores não têm integração nativa ainda. **Validado em painel sintético WebView e emulador; teste no roteador físico ainda obrigatório.** Utilize somente sua rede de confiança; o roteador legado usa HTTP local. A permissão opcional de localização é solicitada ao salvar login para reconhecer o Wi-Fi, sem enviar localização ao servidor.
+
+### Laboratório familiar 0.9.4-alpha01 (histórico)
 
 [Baixar APK de laboratório 0.9.4](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.4-Laboratorio.apk) — pacote separado `.staging`, versão 15. Entrada com duas modalidades, painel familiar Pure Neon, cartões e toggles individuais, convite com validação e botão Colar, aro supervisionado. O modo roteador apenas identifica o gateway e abre o painel original voluntariamente; **o bloqueio nativo pelo roteador ainda não foi implementado**. Ambiente fechado, credenciais temporárias e perfis fictícios para adultos voluntários, não instalar em crianças ou clientes.
 

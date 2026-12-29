@@ -35,7 +35,9 @@
 - [x] Decisão de produto: somente Android; um APK, dois modos de uso: Wi-Fi doméstico via roteador compatível e supervisão em qualquer Wi-Fi.
 - [x] Laboratório 0.9.4: escolha dos modos, convite validado com Colar, espera após aceite, cards remotos por aparelho e aro de cota supervisionado; controles de roteador ainda em preparação.
 - [ ] Validar visual e usabilidade do laboratório 0.9.4 em Samsung, com responsável e supervisionado; integração comercial em APK único.
-- [ ] Integrar modo roteador com autorização e verificação por firmware, começando pelo ZTE F670L; manter credenciais fora do APK, aplicar e reler estado, não assumir limite de tempo cumulativo ou compatibilidade universal.
+- [x] Integrar primeiro adaptador local ZTE F670L no laboratório 0.9.5: gateway candidato, identificação de firmware, login criptografado por Wi-Fi, ciclo de leitura/aplicação/releitura de regra, cards Pure Neon e painel original para criar regras manualmente. Testes DOM e WebView Android aprovados.
+- [ ] Validar 0.9.5 no roteador físico autorizado, com regra de teste isolada, login salvo, troca de rede, confirmação de bloqueio/liberação em aparelho próprio e restauração dos estados. Não afirmar compatibilidade comercial antes dessa prova.
+- [ ] Criar e validar adaptadores adicionais por fabricante/modelo/firmware, sem prometer compatibilidade universal nem cota cumulativa do roteador.
 
 ## Sprint 4 — Comercialização
 - [x] Pure Neon aprovado por Edson: contraste, duas paletas e interface compacta.
