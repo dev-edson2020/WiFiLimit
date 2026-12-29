@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test family.test.mjs transport.test.mjs staging-auth.test.mjs staging-web.test.mjs",
+    "test": "node --test family.test.mjs transport.test.mjs staging-auth.test.mjs staging-web.test.mjs staging-neon.test.mjs",
     "start": "node server.mjs",
     "start:staging": "node staging-server.mjs",
     "provision:staging": "node provision-staging.mjs"
