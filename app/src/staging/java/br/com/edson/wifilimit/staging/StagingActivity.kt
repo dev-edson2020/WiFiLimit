@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -95,27 +96,32 @@ class StagingActivity : ComponentActivity() {
         var routerNotice by remember { mutableStateOf<String?>(null) }
         // Laboratory-only, deliberate opt-in. Never persist or mirror family secrets.
         var mirrorTest by remember { mutableStateOf(false) }
-        val canMirror = mirrorTest && role==null && entryMode!=EntryMode.FAMILY
-        SideEffect {
-            if (canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
         var claimPending by remember { mutableStateOf(false) }
         var editLink by remember { mutableStateOf<UUID?>(null) }
         var profileDialog by remember { mutableStateOf(false) }
         var token by remember { mutableStateOf("") }
+        var tokenFocused by remember { mutableStateOf(false) }
         var consent by remember { mutableStateOf(false) }
         var pairingConsent by remember { mutableStateOf(false) }
         var code by remember { mutableStateOf("") }
+        var codeFocused by remember { mutableStateOf(false) }
         var ticket by remember { mutableStateOf<PairingTicket?>(null) }
         var children by remember { mutableStateOf(emptyList<ChildProfile>()) }
         var links by remember { mutableStateOf(emptyList<LinkedDevice>()) }
         var selectedChild by remember { mutableStateOf<UUID?>(null) }
         var selectedLink by remember { mutableStateOf<UUID?>(null) }
         var busy by remember { mutableStateOf(false) }
+        // Opt-in previews extend to family screens only while no secret is present
+        // or being entered. Read these values in composition so flags follow state.
+        val canMirror=mirrorTest && token.isEmpty() && code.isEmpty() &&
+            ticket==null && !tokenFocused && !codeFocused && !(role==null && busy)
+        SideEffect {
+            if(canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         BackHandler(enabled = (role == null && entryMode != EntryMode.CHOOSE) || (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER)) {
             if (!busy) {
-                if (role==null) { token=""; consent=false }
+                if (role==null) { token=""; tokenFocused=false; consent=false }
                 entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE
             }
         }
@@ -235,7 +241,7 @@ class StagingActivity : ComponentActivity() {
                 }
                 LabModeCard(R.drawable.ic_pure_wifi_shield, "Qualquer Wi-Fi",
                     "Limite diário e controle familiar dentro ou fora de casa.", "Controle familiar") {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    if (!mirrorTest) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     entryMode = EntryMode.FAMILY
                 }
                 Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
@@ -327,8 +333,14 @@ class StagingActivity : ComponentActivity() {
                                 Text("Controle familiar",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                             }
                         }
-                        OutlinedTextField(token,{token=it},
-                            Modifier.fillMaxWidth().testTag("family_login_token"),
+                        OutlinedTextField(token,{ value ->
+                            if(value.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            token=value
+                        },
+                            Modifier.fillMaxWidth().testTag("family_login_token").onFocusChanged {
+                                if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                tokenFocused=it.isFocused
+                            },
                             label={Text("Credencial temporária")},enabled=!busy,
                             shape=RoundedCornerShape(12.dp),singleLine=true,
                             visualTransformation=PasswordVisualTransformation())
@@ -342,7 +354,7 @@ class StagingActivity : ComponentActivity() {
                             modifier=Modifier.fillMaxWidth().testTag("family_login_primary"),
                             enabled=consent && token.isNotBlank() && !busy,onClick={
                                 val supplied=token.trim()
-                                token=""
+                                token=""; tokenFocused=false
                                 api {
                                     val client=FamilyClient(HttpsFamilyTransport(origin)){ supplied }
                                     val verified=withContext(Dispatchers.IO){ client.register(true) }
@@ -362,7 +374,7 @@ class StagingActivity : ComponentActivity() {
                         style = MaterialTheme.typography.titleLarge)
                     TextButton(enabled = !monitor.running && !monitor.pending && startLink == null && !busy, onClick = {
                         LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
-                        selectedLink = null; selectedChild = null; ticket = null; code = ""; consent = false; pairingConsent = false
+                        selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; tokenFocused=false; consent = false; pairingConsent = false
                         claimPending = false; editLink = null; profileDialog = false; entryMode = EntryMode.CHOOSE
                         lastRefresh = null; notice = "Sessão encerrada."
                     }) { Text("Sair") }
@@ -380,7 +392,9 @@ class StagingActivity : ComponentActivity() {
                             onClick = { profileDialog = true }) { Text("+ Perfil") }
                         Button(enabled = fresh && !busy && ticket == null, modifier = Modifier.weight(1f), onClick = {
                             api {
-                                ticket = withContext(Dispatchers.IO) { requireNotNull(LabIdentity.client).issueInvite() }
+                                val issued=withContext(Dispatchers.IO) { requireNotNull(LabIdentity.client).issueInvite() }
+                                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                ticket=issued
                                 notice = "Convite gerado. Válido por cinco minutos."
                             }
                         }) { Text("Vincular aparelho") }
@@ -457,7 +471,13 @@ class StagingActivity : ComponentActivity() {
                                     Text("Vincular ao responsável", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text("Cole o código inteiro recebido do responsável.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     val parsed = remember(code) { PairingInput.parse(code) }
-                                    OutlinedTextField(code, { code = it.take(160) }, Modifier.fillMaxWidth(),
+                                    OutlinedTextField(code, { value ->
+                                        if(value.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                        code=value.take(160)
+                                    },Modifier.fillMaxWidth().onFocusChanged {
+                                        if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                        codeFocused=it.isFocused
+                                    },
                                         label = { Text("Convite do responsável") }, singleLine = true,
                                         isError = code.isNotBlank() && parsed == null,
                                         supportingText = { Text(if (code.isNotBlank() && parsed == null)
@@ -466,7 +486,10 @@ class StagingActivity : ComponentActivity() {
                                     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                                         val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
                                         val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-                                        if (!pasted.isNullOrBlank()) code = pasted.take(160)
+                                        if (!pasted.isNullOrBlank()) {
+                                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                            code=pasted.take(160)
+                                        }
                                         else notice = "Não há convite copiado."
                                     }) { Text("Colar convite") }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,7 +501,7 @@ class StagingActivity : ComponentActivity() {
                                         api {
                                             val client = requireNotNull(LabIdentity.client)
                                             withContext(Dispatchers.IO) { client.claimInvite(supplied.id, supplied.secretForClaim(), true) }
-                                            code = ""; claimPending = true
+                                            code = ""; codeFocused=false; claimPending = true
                                             notice = "Convite aceito. Aguarde aprovação do responsável."
                                             refresh()
                                         }

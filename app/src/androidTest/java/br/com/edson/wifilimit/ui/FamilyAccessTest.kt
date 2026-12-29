@@ -67,7 +67,7 @@ class FamilyAccessTest {
                 compose.onNode(hasText("Controle familiar") and hasClickAction()).performScrollTo().performClick()
                 compose.onNodeWithText("Acesso de teste").assertIsDisplayed()
                 compose.waitForIdle()
-                protected(true)
+                protected(false)
             }
             fun button()=compose.onNodeWithTag("family_login_primary")
             fun token()=compose.onNodeWithTag("family_login_token")
@@ -75,6 +75,8 @@ class FamilyAccessTest {
             fun verify() {
                 button().assertIsNotEnabled()
                 token().performTextInput("fixture-only")
+                compose.waitForIdle()
+                protected(true)
                 button().assertIsNotEnabled()
                 consent().performScrollTo().performClick()
                 button().performScrollTo().assertIsEnabled().assertIsDisplayed()

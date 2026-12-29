@@ -57,3 +57,6 @@ Ações principais usam uma única superfície arredondada, sem faixa retangular
 
 ### Próximo lote — tela Meu Wi-Fi (em validação)
 Card central de 20dp, mesma superfície do login, ícone de roteador centrado em bloco 58dp, IP e estado discretos. Acessar roteador é a ação principal; Atualizar rede e Painel original são ações secundárias sem molduras. Manter aviso de HTTP local e compatibilidade só confirmada depois de autenticar. Não confundir detecção do IP com suporte real ao roteador. Edson aprovou a direção de simplificação em 29/12 às 20h23; a implementação visual será validada na próxima versão.
+
+### Espelhamento do controle familiar (em validação)
+A opção de espelhamento do Laboratório permite exibir a entrada familiar vazia e as telas de teste sem credenciais ou convites. Proteção de captura é ativada antes de focar/digitar credenciais e códigos, durante autenticação e enquanto houver convite emitido. Mantém-se desativada por padrão e a autenticação real não é alterada. Conferir espelhamento no Samsung após validação automatizada.
