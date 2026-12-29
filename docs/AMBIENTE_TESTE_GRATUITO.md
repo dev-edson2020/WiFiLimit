@@ -21,3 +21,6 @@ A evidência da execução única e seu script de teste estão no [commit da imp
 3. Antes de vender, projetar autenticação real para pais e dispositivos, política de privacidade, proteção de dados e consentimento explícito; revisar cotas e hospedagem de produção, aprovação da Google Play e compatibilidade iOS.
 
 Fontes técnicas: https://neon.com/docs/introduction/plans ; https://neon.com/docs/compute/functions/environment-variables ; https://neon.com/docs/manage/api-keys ; https://vercel.com/docs/functions/runtimes/node-js .
+
+## Atualização de 29/12 — segunda sessão de QA
+A sessão sintética original foi substituída por quatro identidades temporárias isoladas (dois testadores adultos e dois atores de smoke), expiração 31/12/2026 às 13h23 (Brasília). [Workflow de rotação](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52575014805) verificou saúde e bloqueio anônimo, sem modificar o banco nem suas credenciais. A chave Project-scoped de implantação foi **revogada**; HTTPS e acesso das duas novas identidades não registradas continuaram válidos. Smoke de pareamento, confirmação, isolamento e revogação passou via HTTPS; vínculos fictícios revogados. Nenhum token bruto foi colocado em código, workflow ou logs. O APK de laboratório separado foi entregue para validação física exclusivamente em aparelhos adultos. O APK local sem INTERNET continua intacto.
