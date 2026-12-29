@@ -21,3 +21,10 @@
 ## Limites
 - Usa relógio local do Android; alteração de data/hora pelo usuário e restrições de bateria podem afetar a medição/agendamento. Não é serviço de supervisão remota nem dispositivo gerenciado.
 - Android permite desconectar VPN e desinstalar. Segurança física, política de Google Play e experiência comercial ainda devem ser validadas.
+
+## Resultado técnico — madrugada de 29/12/2026
+- Implementação `d79663fe2ec0991bd84ece7607b71bc63263c63f`; cenários integrados `71bbd2c5fd010813543a36cddaec1adb35a1d856`. Todos os arquivos conferidos por hash com o GitHub.
+- Gradle: testDebugUnitTest, assembleDebug e lintDebug executados com sucesso. 70 testes unitários (zero falhas, erros ou ignorados), incluindo comparação de horários em cada minuto de uma semana, interação pausa/agenda/cota, mudança para dados móveis e reset à meia-noite. Lint: zero erros, dez avisos e uma sugestão.
+- Pacote Android `br.com.edson.wifilimit.debug`, 0.5.0-alpha01-dev (versionCode 7), minSdk 26. Certificado idêntico ao das versões anteriores; assinatura v2 verificada. APK SHA-256: `6092d26703f7dfde36fdaa74410802c3200eca6bfa7b535280a7056fe2bdb8d4`.
+- [APK direto verificado (HTTP 200, hash coincidente)](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d45e0e2b33b64e5e4ce9533545968db6521022c7/downloads/WiFiLimit-v0.5.0-alpha01-dev.apk).
+- A alfa 0.4.0-alpha02 dos ícones foi compilada e testada, mas não distribuída separadamente, conforme solicitado por Edson. Tudo está incluído na 0.5.0-alpha01. A decisão física da VPN, a troca para dados móveis e a UI de agendamento ainda precisam do Samsung real. Edson confirmará após dormir.
