@@ -8,16 +8,16 @@ import java.util.UUID
 /** Only metadata from the explicitly linked device; no invitation secret,
  * bearer token, child name, traffic, SSID or location is persisted here.
  * This adapter is not connected to the live monitor in the local build. */
-class DeviceCheckpointStore(context: Context) {
+class DeviceCheckpointStore(context: Context) : CheckpointPersistence {
     private val prefs = context.applicationContext.getSharedPreferences("family_device_checkpoint_v1", Context.MODE_PRIVATE)
 
-    fun read(): DeviceCheckpoint? = synchronized(gate) {
+    override fun read(): DeviceCheckpoint? = synchronized(gate) {
         val raw = prefs.getString("checkpoint", null) ?: return@synchronized null
         decode(raw)
     }
 
     /** Commit the entire revision and sequence atomically before using them. */
-    fun save(expected: DeviceCheckpoint?, next: DeviceCheckpoint): Boolean = synchronized(gate) {
+    override fun save(expected: DeviceCheckpoint?, next: DeviceCheckpoint): Boolean = synchronized(gate) {
         if (read() != expected) return@synchronized false
         if (expected == null && next != DeviceCheckpoint(next.linkId)) return@synchronized false
         if (expected != null) {
@@ -29,7 +29,7 @@ class DeviceCheckpointStore(context: Context) {
         prefs.edit().putString("checkpoint", encode(next)).commit()
     }
 
-    fun clear(expected: DeviceCheckpoint): Boolean = synchronized(gate) {
+    override fun clear(expected: DeviceCheckpoint): Boolean = synchronized(gate) {
         if (read() != expected) return@synchronized false
         prefs.edit().remove("checkpoint").commit()
     }

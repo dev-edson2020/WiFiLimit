@@ -141,6 +141,27 @@ object QuotaRuntime {
             else "Pausa manual retirada. Os demais limites continuam valendo.")
     }
 
+    /** Closed staging only. Apply all remote rule fields together, preserving
+     * today's consumption. No local bonus may silently exceed a remote limit. */
+    @Synchronized fun applyStagingPolicy(policy: br.com.edson.wifilimit.family.DevicePolicy): Boolean {
+        val current = _state.value
+        if (!BuildConfig.FAMILY_STAGING || !::prefs.isInitialized || !current.running || !current.protectionArmed) return false
+        val candidate = engine.quota.copy(limitMinutes = policy.limitMinutes, extraMinutes = 0)
+        val schedule = policy.schedule
+        if (!prefs.edit().putInt("limit", candidate.limitMinutes).putInt("extra", 0)
+                .putString("day", candidate.day.toString()).putLong("used", candidate.usedMs)
+                .putString("history_v1", UsageHistory.encode(history))
+                .putBoolean("schedule_enabled", schedule.enabled).putInt("schedule_days", schedule.daysMask)
+                .putInt("schedule_start", schedule.startMinute).putInt("schedule_end", schedule.endMinute)
+                .commit()) return false
+        engine = QuotaState(candidate)
+        saved = candidate
+        lastCheckpointMs = SystemClock.elapsedRealtime()
+        _state.value = current.copy(quota = candidate, schedule = schedule, manualPaused = policy.manualPause,
+            scheduleActive = schedule.blocks(LocalDateTime.now()), message = "Regra familiar recebida; verificação local em andamento.")
+        return true
+    }
+
     @Synchronized fun setSchedule(schedule: WeeklySchedule) {
         if (!::prefs.isInitialized) return
         val stored = prefs.edit()

@@ -19,6 +19,11 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import br.com.edson.wifilimit.MainActivity
+import br.com.edson.wifilimit.BuildConfig
+import br.com.edson.wifilimit.family.RemoteMonitorSession
+import br.com.edson.wifilimit.family.SyncOutcome
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.domain.BlockPolicy
 import br.com.edson.wifilimit.domain.RestrictionReason
@@ -59,6 +64,28 @@ class WifiUsageService : VpnService() {
     private var lastNotify = 0L
     private var lastText = ""
     private var lastPinRequired = false
+    private val remoteWorker = if (BuildConfig.FAMILY_STAGING) Executors.newSingleThreadExecutor() else null
+    private val remoteBusy = AtomicBoolean(false)
+    private var lastRemotePoll: Long? = null
+
+    private fun syncFamily() {
+        if (!BuildConfig.FAMILY_STAGING || !active) return
+        val session = RemoteMonitorSession.get() ?: return
+        RemoteMonitorSession.observe(QuotaRuntime.state.value)
+        val now = SystemClock.elapsedRealtime()
+        if (lastRemotePoll?.let { now - it < 15_000L } == true || !remoteBusy.compareAndSet(false, true)) return
+        lastRemotePoll = now
+        remoteWorker?.execute {
+            try {
+                val result = RemoteMonitorSession.poll(session)
+                if (result == SyncOutcome.REVOKED) handler.post {
+                    if (active && RemoteMonitorSession.isCurrent(session)) finishMonitoring("Vínculo revogado. Controle encerrado.")
+                }
+            } catch (_: Exception) {
+                // Fail without sending fabricated acknowledgments or exposing secrets.
+            } finally { remoteBusy.set(false) }
+        }
+    }
 
     private val loop = object : Runnable {
         override fun run() {
@@ -146,6 +173,10 @@ class WifiUsageService : VpnService() {
             }
         }
         if (active) return START_NOT_STICKY
+        if (BuildConfig.FAMILY_STAGING && RemoteMonitorSession.get() == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         createChannel()
         if (!notificationsAvailable(this)) {
             runCatching { promote(notification("Controle não iniciado.")) }
@@ -194,13 +225,14 @@ class WifiUsageService : VpnService() {
         try {
             QuotaRuntime.refresh(this, true)
             reconcile()
-            if (active) updateNotice()
+            if (active) { updateNotice(); syncFamily() }
         } catch (_: Exception) {
             finishMonitoring("Controle interrompido por segurança.")
         }
     }
 
     private fun eligible(state: MonitorState, snapshot: NetworkSnapshot): Boolean =
+        (!BuildConfig.FAMILY_STAGING || RemoteMonitorSession.mayEnforce()) &&
         BlockPolicy.shouldEnforce(state.protectionArmed, state.running, state.restriction != null,
             snapshot.connection, snapshot.validated, snapshot.vpn) && snapshot.activeNetwork != null
 
@@ -327,7 +359,8 @@ class WifiUsageService : VpnService() {
     }
 
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        val openIntent = if (BuildConfig.FAMILY_STAGING) requireNotNull(packageManager.getLaunchIntentForPackage(packageName)) else Intent(this, MainActivity::class.java)
+        val open = PendingIntent.getActivity(this, 0, openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val pinRequired = ParentPinStore.hasPin(this)
         val stop = if (pinRequired) open else PendingIntent.getService(this, 1,
@@ -348,6 +381,8 @@ class WifiUsageService : VpnService() {
 
     private fun cleanup(): Boolean {
         active = false
+        if (BuildConfig.FAMILY_STAGING) RemoteMonitorSession.end()
+        remoteWorker?.shutdownNow()
         // Release first, before performing any I/O or persisting the quota.
         val released = closeTunnel()
         handler.removeCallbacksAndMessages(null)

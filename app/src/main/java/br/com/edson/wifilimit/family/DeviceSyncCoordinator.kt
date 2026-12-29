@@ -1,0 +1,68 @@
+package br.com.edson.wifilimit.family
+
+import java.util.UUID
+
+/** Only a verified local monitor can produce Applied; mere receipt is insufficient. */
+data class AppliedReading(val policy: DevicePolicy, val usedSeconds: Int, val status: DeviceStatus) {
+    init { require(usedSeconds in 0..86400) }
+}
+interface CheckpointPersistence {
+    fun read(): DeviceCheckpoint?
+    fun save(expected: DeviceCheckpoint?, next: DeviceCheckpoint): Boolean
+    fun clear(expected: DeviceCheckpoint): Boolean
+}
+interface DeviceControl {
+    /** Apply locally, but do not claim the tunnel has changed yet. */
+    fun request(policy: DevicePolicy): Boolean
+    fun confirmed(): AppliedReading?
+    fun releaseAfterRevocation()
+}
+enum class SyncOutcome { REPORTED, WAITING_MONITOR, WAITING_POLICY, OFFLINE, RETRY, REVOKED }
+
+/** One serial poll for an explicitly selected, already approved link.
+ * Transport error retains the prior policy. An authenticated missing link
+ * is the only remote revocation signal; never turn a timeout into revocation.
+ */
+class DeviceSyncCoordinator(
+    private val client: FamilyClient,
+    private val store: CheckpointPersistence,
+    private val control: DeviceControl,
+    private val linkId: UUID,
+) {
+    fun poll(): SyncOutcome {
+        val links = try { client.links() } catch (_: FamilyApiException) { return SyncOutcome.OFFLINE }
+        if (links.any { it.role != FamilyRole.DEVICE }) return SyncOutcome.RETRY
+        val checkpoint = store.read()
+        if (checkpoint != null && checkpoint.linkId != linkId) return SyncOutcome.RETRY
+        val link = links.singleOrNull { it.id == linkId }
+        if (link == null) {
+            // Release even if persistence fails. No more rules can apply from this session.
+            control.releaseAfterRevocation()
+            if (checkpoint != null) store.clear(checkpoint)
+            return SyncOutcome.REVOKED
+        }
+        var current = checkpoint ?: DeviceCheckpoint(linkId).also {
+            if (!store.save(null, it)) return SyncOutcome.RETRY
+        }
+        val next = try { current.receive(link) } catch (_: IllegalArgumentException) { return SyncOutcome.RETRY }
+        // Do not confirm a cached revision against a rollback/unconfigured server.
+        if (next.cachedPolicy != link.policy) return SyncOutcome.RETRY
+        if (next != current) {
+            if (!store.save(current, next)) return SyncOutcome.RETRY
+            current = next
+        }
+        val policy = current.cachedPolicy ?: return SyncOutcome.WAITING_POLICY
+        val applied = control.confirmed()
+        if (applied?.policy != policy) {
+            control.request(policy)
+            return SyncOutcome.WAITING_MONITOR
+        }
+        val confirmed = current.confirmApplied(policy)
+        val reserved = try { confirmed.reserveReportSequence() } catch (_: IllegalArgumentException) { return SyncOutcome.RETRY }
+        if (!store.save(current, reserved)) return SyncOutcome.RETRY
+        return try {
+            client.reportStatus(linkId, policy.revision, reserved.reportSequence, applied.usedSeconds, applied.status)
+            SyncOutcome.REPORTED
+        } catch (_: FamilyApiException) { SyncOutcome.RETRY }
+    }
+}

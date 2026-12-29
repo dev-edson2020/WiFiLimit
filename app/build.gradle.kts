@@ -12,11 +12,19 @@ android {
         targetSdk = 36
         versionCode = 14
         versionName = "0.9.3-alpha01"
+        buildConfigField("boolean", "FAMILY_STAGING", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         release {
             isMinifyEnabled = false
+        }
+        create("staging") {
+            initWith(getByName("debug"))
+            matchingFallbacks += listOf("debug")
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            buildConfigField("boolean", "FAMILY_STAGING", "true")
         }
         debug {
             applicationIdSuffix = ".debug"
