@@ -53,16 +53,23 @@ class DashboardFlowTest {
     }
     private fun switch(tag: String) = compose.onNodeWithTag(tag)
 
-    private fun assertCenteredShortcutIcons() {
-        for (name in listOf("limits", "network")) {
-            val card = compose.onNodeWithTag("shortcut_card_$name", useUnmergedTree = true).getUnclippedBoundsInRoot()
-            val icon = compose.onNodeWithTag("shortcut_icon_$name", useUnmergedTree = true).getUnclippedBoundsInRoot()
-            org.junit.Assert.assertEquals(
-                "Icon must be horizontally centered in $name",
-                (card.left.value + card.right.value) / 2f,
-                (icon.left.value + icon.right.value) / 2f,
-                1f
-            )
+    private fun assertAlignedShortcutCards() {
+        fun bounds(kind: String, name: String) =
+            compose.onNodeWithTag("shortcut_${kind}_$name", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        fun checkEqual(label: String, first: Float, second: Float) =
+            org.junit.Assert.assertEquals(label, first, second, 1f)
+        val limits = bounds("card", "limits")
+        val network = bounds("card", "network")
+        checkEqual("Equal card widths", limits.width.value, network.width.value)
+        checkEqual("Equal card heights", limits.height.value, network.height.value)
+        for (kind in listOf("icon", "title", "subtitle")) {
+            for (name in listOf("limits", "network")) {
+                val card = bounds("card", name)
+                val element = bounds(kind, name)
+                checkEqual("$kind centered in $name", (card.left.value + card.right.value) / 2f,
+                    (element.left.value + element.right.value) / 2f)
+            }
+            checkEqual("$kind aligned across cards", bounds(kind, "limits").top.value, bounds(kind, "network").top.value)
         }
     }
 
@@ -71,7 +78,7 @@ class DashboardFlowTest {
         switch("control_toggle").assertIsDisplayed().assertIsOff()
         switch("pause_toggle").assertIsNotEnabled()
         compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
-        assertCenteredShortcutIcons()
+        assertAlignedShortcutCards()
         screenshot("dark-home")
         tab("limits")
         compose.onNodeWithTag("tab_limits").assertIsSelected()
@@ -96,7 +103,7 @@ class DashboardFlowTest {
         switch("theme_toggle").assertIsOn().performClick()
         switch("theme_toggle").assertIsOff()
         tab("home")
-        assertCenteredShortcutIcons()
+        assertAlignedShortcutCards()
         screenshot("light-home")
         tab("settings")
         screenshot("light-settings")

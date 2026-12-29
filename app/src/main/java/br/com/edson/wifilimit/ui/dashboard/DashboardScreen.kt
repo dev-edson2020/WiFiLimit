@@ -25,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.window.DialogProperties
@@ -200,9 +201,9 @@ fun DashboardScreen(
                                                 modifier = Modifier.testTag("pause_toggle").semantics { contentDescription = "Pausar Wi-Fi" })
                                         })
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HomeShortcut("limits", "Limites", "Tempo e horários", R.drawable.ic_nav_limits, Modifier.weight(1f)) { onNavigate(ParentTab.LIMITS) }
-                                    HomeShortcut("network", "Minha rede", "Conexão e roteador", R.drawable.ic_nav_network, Modifier.weight(1f)) { onNavigate(ParentTab.NETWORK) }
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HomeShortcut("limits", "Limites", "Tempo e horários", R.drawable.ic_nav_limits, Modifier.weight(1f).fillMaxHeight()) { onNavigate(ParentTab.LIMITS) }
+                                    HomeShortcut("network", "Minha rede", "Conexão e roteador", R.drawable.ic_nav_network, Modifier.weight(1f).fillMaxHeight()) { onNavigate(ParentTab.NETWORK) }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically) {
@@ -524,11 +525,19 @@ private fun HomeShortcut(tag: String, title: String, subtitle: String, icon: Int
     val colors = MaterialTheme.colorScheme
     Card(onClick = onClick, shape = RoundedCornerShape(19.dp), modifier = modifier.testTag("shortcut_card_$tag"),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-        Column(Modifier.fillMaxWidth().padding(15.dp).heightIn(min = 92.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(15.dp).heightIn(min = 92.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Icon(painterResource(icon), null, tint = colors.secondary,
-                modifier = Modifier.align(Alignment.CenterHorizontally).size(31.dp).testTag("shortcut_icon_$tag"))
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                modifier = Modifier.size(31.dp).testTag("shortcut_icon_$tag"))
+            Text(title, modifier = Modifier.testTag("shortcut_title_$tag"),
+                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center)
+            Text(subtitle, modifier = Modifier.testTag("shortcut_subtitle_$tag"),
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center)
         }
     }
 }
