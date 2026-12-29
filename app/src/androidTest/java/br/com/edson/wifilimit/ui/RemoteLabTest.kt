@@ -214,6 +214,7 @@ class RemoteLabTest {
         val save = type.getDeclaredMethod("save",String::class.java,JSONObject::class.java).apply { isAccessible = true }
         val load = type.getDeclaredMethod("load",String::class.java).apply { isAccessible = true }
         val clear = type.getDeclaredMethod("clear").apply { isAccessible = true }
+        val hasSaved = type.getDeclaredMethod("hasSavedLogin").apply { isAccessible = true }
         val auto = type.getDeclaredMethod("loadForAutomaticLogin",String::class.java).apply { isAccessible = true }
         val suspendAuto = type.getDeclaredMethod("suspendAutomaticLogin",String::class.java).apply { isAccessible = true }
         val resumeAuto = type.getDeclaredMethod("resumeAutomaticLogin",String::class.java).apply { isAccessible = true }
@@ -223,9 +224,11 @@ class RemoteLabTest {
         val value = JSONObject().put("usuario","adulto-ficticio").put("senha","segredo-apenas-fixture")
         val prefs = target.getSharedPreferences("wifi_limit_router_login_v1",android.content.Context.MODE_PRIVATE)
         try {
+            assertEquals(false,hasSaved.invoke(vault))
             assertNotEquals(first,other)
             assertNull(identity.invoke(null,"Rede-fictícia","02:00:00:00:00:00"))
             assertEquals(true,save.invoke(vault,first,value))
+            assertEquals(true,hasSaved.invoke(vault))
             assertNotNull(load.invoke(vault,first))
             assertNotNull(auto.invoke(vault,first))
             suspendAuto.invoke(vault,first)
@@ -244,6 +247,7 @@ class RemoteLabTest {
             assertNull("Ciphertext copied to another network fails associated-data authentication",load.invoke(vault,other))
         } finally { clear.invoke(vault) }
         assertNull(load.invoke(vault,first))
+        assertEquals(false,hasSaved.invoke(vault))
     }
 
     @Test fun routerActivityOpensWithoutContactingUnsupportedGateway() {
@@ -261,6 +265,11 @@ class RemoteLabTest {
             try {
                 assertNotNull(ui.wait(Until.findObject(By.text("Conecte-se ao Wi-Fi de casa")),15_000))
                 assertFalse(ui.hasObject(By.text("Gerenciar regras")))
+                assertFalse(ui.hasObject(By.text("Opções de login")))
+                assertFalse(ui.hasObject(By.text("Formulário original")))
+                val back = requireNotNull(ui.wait(Until.findObject(By.text("Voltar")), 8000))
+                assertTrue(back.isClickable)
+                assertTrue(back.visibleBounds.height() >= (48 * target.resources.displayMetrics.density).toInt())
             } finally {
                 val back = ui.wait(Until.findObject(By.text("Voltar")),8_000)
                 if (back != null) back.click() else ui.pressBack()

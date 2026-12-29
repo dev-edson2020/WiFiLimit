@@ -82,6 +82,11 @@ final class LoginVault {
     void resumeAutomaticLogin(String network) {
         if (network != null) prefs.edit().remove("paused_"+network).apply();
     }
+    boolean hasSavedLogin() {
+        for (Object value : prefs.getAll().values())
+            if (value instanceof String) return true;
+        return false;
+    }
     void clear() {
         prefs.edit().clear().commit();
         try {

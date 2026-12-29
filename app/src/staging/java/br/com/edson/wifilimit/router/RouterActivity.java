@@ -45,8 +45,7 @@ public final class RouterActivity extends ComponentActivity {
     private JSONObject reviewRule;
     private boolean sent;
     private final Session session = new Session();
-    private LinearLayout loginOptions;
-    private boolean rememberLogin, originalLogin, loginPainted;
+    private boolean rememberLogin, loginPainted;
     private LoginVault vault;
     private Button rememberAction;
     private JSONObject pendingLogin;
@@ -58,7 +57,7 @@ public final class RouterActivity extends ComponentActivity {
     private static final int WIFI_ID_PERMISSION = 41;
     private JSONArray lastConfirmedRows;
     private boolean pendingVisual;
-    private Button loginAppearance;
+    private Button forgetLogin;
     private LinearLayout tools;
     private TextView routerSubtitle, versionLabel, loginCredit, loginLoading;
     private String versionName;
@@ -155,7 +154,7 @@ public final class RouterActivity extends ComponentActivity {
         logout = headerAction("Sair",R.drawable.ic_pure_logout);
         logout.setOnClickListener(v -> signOut());
         LinearLayout.LayoutParams logoutParams = new LinearLayout.LayoutParams(-2,-2);
-        logoutParams.rightMargin=dp(6);
+        logoutParams.rightMargin=dp(2);
         header.addView(logout,logoutParams);
         Button back=headerAction("Voltar",R.drawable.ic_pure_back);
         back.setOnClickListener(v -> finish());
@@ -200,35 +199,30 @@ public final class RouterActivity extends ComponentActivity {
         stage = new FrameLayout(this);
         stage.setBackgroundColor(BG);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-        loginOptions = row();
-        loginOptions.setGravity(Gravity.CENTER);
-        loginOptions.setPadding(0,dp(7),0,dp(7));
-        Button options = headerAction("Opções de login",R.drawable.ic_pure_key);
-        options.setOnClickListener(v -> showLoginOptions());
-        LinearLayout.LayoutParams optionsLayout=new LinearLayout.LayoutParams(0,-2,1);
-        optionsLayout.rightMargin=dp(8);
-        loginOptions.addView(options,optionsLayout);
-        loginAppearance = action("Formulário original",false);
-        loginAppearance.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x221687ff),
-                neonShape(PANEL,dark?0xff1d2632:0xffdce5f1,12),null));
-        loginAppearance.setTextColor(INK);
-        loginAppearance.setTextSize(12);
-        loginAppearance.setOnClickListener(v -> {
-            originalLogin = !originalLogin;
-            paintLogin();
-        });
-        loginOptions.addView(loginAppearance,new LinearLayout.LayoutParams(0,-2,1));
-        loginOptions.setVisibility(View.GONE);
-        root.addView(loginOptions);
         rememberAction = action("Entrar e lembrar senha",true);
+        GradientDrawable primary = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                dark ? new int[]{0xff0875fa,0xff26c3ff} : new int[]{0xff075fdd,0xff0079b5});
+        primary.setCornerRadius(dp(16));
+        rememberAction.setBackgroundTintList(null);
+        rememberAction.setStateListAnimator(null);
+        rememberAction.setElevation(0);
         rememberAction.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x331687ff),
-                neonShape(dark?0xff0c2b58:0xffdceaff,dark?0xff24619b:0xffb7d6ff,14),null));
+                android.content.res.ColorStateList.valueOf(0x33ffffff),primary,null));
+        rememberAction.setTextColor(dark?0xff04111f:0xffffffff);
+        attachIcon(rememberAction,R.drawable.ic_pure_key,dark?0xff04111f:0xffffffff,20);
         rememberAction.setTypeface(Typeface.DEFAULT_BOLD);
         rememberAction.setVisibility(View.GONE);
         rememberAction.setOnClickListener(v -> saveEnteredLogin());
-        root.addView(rememberAction);
+        LinearLayout.LayoutParams rememberLayout=new LinearLayout.LayoutParams(-1,-2);
+        rememberLayout.topMargin=dp(8);
+        rememberLayout.bottomMargin=dp(4);
+        root.addView(rememberAction,rememberLayout);
+        forgetLogin = headerAction("Esquecer login salvo",R.drawable.ic_pure_key);
+        forgetLogin.setTextSize(13);
+        forgetLogin.setTextColor(TEAL);
+        forgetLogin.setVisibility(View.GONE);
+        forgetLogin.setOnClickListener(v -> confirmForgetLogin());
+        root.addView(forgetLogin,new LinearLayout.LayoutParams(-1,-2));
         cards = new RouterCardsView(this,dark);
         cards.setToggleListener((rule,desired) -> onRuleToggle(rule,desired));
         scroll = new ScrollView(this);
@@ -296,38 +290,34 @@ public final class RouterActivity extends ComponentActivity {
     }
     private Button headerAction(String title,int resource) {
         Button button=action(title,false);
-        button.setTextSize(12);
-        button.setTextColor(INK);
+        button.setTextSize(13);
+        button.setTextColor(TEAL);
+        button.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         button.setPadding(dp(8),0,dp(8),0);
+        // Ações secundárias: texto e ícone, sem moldura, com feedback de toque.
+        button.setBackgroundTintList(null);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x221687ff),
-                neonShape(PANEL,dark?0xff1d2632:0xffdce5f1,12),null));
-        attachIcon(button,resource,TEAL,15);
+                android.content.res.ColorStateList.valueOf(0x331687ff),null,rounded(0xffffffff)));
+        button.setMinimumHeight(dp(48));
+        attachIcon(button,resource,TEAL,18);
         return button;
     }
-    private void showLoginOptions() {
+    private void confirmForgetLogin() {
         if (session.screen != Session.Screen.LOGIN) return;
         new android.app.AlertDialog.Builder(this)
-            .setTitle("Opções de login")
-            .setMultiChoiceItems(new String[]{"Usar preenchimento do Android"},
-                    new boolean[]{rememberLogin},(dialog,which,enabled)-> {
-                        rememberLogin=enabled;
-                        getPreferences(0).edit().putBoolean("autofill",enabled).apply();
-                        configureAutofill();
-                        if (!enabled && autofill!=null) autofill.cancel();
-                        if (enabled && (autofill==null || !autofill.isEnabled()))
-                            Toast.makeText(this,"Ative um gerenciador local no preenchimento do Android.",Toast.LENGTH_LONG).show();
-                    })
-            .setPositiveButton("Fechar",null)
-            .setNeutralButton("Esquecer login",(dialog,which)->{
+            .setTitle("Esquecer login salvo?")
+            .setMessage("Remove os logins de roteadores salvos neste aplicativo. Se você usou um gerenciador de senhas do Android, remova a entrada também nele.")
+            .setPositiveButton("Esquecer",(dialog,which)->{
                 rememberLogin=false;
                 getPreferences(0).edit().putBoolean("autofill",false).apply();
                 if (autofill!=null) autofill.cancel();
                 vault.clear();
                 clearPendingLogin();
-                Toast.makeText(this,"Remova também a entrada no seu gerenciador de senhas.",Toast.LENGTH_LONG).show();
                 signOut();
-            }).show();
+            })
+            .setNegativeButton("Cancelar",null).show();
     }
 
     private String currentWifiId() {
@@ -373,7 +363,7 @@ public final class RouterActivity extends ComponentActivity {
             try {
                 JSONObject captured=new JSONObject(raw);
                 if (!"login_capturado".equals(captured.optString("tipo"))) {
-                    Toast.makeText(this,"Preencha o usuário e a senha no formulário original.",Toast.LENGTH_LONG).show();
+                    Toast.makeText(this,"Preencha o usuário e a senha.",Toast.LENGTH_LONG).show();
                     return;
                 }
                 pendingLogin=new JSONObject().put("usuario",captured.getString("usuario")).put("senha",captured.getString("senha"));
@@ -456,34 +446,27 @@ public final class RouterActivity extends ComponentActivity {
         if (web==null || session.screen != Session.Screen.LOGIN) return;
         loginPainted=false;
         renderScreen();
-        web.getSettings().setUseWideViewPort(originalLogin);
-        web.getSettings().setLoadWithOverviewMode(originalLogin);
-        loginAppearance.setText(originalLogin ? "Visual do app" : "Formulário original");
+        web.getSettings().setUseWideViewPort(false);
+        web.getSettings().setLoadWithOverviewMode(false);
         final int token=epoch;
-        final boolean requestedOriginal=originalLogin;
-        web.evaluateJavascript(reader+"(0,null,null,"+(requestedOriginal?-1:dark?1:2)+")",raw->{
-            if (epoch!=token || web==null || session.screen!=Session.Screen.LOGIN ||
-                    requestedOriginal!=originalLogin) return;
-            try {
-                if (!originalLogin && !new JSONObject(raw).optBoolean("tema")) {
-                    web.getSettings().setUseWideViewPort(true);
-                    web.getSettings().setLoadWithOverviewMode(true);
-                    loginAppearance.setVisibility(View.GONE);
-                } else loginAppearance.setVisibility(View.VISIBLE);
-            } catch (JSONException | NullPointerException ignored) {
+        web.evaluateJavascript(reader+"(0,null,null,"+(dark?1:2)+")",raw->{
+            if (epoch!=token || web==null || session.screen!=Session.Screen.LOGIN) return;
+            boolean themed=false;
+            try { themed=new JSONObject(raw).optBoolean("tema"); }
+            catch (JSONException | NullPointerException ignored) {}
+            // Formulário ainda é utilizável se o firmware não aceitar nossa aparência.
+            if (!themed) {
                 web.getSettings().setUseWideViewPort(true);
                 web.getSettings().setLoadWithOverviewMode(true);
-            } finally {
-                loginPainted=true;
-                renderScreen();
             }
+            loginPainted=true;
+            renderScreen();
         });
         handler.postDelayed(() -> {
-            if (epoch==token && web!=null && session.screen==Session.Screen.LOGIN &&
-                    requestedOriginal==originalLogin && !loginPainted) {
+            if (epoch==token && web!=null && session.screen==Session.Screen.LOGIN && !loginPainted) {
                 web.getSettings().setUseWideViewPort(true);
                 web.getSettings().setLoadWithOverviewMode(true);
-                loginPainted=true; // leave original form accessible even if theme callback stalls
+                loginPainted=true;
                 renderScreen();
             }
         },1800);
@@ -496,15 +479,15 @@ public final class RouterActivity extends ComponentActivity {
     }
     private void renderScreen() {
         boolean form = session.screen == Session.Screen.LOGIN && !manualPanel;
-        boolean visibleForm=form && (loginPainted || originalLogin);
+        boolean visibleForm=form && loginPainted;
         if (session.secure() || manualPanel) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (web != null) {
             web.setVisibility(visibleForm || manualPanel ? View.VISIBLE : View.INVISIBLE);
             configureAutofill();
         }
         loginLoading.setVisibility(form && !visibleForm ? View.VISIBLE : View.GONE);
-        loginOptions.setVisibility(visibleForm ? View.VISIBLE : View.GONE);
         rememberAction.setVisibility(visibleForm ? View.VISIBLE : View.GONE);
+        forgetLogin.setVisibility(visibleForm && (rememberLogin || vault.hasSavedLogin()) ? View.VISIBLE : View.GONE);
         routerSubtitle.setText(form ? (session.expired ? "Sessão encerrada · entre novamente" : "Acesso ao roteador")
             : "Wi-Fi de casa · ZTE F670L");
         routerSubtitle.setVisibility(form || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
@@ -595,7 +578,7 @@ public final class RouterActivity extends ComponentActivity {
                 // Mantém a própria tela do ZTE enquanto o usuário consulta o gerenciador.
                 retryDocument = false;
                 renderScreen();
-                if (!loginPainted && !originalLogin) paintLogin();
+                if (!loginPainted) paintLogin();
                 poll(epoch);
                 resumeSaveAfterPermission();
             } else {
