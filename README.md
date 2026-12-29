@@ -52,7 +52,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 ```
 
-O GitHub Actions executa as verificações no código. Há **94 testes unitários Android e 30 testes do backend** aprovados, além de cenário instrumentado em emulador Android 35 que confirmou navegação, tema, limite, agendamento, PIN e modo supervisionado. Um segundo cenário no emulador comprovou VPN real bloqueando conexão de um UID independente e liberando ao retirar pausa e parar controle. O manifesto empacotado foi verificado sem permissão INTERNET e sem componentes de teste. A execução física no Samsung é uma etapa independente. O APK distribuído para teste usa assinatura de desenvolvimento preservada; os builds de CI não distribuem APK ou chave privada.
+O GitHub Actions executa as verificações no código. Há **94 testes unitários Android e 30 testes do backend** aprovados, além de cenário instrumentado em emulador Android 35 que confirmou navegação, tema, limite, agendamento, PIN e modo supervisionado. Um segundo cenário no emulador comprovou VPN real bloqueando conexão de um UID independente e liberando ao retirar pausa e parar controle. Um terceiro cenário em emulador confirmou esgotamento real da cota de 1 minuto, liberação em rede celular validada, retorno do bloqueio no Wi-Fi e liberação por tempo extra. São 127 casos de teste aprovados no total, além da auditoria do manifesto. O manifesto empacotado foi verificado sem permissão INTERNET e sem componentes de teste. A execução física no Samsung é uma etapa independente. O APK distribuído para teste usa assinatura de desenvolvimento preservada; os builds de CI não distribuem APK ou chave privada.
 
 ## Privacidade e limites técnicos
 
