@@ -27,7 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider
 import br.com.edson.wifilimit.domain.MeasurementPolicy
 import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.ui.dashboard.DashboardScreen
@@ -38,11 +38,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 class MainActivity : ComponentActivity() {
+    private val dashboardVm: DashboardViewModel by lazy {
+        ViewModelProvider(this)[DashboardViewModel::class.java]
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN) dashboardVm.openHome()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val vm: DashboardViewModel = viewModel()
+            val vm = dashboardVm
             val state by vm.ui.collectAsStateWithLifecycle()
             var requestedProtection by rememberSaveable { mutableStateOf(false) }
             val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -101,7 +110,10 @@ class MainActivity : ComponentActivity() {
                     onExtra = { vm.request(ParentAction.AddExtra(it)) },
                     onClearExtra = { vm.request(ParentAction.ClearExtra) },
                     onClearHistory = { vm.request(ParentAction.ClearHistory) },
-                    onSupervisedMode = { vm.request(ParentAction.LocalSupervision(it)) },
+                    onSupervisedMode = { vm.request(ParentAction.SetSupervisedMode(it)) },
+                    onLockParent = { vm.request(ParentAction.LockParent) },
+                    onUnlockParent = { vm.request(ParentAction.OpenParent) },
+                    onNavigate = vm::navigate,
                     onSchedule = { vm.request(ParentAction.SetSchedule(it)) },
                     onManualPause = { vm.request(ParentAction.ManualPause(it)) },
                     onStop = { vm.request(ParentAction.Stop) },

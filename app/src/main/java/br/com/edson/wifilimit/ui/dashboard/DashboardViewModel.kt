@@ -9,6 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.domain.WeeklySchedule
+import br.com.edson.wifilimit.domain.ParentTab
+import br.com.edson.wifilimit.domain.ParentNavigation
+import br.com.edson.wifilimit.domain.EntrySurface
 import br.com.edson.wifilimit.monitor.MonitorState
 import br.com.edson.wifilimit.monitor.QuotaRuntime
 import br.com.edson.wifilimit.monitor.WifiUsageService
@@ -42,7 +45,9 @@ sealed class ParentAction(val label: String) {
     data object ChangePin : ParentAction("Alterar PIN")
     data object RemovePin : ParentAction("Remover PIN")
     data object ClearHistory : ParentAction("Limpar histórico dos dias anteriores")
-    data class LocalSupervision(val enabled: Boolean) : ParentAction(if (enabled) "Ativar modo supervisionado" else "Acessar área do responsável")
+    data object OpenParent : ParentAction("Acessar área do responsável")
+    data object LockParent : ParentAction("Bloquear área do responsável")
+    data class SetSupervisedMode(val enabled: Boolean) : ParentAction(if (enabled) "Ativar modo supervisionado" else "Desativar modo supervisionado")
 }
 enum class PinPromptMode { VERIFY, CREATE, CHANGE }
 data class PinPrompt(
@@ -56,16 +61,29 @@ data class DashboardUiState(
     val dark: Boolean = true,
     val monitor: MonitorState = MonitorState(),
     val pinConfigured: Boolean = false,
-    val supervisedLocal: Boolean = false,
+    val parentLocked: Boolean = false,
+    val supervisedMode: Boolean = false,
+    val activeTab: ParentTab = ParentTab.HOME,
+    val entryRevision: Long = 0L,
     val pinPrompt: PinPrompt? = null,
-)
+) {
+    val entrySurface: EntrySurface get() = ParentNavigation.surface(pinConfigured, !parentLocked, supervisedMode)
+}
 
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("display", Context.MODE_PRIVATE)
     private val pins = ParentPinStore(app)
-    private val _ui = MutableStateFlow(DashboardUiState(dark = preferences.getBoolean("dark", true),
-        pinConfigured = pins.configured(),
-        supervisedLocal = pins.configured()))
+    // New key on purpose: 0.8/0.9 treated every locked PIN as supervised.
+    // Do not migrate that ambiguous state into a deliberate child-device choice.
+    private val supervisionKey = "supervision_enabled_v2"
+    private val initiallyConfigured = pins.configured()
+    private val initiallySupervised = initiallyConfigured && preferences.getBoolean(supervisionKey, false)
+    private val _ui = MutableStateFlow(DashboardUiState(
+        dark = preferences.getBoolean("dark", true),
+        pinConfigured = initiallyConfigured, parentLocked = initiallyConfigured,
+        supervisedMode = initiallySupervised,
+        pinPrompt = if (initiallyConfigured && !initiallySupervised) PinPrompt(PinPromptMode.VERIFY, ParentAction.OpenParent.label) else null
+    ))
     val ui: StateFlow<DashboardUiState> = _ui.asStateFlow()
     private var authenticatedRecord: String? = null
     private var sessionEpoch = 0L
@@ -99,7 +117,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(pinConfigured = configured)
         if (configured && !pins.matchesRecord(authenticatedRecord)) {
             lockSession()
-            if (action is ParentAction.LocalSupervision && !action.enabled)
+            if (action == ParentAction.OpenParent)
                 _ui.value = _ui.value.copy(pinPrompt = PinPrompt(PinPromptMode.VERIFY, action.label))
             return
         }
@@ -113,14 +131,25 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             ParentAction.RemovePin -> if (configured) {
                 val record = authenticatedRecord ?: return
                 val removed = pins.remove(record)
-                if (removed) authenticatedRecord = null
-                _ui.value = _ui.value.copy(pinConfigured = pins.configured(), supervisedLocal = false)
+                if (removed) {
+                    authenticatedRecord = null
+                    preferences.edit().putBoolean(supervisionKey, false).commit()
+                }
+                _ui.value = _ui.value.copy(pinConfigured = pins.configured(), parentLocked = false,
+                    supervisedMode = if (removed) false else _ui.value.supervisedMode)
                 QuotaRuntime.note(if (removed) "PIN removido." else "Não foi possível confirmar a remoção do PIN.")
                 recheck()
             }
-            is ParentAction.LocalSupervision -> if (action.enabled && configured) {
-                lockSession()
-                QuotaRuntime.note("Modo supervisionado ativo neste aparelho.")
+            ParentAction.LockParent -> if (configured) lockSession()
+            ParentAction.OpenParent -> Unit
+            is ParentAction.SetSupervisedMode -> if (configured) {
+                if (preferences.edit().putBoolean(supervisionKey, action.enabled).commit()) {
+                    _ui.value = _ui.value.copy(supervisedMode = action.enabled)
+                    if (action.enabled) {
+                        lockSession()
+                        QuotaRuntime.note("Modo supervisionado ativo neste aparelho.")
+                    } else QuotaRuntime.note("Modo responsável ativo neste aparelho.")
+                } else QuotaRuntime.note("Não foi possível salvar o modo de uso.")
             }
             else -> execute(action)
         }
@@ -130,7 +159,9 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         sessionEpoch++
         authenticatedRecord = null
         expectedChangeRecord = null
-        _ui.value = _ui.value.copy(pinConfigured = pins.configured(), supervisedLocal = pins.configured(), pinPrompt = null)
+        val configured = pins.configured()
+        _ui.value = _ui.value.copy(pinConfigured = configured, parentLocked = configured,
+            supervisedMode = configured && _ui.value.supervisedMode, activeTab = ParentTab.HOME, pinPrompt = null)
     }
 
     fun onBackground() {
@@ -139,8 +170,31 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         backgroundLock = viewModelScope.launch { delay(30_000); lockSession() }
     }
 
+    fun navigate(tab: ParentTab) {
+        val state = _ui.value
+        _ui.value = state.copy(activeTab = ParentNavigation.select(state.activeTab, tab, state.entrySurface))
+    }
+
+    fun openHome() {
+        val state = _ui.value
+        val prompt = when {
+            state.entrySurface == EntrySurface.PARENT_ACCESS && state.pinPrompt == null ->
+                PinPrompt(PinPromptMode.VERIFY, ParentAction.OpenParent.label)
+            state.entrySurface == EntrySurface.DASHBOARD && state.pinPrompt?.busy != true -> {
+                expectedChangeRecord = null
+                null
+            }
+            else -> state.pinPrompt
+        }
+        _ui.value = state.copy(activeTab = ParentNavigation.onEntry(state.activeTab, true),
+            entryRevision = state.entryRevision + 1L, pinPrompt = prompt)
+    }
+
     fun onForeground() {
-        backgroundAt?.let { if (SystemClock.elapsedRealtime() - it >= 30_000) lockSession() }
+        backgroundAt?.let {
+            if (SystemClock.elapsedRealtime() - it >= 30_000) lockSession()
+            openHome()
+        }
         backgroundAt = null
         backgroundLock?.cancel()
         backgroundLock = null
@@ -178,7 +232,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 when (result) {
                     is PinResult.Success -> {
                         authenticatedRecord = result.recordId
-                        _ui.value = _ui.value.copy(pinPrompt = null, supervisedLocal = false)
+                        _ui.value = _ui.value.copy(pinPrompt = null, parentLocked = false, activeTab = ParentTab.HOME)
                         QuotaRuntime.note("Área do responsável aberta.")
                     }
                     is PinResult.Incorrect -> retry(prompt, "PIN incorreto. Restam " + result.attemptsLeft + " tentativas.")
@@ -192,7 +246,9 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 if (saved != null) {
                     authenticatedRecord = saved
                     expectedChangeRecord = null
-                    _ui.value = _ui.value.copy(pinConfigured = true, supervisedLocal = false, pinPrompt = null)
+                    if (prompt.mode == PinPromptMode.CREATE) preferences.edit().putBoolean(supervisionKey, false).commit()
+                    _ui.value = _ui.value.copy(pinConfigured = true, parentLocked = false,
+                        supervisedMode = if (prompt.mode == PinPromptMode.CREATE) false else _ui.value.supervisedMode, pinPrompt = null)
                     QuotaRuntime.note("PIN do responsável protegido neste aparelho.")
                     recheck()
                 } else retry(prompt, "Não foi possível confirmar a gravação do PIN.")
