@@ -51,8 +51,21 @@ jobs:
         run: python3 scripts/verify_debug_manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
       - name: Conferir isolamento do laboratório
         run: python3 scripts/verify_debug_manifest.py --staging --apk app/build/outputs/apk/staging/app-staging.apk --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
-      # This build uses a throwaway runner debug key and is intentionally not
-      # published. User-delivered APKs retain the project's existing signature.
+      # This build uses a throwaway runner key. Export only the intermediate
+      # to the authorized signing workflow; never offer it as an installer.
+      - name: Exportar pacote intermediário do roteador
+        if: github.ref == 'refs/heads/qa/router-native'
+        run: |
+          mkdir -p export
+          cp app/build/outputs/apk/staging/app-staging.apk export/CI-package-requires-original-signing.apk
+          (cd export && sha256sum CI-package-requires-original-signing.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.ref == 'refs/heads/qa/router-native'
+        with:
+          name: router-laboratory-intermediate
+          path: export/
+          retention-days: 1
+          if-no-files-found: error
 
   family-contract:
     name: Modo familiar - contrato e autorização PostgreSQL

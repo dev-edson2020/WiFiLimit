@@ -177,6 +177,60 @@ class RemoteLabTest {
         }
     }
 
+    @Test fun routerVaultIsEncryptedAndScopedToRecognizedNetwork() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        assertTrue("Disposable emulator required", Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        // The staging-only class is not added to the local APK solely for a test.
+        val type = Class.forName("br.com.edson.wifilimit.router.LoginVault")
+        val ctor = type.getDeclaredConstructor(android.content.Context::class.java).apply { isAccessible = true }
+        val vault = ctor.newInstance(target)
+        val save = type.getDeclaredMethod("save",String::class.java,JSONObject::class.java).apply { isAccessible = true }
+        val load = type.getDeclaredMethod("load",String::class.java).apply { isAccessible = true }
+        val clear = type.getDeclaredMethod("clear").apply { isAccessible = true }
+        val identity = type.getDeclaredMethod("networkId",String::class.java,String::class.java).apply { isAccessible = true }
+        val first = identity.invoke(null,"Rede-fictícia","02:11:22:33:44:55") as String
+        val other = identity.invoke(null,"Outra rede","02:11:22:33:44:56") as String
+        val value = JSONObject().put("usuario","adulto-ficticio").put("senha","segredo-apenas-fixture")
+        val prefs = target.getSharedPreferences("wifi_limit_router_login_v1",android.content.Context.MODE_PRIVATE)
+        try {
+            assertNotEquals(first,other)
+            assertNull(identity.invoke(null,"Rede-fictícia","02:00:00:00:00:00"))
+            assertEquals(true,save.invoke(vault,first,value))
+            assertNotNull(load.invoke(vault,first))
+            assertEquals(value.getString("senha"),(load.invoke(vault,first) as JSONObject).getString("senha"))
+            assertNull(load.invoke(vault,other))
+            val stored = requireNotNull(prefs.getString(first,null))
+            assertFalse(stored.contains("segredo-apenas-fixture"))
+            assertFalse(prefs.all.toString().contains("Rede-fictícia"))
+            assertTrue(prefs.edit().putString(other,stored).commit())
+            assertNull("Ciphertext copied to another network fails associated-data authentication",load.invoke(vault,other))
+        } finally { clear.invoke(vault) }
+        assertNull(load.invoke(vault,first))
+    }
+
+    @Test fun routerActivityOpensWithoutContactingUnsupportedGateway() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val target = instrument.targetContext
+        val ui = UiDevice.getInstance(instrument)
+        // The default emulator gateway is not 192.168.1.1. This proves the
+        // non-exported local activity starts safely rather than probing it.
+        assertNotEquals("192.168.1.1",NetworkReader.read(target).routerAddress)
+        val component = ComponentName(target.packageName,"br.com.edson.wifilimit.router.RouterActivity")
+        val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            scenario.onActivity { it.startActivity(Intent().setComponent(component)) }
+            try {
+                assertNotNull(ui.wait(Until.findObject(By.text("Conecte-se ao Wi-Fi de casa")),15_000))
+                assertFalse(ui.hasObject(By.text("Gerenciar regras")))
+            } finally {
+                val back = ui.wait(Until.findObject(By.text("Voltar")),8_000)
+                if (back != null) back.click() else ui.pressBack()
+            }
+        }
+    }
+
     @Test fun actualServiceReceivesReportsAndReleasesRemotely() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         assertTrue("Disposable emulator required", Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))

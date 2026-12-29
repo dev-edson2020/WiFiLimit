@@ -228,6 +228,8 @@ class StagingActivity : ComponentActivity() {
                         LabStatePill(if (gateway == null) "Sem roteador detectado" else "Modelo a confirmar", StateTone.NEUTRAL)
                         Text(if (candidate) "Adaptador inicial: ZTE F670L. O firmware será verificado no painel após o login."
                             else "O endereço foi consultado. Outros modelos precisam de adaptador específico.")
+                        if (candidate) Text("O painel usa HTTP local. Acesse apenas o seu Wi-Fi de confiança.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         Button(enabled = candidate, modifier = Modifier.fillMaxWidth(), onClick = {
                             val current = NetworkReader.read(this@StagingActivity).routerAddress
                             if (current == gateway && RouterScope.supportsCandidate(current)) {

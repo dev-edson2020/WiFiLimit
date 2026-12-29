@@ -282,7 +282,7 @@ public final class RouterActivity extends ComponentActivity {
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             new android.app.AlertDialog.Builder(this).setTitle("Lembrar login neste Wi-Fi")
-                .setMessage("A senha fica criptografada neste celular. O Android exige permissão de localização precisa para reconhecer a rede Wi-Fi autorizada e evitar preencher a senha em outra rede. Nenhuma localização é enviada.")
+                .setMessage("A senha fica criptografada neste celular. O Android exige permissão de localização precisa para reconhecer o Wi-Fi autorizado e evitar preencher a senha em outra rede. Use apenas seu Wi-Fi de confiança; o painel do roteador usa HTTP local. Nenhuma localização é enviada.")
                 .setPositiveButton("Continuar",(d,w)->requestPermissions(new String[]{
                     android.Manifest.permission.ACCESS_COARSE_LOCATION,
                     android.Manifest.permission.ACCESS_FINE_LOCATION},WIFI_ID_PERMISSION))
@@ -399,7 +399,7 @@ public final class RouterActivity extends ComponentActivity {
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
         rememberAction.setVisibility(form ? View.VISIBLE : View.GONE);
         routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "Wi-Fi de casa · acesso ao painel ZTE");
-        routerSubtitle.setVisibility(form ? View.VISIBLE : View.GONE);
+        routerSubtitle.setVisibility(form || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);
         tools.setVisibility(form || manualPanel ? View.GONE : View.VISIBLE);
