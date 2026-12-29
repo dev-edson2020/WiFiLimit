@@ -1,5 +1,6 @@
 package br.com.edson.wifilimit.ui
 
+import android.app.Activity
 import android.content.Context
 import android.view.View
 import android.widget.ScrollView
@@ -8,7 +9,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import br.com.edson.wifilimit.BuildConfig
-import br.com.edson.wifilimit.MainActivity
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -32,7 +33,9 @@ class RouterCardsTest {
         val rows = JSONArray()
         for (i in 1..4) rows.put(JSONObject().put("nome","Aparelho $i").put("tipo","internet")
             .put("estado",if(i==4) "ligado" else "desligado").put("ref","fixture-$i"))
-        for (dark in listOf(true, false)) ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+        for (dark in listOf(true, false)) ActivityScenario.launch<Activity>(launcher).use { scenario ->
             lateinit var cards: View
             scenario.onActivity { activity ->
                 cards = ctor.newInstance(activity,dark) as View
