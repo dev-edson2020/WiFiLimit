@@ -1,7 +1,7 @@
 # Plano de testes e critérios de aceite
 
 ## Unitários (domínio)
-Cota começa com 120 minutos; conta apenas Wi-Fi + tela ativa/desbloqueada + proteção ativa; não conta 4G/5G, desconexão, rede desconhecida, tela apagada, tela bloqueada ou lapsos de processo. Mudança de SSID não reinicia cota. Transição de dia zera bônus e consumo. Data regressiva não concede cota. Tempo extra e alteração de limite preservam consumo. Bloqueio decidido apenas com cota esgotada, Wi-Fi e proteção ativa.
+Cota começa com 120 minutos; conta apenas Wi-Fi + tela ativa/desbloqueada + proteção ativa; não conta 4G/5G, desconexão, rede desconhecida, tela apagada, tela bloqueada ou lapsos de processo. Mudança de SSID não reinicia cota. Transição de dia zera bônus e consumo. Data regressiva não concede cota. Tempo extra e alteração de limite preservam consumo. Bloqueio decidido quando a cota está esgotada, pausa manual ou horário restrito, sempre com Wi-Fi validado e proteção ativa.
 
 ## Integração em celular físico (gate obrigatório)
 1. Configurar 1 min. Tela ligada no Wi-Fi: contador avança. Bloquear tela 30 s: não avança.
@@ -15,3 +15,10 @@ Cota começa com 120 minutos; conta apenas Wi-Fi + tela ativa/desbloqueada + pro
 
 ## Evidência
 Registrar versão, modelo Android, horário e resultado por caso. Teste lógico nunca substitui execução física. A prévia visual da Sprint 0 não controla rede.
+
+## Evidências atuais — madrugada de 29/12/2026
+- Android 0.7.0-alpha01: 94 testes unitários aprovados; Gradle assembleDebug e lintDebug sem erros. Assinatura preservada e SHA-256 conferido.
+- Backend familiar: 30 testes SQL/RLS/HTTP/loopback locais aprovados, sem serviço externo implantado.
+- Emulador Android 35: cenário instrumentado aprovado para navegação, tema, limite, agendamento válido/inválido, PIN incorreto/correto, modo supervisionado e reabertura. [Run](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52457092534). Sem VPN neste cenário.
+- CI de Android/backend: jobs de [validação](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52456522572) aprovados.
+- Teste de tráfego local e VPN com UID separado em andamento no emulador; não considerar aprovado antes de evidência. Testes em Samsung da versão consolidada, transição real de rede e situação de Wi-Fi calling permanecem gate.

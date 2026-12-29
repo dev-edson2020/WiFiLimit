@@ -1,28 +1,37 @@
 # Roadmap de engenharia
 
 ## Sprint 0 — Kickoff
-- [x] Preservar design do Stitch e backup original.
-- [x] Requisitos, decisões, critérios de aceite e separação do ZTE.
-- [x] Estrutura Gradle, Kotlin, tema e dashboard de demonstração.
-- [x] Domínio puro da cota e testes unitários escritos.
-- [x] Executar build, lint e testes em ambiente com SDK (17 testes, lint 0 erros/4 avisos; APK debug verificado).
-- [ ] Validar interface em dispositivo.
-  
+- [x] Preservar design Stitch, requisitos, arquitetura e projeto Kotlin/Compose; separar do app ZTE.
+- [x] Domínio da cota, compilação Android inicial e prévia web responsiva.
+
 ## Sprint 1 — Núcleo local
-- [ ] Repositório persistente e integração observação de tela/rede.
-- [ ] PIN dos pais com derivação forte e armazenamento protegido.
-- [ ] Serviço em primeiro plano transparente e ciclo de vida.
-- [ ] Adaptador VPN autorizado com bloqueio e liberação explícita.
-- [ ] Executar testes reais Wi-Fi, dados móveis, tela bloqueada, reinício, meia-noite.
-  
-## Sprint 2 — Fluxo de produto
-- [ ] Onboarding, vínculo local Android, dashboard real, limites, configurações e visão criança.
-- [ ] Estados acessíveis, modo claro e escuro, recuperação de erros.
-- [ ] Agendamento conforme validação de escopo.
+- [x] Cota persistente, observação de acesso Wi-Fi, tela e ciclo de vida.
+- [x] VPN local consentida, serviço visível, liberação por parada e falha segura.
+- [x] PIN do responsável, verificador local, autenticação por ação e limitação de tentativas.
+- [x] Relato de Edson: medição de 1 minuto e teste de bloqueio/liberação no Samsung.
+- [ ] Gate físico: repetir VPN/4G/5G, perda do Wi-Fi, revogação, meia-noite e reinício na versão consolidada.
 
-## Sprint 3 — Comercialização
-- [ ] Verificar políticas Google Play, requisitos de teste e nome.
-- [ ] Definir distribuição, privacidade, suporte, compra única e liberação PRO.
-- [ ] Testes fechados, instrumentação sem dados sensíveis, publicação autorizada.
+## Sprint 2 — Limites avançados
+- [x] Pausa manual protegida por PIN; retirada mantém as outras regras.
+- [x] Agendamento semanal, passagem da meia-noite, persistência e pausa na contagem enquanto bloqueio aplicado.
+- [ ] Validar horários e pausa em rede real; revisar bateria, recuperação e acessibilidade.
 
-O status de uma entrega só muda para concluído após evidência de teste correspondente.
+## Sprint 3 — Fluxo nativo e modo familiar
+- [x] Quatro telas reais, temas e ícones.
+- [x] Histórico local minimizado por sete dias e limpeza com PIN.
+- [x] Contrato de convite e revisões, API e RLS, testes SQL/HTTP em memória e loopback.
+- [x] CI público Android e backend; teste instrumentado em emulador de navegação/PIN.
+- [x] Modo supervisionado local e aviso de tempo; cenário instrumentado passou em Android 35.
+- [ ] Validar modo supervisionado e transição de rede no aparelho Samsung real.
+- [ ] Provisionar ambiente de staging dedicado sem reutilizar bancos existentes; confirmar custos e privacidade.
+- [ ] Login do responsável, identidade do aparelho, convite, dupla confirmação e revogação reais.
+- [ ] Sincronizar regras/painel via API, exibir enviado x confirmado, teste de offline e dois aparelhos.
+- [ ] Decidir suporte iOS e modo básico roteador de acordo com permissões/modelos, sem prometer bloqueio universal.
+
+## Sprint 4 — Comercialização
+- [ ] Refinamento visual baseado no design aprovado (somente após validar funcionamento).
+- [ ] Testar acessibilidade, segurança, energia, transições e recuperação no mundo real.
+- [ ] Revisar políticas da Google Play para VPN e controle parental, consentimento, política de dados, requisitos de teste, nome e compra única PRO planejada.
+- [ ] Definir hospedagem de uso comercial, chaves de produção, suporte, testes fechados e autorização de publicação.
+
+**Critério:** desenvolvimento concluído significa código e evidência técnica. Validação física, segurança de produção, implantação e lançamento são gates separados.

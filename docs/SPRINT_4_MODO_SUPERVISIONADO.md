@@ -15,4 +15,6 @@
 5. Fechar e reabrir sem alterar data: modo supervisionado deve persistir; reinício de aparelho não inicia VPN sozinho.
 
 ## Validação técnica preliminar
-Gradle testDebugUnitTest, assembleDebug e lintDebug aprovados: 94 testes unitários e zero falhas; lint sem erros (14 avisos e 1 sugestão). APK 0.7.0-alpha01-dev, versionCode 9, assinatura v2 do certificado debug anterior. SHA-256 `729578f014b93e22742cac926f19896f95e38f2ada4f6bab43c179b84c6a38fe`. O cenário instrumentado do modo supervisionado está sendo validado antes de consolidar a entrega. Pareamento remoto continua em desenvolvimento.
+Gradle testDebugUnitTest, assembleDebug e lintDebug aprovados: 94 testes unitários e zero falhas; lint sem erros (14 avisos e 1 sugestão). APK 0.7.0-alpha01-dev, versionCode 9, assinatura v2 do certificado debug anterior. SHA-256 `729578f014b93e22742cac926f19896f95e38f2ada4f6bab43c179b84c6a38fe`. O cenário instrumentado passou no Android 35: modo supervisionado, reabertura, PIN incorreto/correto, agendamento e navegação sem VPN. [Execução GitHub Actions](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52457092534). Pareamento remoto continua em desenvolvimento.
+
+[APK consolidado verificado por HTTP 200 e SHA-256](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/72b5bf651f1141a462599188e089fce05513e569/downloads/WiFiLimit-v0.7.0-alpha01-dev.apk).

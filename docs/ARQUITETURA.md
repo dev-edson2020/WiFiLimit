@@ -10,8 +10,12 @@
 ## Estrutura
 - domain/: regra pura da cota, observações de rede/uso e decisões.
 - ui/: apresentação, tema Stitch, dashboard e ViewModel.
-- data/: futuramente armazenamento local, relógio e repositório, sem servidores no MVP.
-- protection/: futuramente serviço em primeiro plano e adaptador de bloqueio, separado da lógica da cota.
+- monitor/: estado da rede física, cota/horários/histórico em armazenamento privado, serviço em primeiro plano e adaptador da VPN consentida.
+- security/: PIN do responsável, derivação PBKDF2, limitação de tentativas e credencial local versionada.
+- ui/dashboard/: navegação Início/Limites/Rede/Ajustes, modo supervisionado local e ações autenticadas.
+- domain/family/: contrato puro do futuro pareamento/vínculo e revisão de regras; não conectado ao Android.
+- backend/family/: protótipo PostgreSQL/RLS, HTTP e transporte servidor/cliente, testes em PGlite/loopback, sem implantação.
+- web/: prévia responsiva estática, dados simulados.
 
 ## ADR-002 — Gate de confiabilidade do bloqueio
 O protótipo independente Limite Wi-Fi 0.1.1 serve apenas como referência de aprendizado. Novo projeto, código novo. Validar VPN local, mudança de rede e teardown explícito no Samsung antes de habilitar a função. Não usar always-on/lockdown no MVP experimental; não tentar impedir configurações do sistema ou ocultar serviços. Botão só confirma após aplicação real.
@@ -25,3 +29,6 @@ Referências oficiais:
 - https://developer.android.com/develop/ui/compose/bom
 - https://support.google.com/googleplay/android-developer/answer/11926878
 - https://support.google.com/googleplay/android-developer/answer/12564964
+
+## ADR-004 — Separar decisão, confirmação e interface
+A decisão de bloquear só é enviada ao adaptador VPN quando regras locais solicitam e o Wi-Fi físico está verificável. Estado de túnel confirmado é distinto de intenção. O modo supervisionado limita a interface, não é gestão do Android. O backend remoto será dedicado, com identidade autenticada, consentimento mútuo, revisão monotônica e confirmação explícita do aparelho.
