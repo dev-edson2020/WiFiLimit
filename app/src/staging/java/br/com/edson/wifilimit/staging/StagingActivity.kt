@@ -235,8 +235,10 @@ class StagingActivity : ComponentActivity() {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     entryMode = EntryMode.FAMILY
                 }
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp),
+                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
+                    colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
+                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),
                         verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Espelhar para testes",fontWeight=FontWeight.SemiBold)

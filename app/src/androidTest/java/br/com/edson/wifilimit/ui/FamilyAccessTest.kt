@@ -39,6 +39,30 @@ class FamilyAccessTest {
             compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
             compose.waitForIdle()
             protected(false)
+            fun modeButtons() {
+                val first=compose.onNode(hasText("Detectar roteador") and hasClickAction())
+                val second=compose.onNode(hasText("Controle familiar") and hasClickAction())
+                fun uniform(node:SemanticsNodeInteraction) {
+                    node.performScrollTo().assertIsEnabled().assertIsDisplayed()
+                    val bitmap=node.captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
+                    val x=bitmap.width*12/100
+                    val middle=bitmap.getPixel(x,bitmap.height/2)
+                    for(y in listOf(bitmap.height/4,bitmap.height*3/4)) {
+                        val sample=bitmap.getPixel(x,y)
+                        assertTrue("A faixa interna não deve aparecer no gradiente",
+                            kotlin.math.abs(Color.red(middle)-Color.red(sample))<=5 &&
+                            kotlin.math.abs(Color.green(middle)-Color.green(sample))<=5 &&
+                            kotlin.math.abs(Color.blue(middle)-Color.blue(sample))<=5)
+                    }
+                    bitmap.recycle()
+                }
+                uniform(first);uniform(second)
+                val a=first.getUnclippedBoundsInRoot()
+                val b=second.getUnclippedBoundsInRoot()
+                assertEquals(a.right.value-a.left.value,b.right.value-b.left.value,1f)
+                assertEquals(a.bottom.value-a.top.value,b.bottom.value-b.top.value,1f)
+                assertTrue(a.bottom.value-a.top.value>=48f)
+            }
             fun openAccess() {
                 compose.onNode(hasText("Controle familiar") and hasClickAction()).performScrollTo().performClick()
                 compose.onNodeWithText("Acesso de teste").assertIsDisplayed()
@@ -71,9 +95,11 @@ class FamilyAccessTest {
                 compose.waitForIdle()
                 protected(false)
             }
+            modeButtons()
             openAccess()
             verify()
             compose.onNodeWithContentDescription("Ativar tema claro").performScrollTo().performClick()
+            modeButtons()
             openAccess()
             verify()
             // Re-entry after leaving must require both credential and consent again.

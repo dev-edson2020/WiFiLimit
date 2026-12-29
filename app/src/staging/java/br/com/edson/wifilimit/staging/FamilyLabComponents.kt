@@ -44,7 +44,7 @@ import br.com.edson.wifilimit.ui.theme.LocalPureNeon
                 Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
             }
             Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PureActionButton(action, R.drawable.ic_pure_chevron, onClick=onClick)
+            PureActionButton(action, R.drawable.ic_pure_chevron, trailingIcon=true, onClick=onClick)
         }
     }
 }
