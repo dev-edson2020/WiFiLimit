@@ -45,24 +45,23 @@ public final class RouterActivity extends ComponentActivity {
     private JSONObject reviewRule;
     private boolean sent;
     private final Session session = new Session();
-    private boolean rememberLogin, loginPainted;
+    private boolean loginPainted, nativeLogin;
+    private RouterLoginView loginView;
+    private long loginAttemptAt;
     private LoginVault vault;
-    private Button rememberAction;
     private JSONObject pendingLogin;
     private String pendingNetwork;
     private long pendingLoginAt;
     private boolean autoTried;
     private Network awaitingSavePermission;
-    private boolean savePermissionGranted;
+    private boolean permissionResolved, savePermissionGranted;
     private static final int WIFI_ID_PERMISSION = 41;
     private JSONArray lastConfirmedRows;
     private boolean pendingVisual;
-    private Button forgetLogin;
     private LinearLayout tools;
     private TextView routerSubtitle, versionLabel, loginCredit, loginLoading;
     private String versionName;
     private Button refreshButton, logout;
-    private android.view.autofill.AutofillManager autofill;
     private ConnectivityManager network;
     private final ConnectivityManager.NetworkCallback watch = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { runOnUiThread(() -> networkChanged()); }
@@ -156,9 +155,6 @@ public final class RouterActivity extends ComponentActivity {
         LinearLayout.LayoutParams logoutParams = new LinearLayout.LayoutParams(-2,-2);
         logoutParams.rightMargin=dp(2);
         header.addView(logout,logoutParams);
-        Button back=headerAction("Voltar",R.drawable.ic_pure_back);
-        back.setOnClickListener(v -> finish());
-        header.addView(back);
         root.addView(header);
         routerSubtitle = label("Wi-Fi de casa · ZTE F670L",13,TEAL,false);
         routerSubtitle.setPadding(0,dp(5),0,dp(5));
@@ -193,36 +189,10 @@ public final class RouterActivity extends ComponentActivity {
         versionLabel = label("v"+versionName,12,MUTED,false);
         versionLabel.setGravity(Gravity.CENTER);
         versionLabel.setPadding(0,dp(6),0,dp(8));
-        autofill = getSystemService(android.view.autofill.AutofillManager.class);
-        rememberLogin = getPreferences(0).getBoolean("autofill",false);
         vault = new LoginVault(this);
         stage = new FrameLayout(this);
         stage.setBackgroundColor(BG);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-        rememberAction = action("Entrar e lembrar senha",true);
-        GradientDrawable primary = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                dark ? new int[]{0xff0875fa,0xff26c3ff} : new int[]{0xff075fdd,0xff0079b5});
-        primary.setCornerRadius(dp(16));
-        rememberAction.setBackgroundTintList(null);
-        rememberAction.setStateListAnimator(null);
-        rememberAction.setElevation(0);
-        rememberAction.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33ffffff),primary,null));
-        rememberAction.setTextColor(dark?0xff04111f:0xffffffff);
-        attachIcon(rememberAction,R.drawable.ic_pure_key,dark?0xff04111f:0xffffffff,20);
-        rememberAction.setTypeface(Typeface.DEFAULT_BOLD);
-        rememberAction.setVisibility(View.GONE);
-        rememberAction.setOnClickListener(v -> saveEnteredLogin());
-        LinearLayout.LayoutParams rememberLayout=new LinearLayout.LayoutParams(-1,-2);
-        rememberLayout.topMargin=dp(8);
-        rememberLayout.bottomMargin=dp(4);
-        root.addView(rememberAction,rememberLayout);
-        forgetLogin = headerAction("Esquecer login salvo",R.drawable.ic_pure_key);
-        forgetLogin.setTextSize(13);
-        forgetLogin.setTextColor(TEAL);
-        forgetLogin.setVisibility(View.GONE);
-        forgetLogin.setOnClickListener(v -> confirmForgetLogin());
-        root.addView(forgetLogin,new LinearLayout.LayoutParams(-1,-2));
         cards = new RouterCardsView(this,dark);
         cards.setToggleListener((rule,desired) -> onRuleToggle(rule,desired));
         scroll = new ScrollView(this);
@@ -235,6 +205,11 @@ public final class RouterActivity extends ComponentActivity {
         loginLoading.setBackgroundColor(BG);
         loginLoading.setVisibility(View.GONE);
         stage.addView(loginLoading,new FrameLayout.LayoutParams(-1,-1));
+        loginView=new RouterLoginView(this,dark);
+        loginView.setVisibility(View.GONE);
+        loginView.enter.setOnClickListener(v -> askToSaveLogin());
+        loginView.forget.setOnClickListener(v -> confirmForgetLogin());
+        stage.addView(loginView,new FrameLayout.LayoutParams(-1,-1));
         loginCredit = label("© Desenvolvido por Edson Meira",12,MUTED,false);
         loginCredit.setGravity(Gravity.CENTER);
         loginCredit.setPadding(0,dp(4),0,0);
@@ -242,6 +217,12 @@ public final class RouterActivity extends ComponentActivity {
         root.addView(loginCredit);
         root.addView(versionLabel);
         setContentView(root);
+        getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (manualPanel && active && wifi()) toggleManualPanel();
+                else finish();
+            }
+        });
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(!dark);
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(!dark);
         ViewCompat.requestApplyInsets(root);
@@ -310,9 +291,7 @@ public final class RouterActivity extends ComponentActivity {
             .setTitle("Esquecer login salvo?")
             .setMessage("Remove os logins de roteadores salvos neste aplicativo. Se você usou um gerenciador de senhas do Android, remova a entrada também nele.")
             .setPositiveButton("Esquecer",(dialog,which)->{
-                rememberLogin=false;
-                getPreferences(0).edit().putBoolean("autofill",false).apply();
-                if (autofill!=null) autofill.cancel();
+                getPreferences(0).edit().remove("autofill").apply();
                 vault.clear();
                 clearPendingLogin();
                 signOut();
@@ -335,95 +314,125 @@ public final class RouterActivity extends ComponentActivity {
         } catch (RuntimeException e) { return null; }
     }
 
-    private void saveEnteredLogin() {
-        if (!active || web==null || session.screen!=Session.Screen.LOGIN || !wifi()) return;
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            new android.app.AlertDialog.Builder(this).setTitle("Lembrar login neste Wi-Fi")
-                .setMessage("A senha fica criptografada neste celular. O Android exige permissão de localização precisa para reconhecer o Wi-Fi autorizado e evitar preencher a senha em outra rede. Use apenas seu Wi-Fi de confiança; o painel do roteador usa HTTP local. Nenhuma localização é enviada.")
-                .setPositiveButton("Continuar",(d,w)->{
-                    awaitingSavePermission=pinnedNetwork;
+    private void askToSaveLogin() {
+        if (!active || !nativeLogin || loginAttemptAt!=0 || web==null ||
+                session.screen!=Session.Screen.LOGIN || !wifi()) return;
+        if (loginView.user.getText().length()==0 || loginView.password.getText().length()==0) {
+            loginView.showMessage("Preencha o usuário e a senha.",true);
+            return;
+        }
+        // The only entry action invokes the router form; remembering is optional.
+        final Network requested=pinnedNetwork;
+        android.app.AlertDialog prompt=new android.app.AlertDialog.Builder(this,
+            dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Salvar login?")
+            .setMessage("Deseja lembrar este login no celular? A senha será criptografada. Para reconhecer seu Wi-Fi, o Android pode pedir localização precisa. Nenhuma localização será enviada.")
+            .setPositiveButton("Salvar e entrar",(d,w)->{
+                if (!requested.equals(pinnedNetwork) || !wifi() || !nativeLogin) return;
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        ==android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    enterNativeLogin(true);
+                } else {
+                    awaitingSavePermission=requested;
+                    permissionResolved=false;
                     savePermissionGranted=false;
-                    requestPermissions(new String[]{
-                        android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
                         android.Manifest.permission.ACCESS_FINE_LOCATION},WIFI_ID_PERMISSION);
-                })
-                .setNegativeButton("Cancelar",null).show();
-            return;
-        }
-        String networkId = currentWifiId();
-        if (networkId==null) {
-            Toast.makeText(this,"Não foi possível identificar este Wi-Fi. Confira a localização e a rede de casa.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        final int token=epoch;
-        web.evaluateJavascript(reader+"(0,null,null,0,{mode:'capture'})",raw->{
-            if (epoch!=token || !active || web==null || session.screen!=Session.Screen.LOGIN
-                    || !networkId.equals(currentWifiId())) return;
-            try {
-                JSONObject captured=new JSONObject(raw);
-                if (!"login_capturado".equals(captured.optString("tipo"))) {
-                    Toast.makeText(this,"Preencha o usuário e a senha.",Toast.LENGTH_LONG).show();
-                    return;
                 }
-                pendingLogin=new JSONObject().put("usuario",captured.getString("usuario")).put("senha",captured.getString("senha"));
-                pendingNetwork=networkId;
-                pendingLoginAt=SystemClock.elapsedRealtime();
-                autoTried=true;
-                submitLogin(pendingLogin, networkId, false);
-            } catch (JSONException | NullPointerException ignored) {
-                clearPendingLogin();
-            }
-        });
+            })
+            .setNegativeButton("Só entrar",(d,w)->{
+                if (requested.equals(pinnedNetwork) && wifi()) enterNativeLogin(false);
+            }).show();
+        prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(TEAL);
+        prompt.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setTextColor(TEAL);
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result) {
         super.onRequestPermissionsResult(code,permissions,result);
         if (code==WIFI_ID_PERMISSION) {
             savePermissionGranted=checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 ==android.content.pm.PackageManager.PERMISSION_GRANTED;
-            if (savePermissionGranted) resumeSaveAfterPermission();
-            else {
-                awaitingSavePermission=null;
-                Toast.makeText(this,"Login manual continua disponível.",Toast.LENGTH_LONG).show();
-            }
+            permissionResolved=true;
+            resumeSaveAfterPermission();
         }
     }
     private void resumeSaveAfterPermission() {
-        if (!savePermissionGranted || !active || awaitingSavePermission==null) return;
+        if (!permissionResolved || !active || awaitingSavePermission==null ||
+                session.screen!=Session.Screen.LOGIN || !loginPainted) return;
         Network requested=awaitingSavePermission;
+        boolean save=savePermissionGranted;
         awaitingSavePermission=null;
-        savePermissionGranted=false;
-        if (requested.equals(pinnedNetwork) && wifi() && session.screen==Session.Screen.LOGIN) {
-            saveEnteredLogin();
+        permissionResolved=savePermissionGranted=false;
+        if (requested.equals(pinnedNetwork) && wifi() && nativeLogin) enterNativeLogin(save);
+        else loginView.clear();
+    }
+    private void enterNativeLogin(boolean save) {
+        if (!nativeLogin || !active || web==null || !wifi() ||
+                session.screen!=Session.Screen.LOGIN || loginAttemptAt!=0) return;
+        String user=loginView.user.getText().toString();
+        String password=loginView.password.getText().toString();
+        if (user.isEmpty() || password.isEmpty()) {
+            loginView.showMessage("Preencha o usuário e a senha.",true);
+            return;
+        }
+        try {
+            JSONObject credentials=new JSONObject().put("usuario",user).put("senha",password);
+            String id=save?currentWifiId():null;
+            if (save && id==null)
+                Toast.makeText(this,"Wi-Fi não identificado. Entrando sem salvar.",Toast.LENGTH_SHORT).show();
+            if (id!=null) {
+                pendingLogin=credentials;pendingNetwork=id;pendingLoginAt=SystemClock.elapsedRealtime();
+            }
+            submitLogin(credentials,id,false);
+        } catch (JSONException ignored) {
+            clearPendingLogin();
         }
     }
     private void submitLogin(JSONObject credentials,String networkId,boolean auto) {
-        if (web==null || !active || !networkId.equals(currentWifiId())
-                || session.screen!=Session.Screen.LOGIN) return;
-        int token=epoch;
+        if (web==null || !active || !nativeLogin || !wifi() ||
+                session.screen!=Session.Screen.LOGIN || loginAttemptAt!=0 ||
+                ((auto || networkId!=null) && (networkId==null || !networkId.equals(currentWifiId())))) {
+            clearPendingLogin();return;
+        }
+        final int token=epoch;
+        final Network requested=pinnedNetwork;
         try {
-            JSONObject request=new JSONObject().put("mode","submit").put("auto",auto)
+            // Explicit native input is forwarded to the original, verified form.
+            // No bridge, no alternate endpoint, no password in logs or persistent state.
+            JSONObject request=new JSONObject().put("mode",auto?"submit":"native").put("auto",auto)
                 .put("usuario",credentials.getString("usuario")).put("senha",credentials.getString("senha"));
+            loginAttemptAt=SystemClock.elapsedRealtime();
+            autoTried=true;
+            loginView.showMessage("",false);
+            loginView.setBusy(true);
+            loginView.password.setText("");
+            android.view.inputmethod.InputMethodManager keyboard=getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (keyboard!=null && loginView.getWindowToken()!=null)
+                keyboard.hideSoftInputFromWindow(loginView.getWindowToken(),0);
             web.evaluateJavascript(reader+"(0,null,null,0,"+request+")",raw->{
-                if (epoch!=token || !active || web==null) return;
-                try {
-                    String type=new JSONObject(raw).optString("tipo");
-                    if (!"login_enviado".equals(type) && !auto) {
-                        clearPendingLogin();
-                        Toast.makeText(this,"Não foi possível usar o formulário. Confira os dados.",Toast.LENGTH_LONG).show();
-                    }
-                } catch (JSONException | NullPointerException ignored) {}
+                if (epoch!=token || !active || web==null || !requested.equals(pinnedNetwork) || !wifi()) return;
+                String type="";
+                try {type=new JSONObject(raw).optString("tipo");}
+                catch (JSONException | NullPointerException ignored) {}
+                if (!"login_enviado".equals(type)) {
+                    clearPendingLogin();
+                    loginAttemptAt=0;
+                    loginView.setBusy(false);
+                    if ("login_inseguro".equals(type)) showVendorFallback();
+                    else loginView.showMessage("Não foi possível entrar. Confira os dados.",true);
+                }
             });
-        } catch (JSONException ignored) { clearPendingLogin(); }
+        } catch (JSONException ignored) {
+            clearPendingLogin();loginAttemptAt=0;loginView.setBusy(false);
+        }
     }
     private void trySavedLogin() {
-        if (autoTried || pendingLogin!=null || !active || web==null || session.screen!=Session.Screen.LOGIN) return;
+        if (autoTried || pendingLogin!=null || !active || web==null || !nativeLogin ||
+                session.screen!=Session.Screen.LOGIN || loginView.user.getText().length()!=0 ||
+                loginView.password.getText().length()!=0) return;
         String networkId=currentWifiId();
         if (networkId==null) return;
         JSONObject login=vault.loadForAutomaticLogin(networkId);
         if (login==null) return;
-        autoTried=true; // one attempt per login challenge; failed credentials never loop
-        status.setText("Entrando com o login salvo…");
         submitLogin(login,networkId,true);
     }
     private void clearPendingLogin() {
@@ -440,57 +449,56 @@ public final class RouterActivity extends ComponentActivity {
         vault.resumeAutomaticLogin(currentWifiId());
         clearPendingLogin();
         autoTried=false;
+        loginAttemptAt=0;
+        loginView.clear();
     }
 
     private void paintLogin() {
-        if (web==null || session.screen != Session.Screen.LOGIN) return;
-        loginPainted=false;
+        if (web==null || session.screen!=Session.Screen.LOGIN) return;
+        loginPainted=false;nativeLogin=false;
         renderScreen();
-        web.getSettings().setUseWideViewPort(false);
-        web.getSettings().setLoadWithOverviewMode(false);
         final int token=epoch;
-        web.evaluateJavascript(reader+"(0,null,null,"+(dark?1:2)+")",raw->{
-            if (epoch!=token || web==null || session.screen!=Session.Screen.LOGIN) return;
-            boolean themed=false;
-            try { themed=new JSONObject(raw).optBoolean("tema"); }
+        web.evaluateJavascript(reader+"(0,null,null,0,{mode:'probe'})",raw->{
+            if (epoch!=token || web==null || session.screen!=Session.Screen.LOGIN || loginPainted) return;
+            try { nativeLogin="login_nativo".equals(new JSONObject(raw).optString("tipo")); }
             catch (JSONException | NullPointerException ignored) {}
-            // Formulário ainda é utilizável se o firmware não aceitar nossa aparência.
-            if (!themed) {
-                web.getSettings().setUseWideViewPort(true);
-                web.getSettings().setLoadWithOverviewMode(true);
-            }
+            if (!nativeLogin) {showVendorFallback();return;}
             loginPainted=true;
             renderScreen();
+            resumeSaveAfterPermission();
+            trySavedLogin();
         });
         handler.postDelayed(() -> {
-            if (epoch==token && web!=null && session.screen==Session.Screen.LOGIN && !loginPainted) {
-                web.getSettings().setUseWideViewPort(true);
-                web.getSettings().setLoadWithOverviewMode(true);
-                loginPainted=true;
-                renderScreen();
-            }
+            if (epoch==token && web!=null && session.screen==Session.Screen.LOGIN && !loginPainted)
+                showVendorFallback();
         },1800);
     }
-
-    private void configureAutofill() {
-        if (web == null) return;
-        web.setImportantForAutofill(rememberLogin && session.screen == Session.Screen.LOGIN
-            ? View.IMPORTANT_FOR_AUTOFILL_YES : View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    private void showVendorFallback() {
+        // Unknown/additional login checks must remain accessible, never bypassed.
+        nativeLogin=false;
+        loginPainted=true;
+        loginView.clear();
+        web.getSettings().setUseWideViewPort(true);
+        web.getSettings().setLoadWithOverviewMode(true);
+        renderScreen();
     }
     private void renderScreen() {
         boolean form = session.screen == Session.Screen.LOGIN && !manualPanel;
         boolean visibleForm=form && loginPainted;
         if (session.secure() || manualPanel) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (web != null) {
-            web.setVisibility(visibleForm || manualPanel ? View.VISIBLE : View.INVISIBLE);
-            configureAutofill();
+            web.setVisibility((visibleForm && !nativeLogin) || manualPanel ? View.VISIBLE : View.INVISIBLE);
+            web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
         loginLoading.setVisibility(form && !visibleForm ? View.VISIBLE : View.GONE);
-        rememberAction.setVisibility(visibleForm ? View.VISIBLE : View.GONE);
-        forgetLogin.setVisibility(visibleForm && (rememberLogin || vault.hasSavedLogin()) ? View.VISIBLE : View.GONE);
-        routerSubtitle.setText(form ? (session.expired ? "Sessão encerrada · entre novamente" : "Acesso ao roteador")
+        loginView.setVisibility(visibleForm && nativeLogin ? View.VISIBLE : View.GONE);
+        if (visibleForm && nativeLogin) loginView.bringToFront();
+        else if(form && !visibleForm) loginLoading.bringToFront();
+        loginView.forget.setVisibility(visibleForm && nativeLogin && vault.hasSavedLogin()?View.VISIBLE:View.GONE);
+        loginView.setBusy(loginAttemptAt!=0);
+        routerSubtitle.setText(form ? (session.expired ? "Sessão encerrada · entre novamente" : "Autenticação do roteador")
             : "Wi-Fi de casa · ZTE F670L");
-        routerSubtitle.setVisibility(form || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
+        routerSubtitle.setVisibility((form && (!nativeLogin || session.expired)) || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);
         tools.setVisibility(form || manualPanel ? View.GONE : View.VISIBLE);
@@ -503,8 +511,7 @@ public final class RouterActivity extends ComponentActivity {
         cards.setInteractivity(current && !manualPanel,
             pendingVisual && reviewRule != null ? reviewRule.optString("ref") : null,
             pendingVisual && reviewRule != null && "desligado".equals(reviewRule.optString("estado")));
-        manageRules.setVisibility((manualPanel || session.screen==Session.Screen.CARDS) && wifi() ? View.VISIBLE : View.GONE);
-        manageRules.setText(manualPanel ? "Voltar aos controles" : "Gerenciar regras");
+        manageRules.setVisibility(!manualPanel && session.screen==Session.Screen.CARDS && wifi() ? View.VISIBLE : View.GONE);
         manageRules.setEnabled(reviewRule==null && active && wifi());
         if (!session.secure() && !manualPanel) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
@@ -552,7 +559,9 @@ public final class RouterActivity extends ComponentActivity {
     private void invalidateNetwork(boolean preserveVerifiedLease) {
         if (!preserveVerifiedLease) COOKIE_LEASE.clear();
         awaitingSavePermission=null;
-        savePermissionGranted=false;
+        permissionResolved=savePermissionGranted=false;
+        loginAttemptAt=0;
+        loginView.clear();
         pinnedNetwork=null;
         manualPanel=false;
         clearPendingLogin();
@@ -589,6 +598,10 @@ public final class RouterActivity extends ComponentActivity {
     }
     @Override protected void onPause() {
         active = false;
+        if (awaitingSavePermission==null) {
+            loginView.clear();
+            loginAttemptAt=0;
+        }
         restorePendingVisual();
         clearPendingLogin();
         reviewRule = null;
@@ -629,7 +642,9 @@ public final class RouterActivity extends ComponentActivity {
         COOKIE_LEASE.clear();
         vault.suspendAutomaticLogin(currentWifiId());
         awaitingSavePermission=null;
-        savePermissionGranted=false;
+        permissionResolved=savePermissionGranted=false;
+        loginAttemptAt=0;
+        loginView.clear();
         manualPanel=false;
         restorePendingVisual();
         clearPendingLogin();
@@ -640,7 +655,6 @@ public final class RouterActivity extends ComponentActivity {
         cards.clearRows();
         renderScreen();
         status.setText("Encerrando sessão…");
-        if (autofill != null) autofill.cancel();
         destroyPanel();
         CookieManager.getInstance().removeAllCookies(done -> {
             CookieManager.getInstance().flush();
@@ -657,6 +671,7 @@ public final class RouterActivity extends ComponentActivity {
         reviewRule = null;
         cancelRead();
         session.error();
+        loginAttemptAt=0;loginView.clear();
         renderScreen();
         status.setText(session.authenticated ? message+" Último estado exibido." : message);
     }
@@ -737,7 +752,7 @@ public final class RouterActivity extends ComponentActivity {
     }
     private void createPanel() {
         WebView view = new WebView(this);
-        loginPainted=false;
+        loginPainted=false;nativeLogin=false;
         view.setBackgroundColor(BG);
         web = view;
         stage.addView(view);
@@ -796,7 +811,7 @@ public final class RouterActivity extends ComponentActivity {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 if (v != web || !active || exiting || waitingForWifi) return;
                 retryDocument = false;
-                loginPainted=false;
+                loginPainted=false;nativeLogin=false;
                 if (!wifi() || !allowed(Uri.parse(url))) {
                     v.stopLoading();
                     fail("Navegação bloqueada.");
@@ -861,6 +876,12 @@ public final class RouterActivity extends ComponentActivity {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
                 boolean login = "login".equals(type);
+                if (loginAttemptAt!=0 && login && SystemClock.elapsedRealtime()-loginAttemptAt>=8_000L) {
+                    loginAttemptAt=0;
+                    clearPendingLogin();
+                    loginView.setBusy(false);
+                    loginView.showMessage("Não foi possível entrar. Confira o usuário e a senha.",true);
+                }
                 if (pendingLogin!=null) {
                     long waited=SystemClock.elapsedRealtime()-pendingLoginAt;
                     // A remaining login form means the attempted authentication has not
@@ -881,7 +902,6 @@ public final class RouterActivity extends ComponentActivity {
                     loginPainted=false;
                     renderScreen();
                     paintLogin();
-                    trySavedLogin();
                 } else if (!login && session.screen == Session.Screen.LOGIN) {
                     web.getSettings().setUseWideViewPort(true);
                     web.getSettings().setLoadWithOverviewMode(true);

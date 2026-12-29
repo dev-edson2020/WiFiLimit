@@ -416,3 +416,38 @@ test('faixa branca e wrappers legados recebem tema sem remover alerta nem campos
   assert.ok(!doc.querySelector('#loginHeader').classList.contains('controlepais-enfeite'));
   assert.equal(doc.querySelector('form').getAttribute('action'),'/original');
 });
+
+test('fachada nativa detecta sem ler credenciais e usa um único envio real',()=>{
+  const {doc,read}=page();
+  doc.body.innerHTML='<img alt="ZTE"><a>English</a><a>Português</a><form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  let submits=0;
+  const user=doc.querySelector('input[type=text]'), pass=doc.querySelector('input[type=password]');
+  Object.defineProperty(user,'value',{configurable:true,get(){throw Error('probe não pode ler usuário')}});
+  Object.defineProperty(pass,'value',{configurable:true,get(){throw Error('probe não pode ler senha')}});
+  assert.equal(read(0,null,null,0,{mode:'probe'}).tipo,'login_nativo');
+  delete user.value;delete pass.value;
+  doc.forms[0].addEventListener('submit',e=>{e.preventDefault();submits++;});
+  assert.equal(submits,0);
+  assert.equal(read(0,null,null,0,{mode:'native',usuario:'adulto-fixture',senha:'senha-fixture'}).tipo,'login_enviado');
+  assert.equal(user.value,'adulto-fixture');
+  assert.equal(pass.value,'senha-fixture');
+  assert.equal(submits,1);
+});
+test('fachada nativa recusa desafios, campos extras e origem ambígua sem enviar',()=>{
+  const base='<form action="/login"><input type="text"><input type="password">';
+  const end='<button type="submit">Entrar</button></form>';
+  for (const html of [
+      base+'<input name="otp" type="number">'+end,
+      base+'<select><option>Opção extra</option></select>'+end,
+      base+end+'<img alt="CAPTCHA">',
+      base+end+'<iframe></iframe>',
+      '<form action="https://example.invalid/"><input type="text"><input type="password">'+end
+  ]) {
+    const {doc,read}=page();doc.body.innerHTML=html;
+    let hits=0;doc.forms[0].addEventListener('submit',e=>{e.preventDefault();hits++;});
+    assert.equal(read(0,null,null,0,{mode:'probe'}).tipo,'login_inseguro');
+    assert.equal(read(0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture'}).tipo,'login_inseguro');
+    assert.equal(doc.querySelector('[type=password]').value,'');
+    assert.equal(hits,0);
+  }
+});

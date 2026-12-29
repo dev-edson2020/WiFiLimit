@@ -71,15 +71,42 @@
                 (b.getAttribute('aria-label')||(b.tagName==='INPUT'?b.getAttribute('value'):b.textContent)||'').trim()));
             const submits=buttons.filter(b=>b.type==='submit');
             const button=named.length===1?named[0]:named.length===0&&submits.length===1?submits[0]:null;
-            if (!button || button.disabled || user.disabled || user.readOnly || campoSenha.readOnly)
+            if (!button || (button.disabled && !['probe','native'].includes(loginAction.mode)) || user.disabled || user.readOnly || campoSenha.readOnly)
                 return {tipo:'login_inseguro'};
             if (button.formAction && button.hasAttribute('formaction') &&
                 new URL(button.formAction,location.href).origin!==location.origin) return {tipo:'login_inseguro'};
+            // The native façade is offered only for an unambiguous two-field
+            // login. Any challenge, extra interactive input or frame stays with
+            // the visible vendor form; never forward credentials around it.
+            const challenge = lista(document,'iframe,input[autocomplete=one-time-code],'+
+                '[id*="captcha" i],[name*="captcha" i],[class*="captcha" i],'+
+                '[id*="challenge" i],[name*="otp" i],[id*="otp" i],[alt*="captcha" i]').length>0;
+            const extra = lista(form,'input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')
+                .some(el=>el!==user && el!==campoSenha);
+            const extraText = lista(document,users+',input[type=number],input[type=tel],textarea').some(el=>el!==user);
+            const nativeSafe = !challenge && !extra && !extraText;
+            if (loginAction.mode==='probe') return {tipo:nativeSafe?'login_nativo':'login_inseguro'};
+            if (loginAction.mode==='native') {
+                if (!nativeSafe || typeof loginAction.usuario!=='string' ||
+                    typeof loginAction.senha!=='string' || !loginAction.usuario || !loginAction.senha)
+                    return {tipo:'login_inseguro'};
+                for (const [field,value] of [[user,loginAction.usuario],[campoSenha,loginAction.senha]]) {
+                    field.value=value;
+                    field.dispatchEvent(new Event('input',{bubbles:true}));
+                    field.dispatchEvent(new Event('change',{bubbles:true}));
+                }
+                if (!button.isConnected || !visivel(button) || button.disabled ||
+                    user.value!==loginAction.usuario || campoSenha.value!==loginAction.senha)
+                    return {tipo:'login_inseguro'};
+                button.click();
+                return {tipo:'login_enviado'};
+            }
             if (loginAction.mode==='capture') {
                 if (!user.value || !campoSenha.value) return {tipo:'login_vazio'};
                 return {tipo:'login_capturado',usuario:user.value,senha:campoSenha.value};
             }
             if (loginAction.mode==='submit') {
+                if (loginAction.auto && !nativeSafe) return {tipo:'login_inseguro'};
                 if (typeof loginAction.usuario!=='string' || typeof loginAction.senha!=='string' ||
                     !loginAction.usuario || !loginAction.senha) return {tipo:'login_vazio'};
                 // Don't overwrite anything the user has started entering.

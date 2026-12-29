@@ -54,14 +54,26 @@ jobs:
       - name: Verificar pareamento, bloqueio remoto, confirmação e revogação
         shell: bash
         run: |
-          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest,br.com.edson.wifilimit.ui.RouterCardsTest,br.com.edson.wifilimit.ui.FamilyAccessTest
+          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest,br.com.edson.wifilimit.ui.RouterCardsTest,br.com.edson.wifilimit.ui.FamilyAccessTest,br.com.edson.wifilimit.ui.RouterLoginViewTest
           python3 - <<'PY'
           import glob,xml.etree.ElementTree as E
           reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
           totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
           print(totals)
-          assert totals['tests'] >= 7 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          assert totals['tests'] >= 8 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
           PY
+      - name: Exportar prévia nativa sem dados
+        run: |
+          mkdir -p router-login-preview
+          adb pull /data/local/tmp/router-login-dark.png router-login-preview/dark.png
+          adb pull /data/local/tmp/router-login-light.png router-login-preview/light.png
+          file router-login-preview/*.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: router-login-preview
+          path: router-login-preview/
+          retention-days: 2
+          if-no-files-found: error
       - name: Diagnóstico
         if: failure()
         run: |

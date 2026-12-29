@@ -173,7 +173,8 @@ class RemoteLabTest {
                 val capture = read("0,null,null,0,{mode:'capture'}")
                 assertEquals("login_capturado",capture.getString("tipo"))
                 assertEquals("senha-ficticia",capture.getString("senha"))
-                assertEquals("login_enviado",read("0,null,null,0,{mode:'submit',usuario:'adulto-ficticio',senha:'senha-ficticia',auto:false}").getString("tipo"))
+                assertEquals("login_nativo",read("0,null,null,0,{mode:'probe'}").getString("tipo"))
+                assertEquals("login_enviado",read("0,null,null,0,{mode:'native',usuario:'adulto-nativo',senha:'senha-de-fixture'}").getString("tipo"))
                 val before = read().getJSONArray("regras")
                 assertEquals(2,before.length())
                 val ref = before.getJSONObject(0).getString("ref")
@@ -267,12 +268,9 @@ class RemoteLabTest {
                 assertFalse(ui.hasObject(By.text("Gerenciar regras")))
                 assertFalse(ui.hasObject(By.text("Opções de login")))
                 assertFalse(ui.hasObject(By.text("Formulário original")))
-                val back = requireNotNull(ui.wait(Until.findObject(By.text("Voltar")), 8000))
-                assertTrue(back.isClickable)
-                assertTrue(back.visibleBounds.height() >= (48 * target.resources.displayMetrics.density).toInt())
+                assertFalse(ui.hasObject(By.text("Voltar")))
             } finally {
-                val back = ui.wait(Until.findObject(By.text("Voltar")),8_000)
-                if (back != null) back.click() else ui.pressBack()
+                ui.pressBack()
             }
         }
     }
