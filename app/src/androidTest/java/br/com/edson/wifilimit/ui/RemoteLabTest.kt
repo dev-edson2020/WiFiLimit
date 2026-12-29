@@ -157,7 +157,7 @@ class RemoteLabTest {
             }
             fun read(args: String = "0") = JSONObject(eval("$source($args)"))
             try {
-                assertEquals(JSONObject.quote("http://192.168.1.1"),eval("location.origin"))
+                assertEquals("http://192.168.1.1",org.json.JSONTokener(eval("location.origin")).nextValue())
                 await("Synthetic login form must render",10_000) { read().getString("tipo") == "login" }
                 assertEquals("login",read().getString("tipo"))
                 val capture = read("0,null,null,0,{mode:'capture'}")
