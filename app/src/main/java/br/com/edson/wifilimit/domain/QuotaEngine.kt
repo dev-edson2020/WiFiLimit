@@ -78,6 +78,9 @@ object QuotaEngine {
         ))
     }
 
+    fun clearExtra(state: QuotaState): QuotaState =
+        state.copy(quota = state.quota.copy(extraMinutes = 0))
+
     /** Future enforcement adapter must additionally prove VPN readiness and
      * reliably release the tunnel on disable or loss of Wi-Fi. */
     fun shouldBlock(state: QuotaState): Boolean =

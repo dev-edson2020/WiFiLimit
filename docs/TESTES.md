@@ -31,3 +31,10 @@ O script `scripts/verify_debug_manifest.py` confere o APK empacotado (não apena
 
 ### Cota e transição Wi-Fi/dados móveis em emulador
 Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloqueio HTTP efetivo do UID independente; ao trocar para rede celular validada, conexão voltou e a cota continuou esgotada. Retorno a Wi-Fi reaplicou o bloqueio e o bônus de 15 minutos restaurou o acesso. 1 teste, 0 falhas, 0 erros, 0 skips. [GitHub Actions](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52458415702). Validação física no Samsung e Wi-Fi calling seguem pendentes.
+
+### Regressão de sessão do responsável (0.8.0)
+- PIN existente deve solicitar acesso uma única vez; limite, agendamento e retorno ao modo supervisionado não pedem nova senha. A sessão é volátil (reinício de processo), expira após 30 segundos fora do aplicativo e termina ao bloquear manualmente. Testar PIN inválido/cancelado, duas alterações sucessivas e retorno após expiração.
+- Cadeado em qualquer aba deve bloquear a área responsável sem senha, sem alterar a VPN e sem expor os controles.
+- Adicionar bônus personalizado, retirar o bônus sem zerar a cota, e verificar que a restrição é reaplicada quando o limite já foi consumido.
+
+**Resultado 0.8:** 95 testes unitários aprovados; APK, teste instrumentado e lint compilados (0 erros, 14 avisos e 1 hint). [Interface e sessão](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52489861919) e [VPN/cota/transição de rede](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52489862047) passaram, cada um com 1 teste e nenhum erro, falha ou skip. Manifesto e assinatura original conferidos. Validação física da versão 0.8 pendente.

@@ -7,7 +7,7 @@
 ## Sprint 1 — Núcleo local
 - [x] Cota persistente, observação de acesso Wi-Fi, tela e ciclo de vida.
 - [x] VPN local consentida, serviço visível, liberação por parada e falha segura.
-- [x] PIN do responsável, verificador local, autenticação por ação e limitação de tentativas.
+- [x] PIN do responsável, verificador local, sessão única do responsável e limitação de tentativas.
 - [x] Relato de Edson: medição de 1 minuto e teste de bloqueio/liberação no Samsung.
 - [ ] Gate físico: repetir VPN/4G/5G, perda do Wi-Fi, revogação, meia-noite e reinício na versão consolidada.
 
@@ -22,7 +22,9 @@
 - [x] Contrato de convite e revisões, API e RLS, testes SQL/HTTP em memória e loopback.
 - [x] CI público Android e backend; teste instrumentado em emulador de navegação/PIN.
 - [x] Modo supervisionado local e aviso de tempo; cenário instrumentado passou em Android 35.
-- [ ] Validar modo supervisionado e transição de rede no aparelho Samsung real.
+- [x] Usuário confirmou funcionamento da 0.7 no Samsung; solicita PIN único por sessão.
+- [x] Sessão protegida, cadeado em todas as abas e bônus flexível validados no emulador 0.8.
+- [ ] Validar as novidades da 0.8 e os cenários de rede no Samsung real.
 - [ ] Provisionar ambiente de staging dedicado sem reutilizar bancos existentes; confirmar custos e privacidade.
 - [ ] Login do responsável, identidade do aparelho, convite, dupla confirmação e revogação reais.
 - [ ] Sincronizar regras/painel via API, exibir enviado x confirmado, teste de offline e dois aparelhos.

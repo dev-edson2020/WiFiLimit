@@ -2,7 +2,7 @@ name: VPN local - cota e transição de rede em emulador
 
 on:
   push:
-    branches: [qa/vpn-mobile]
+    branches: [qa/vpn-mobile, qa/pin-session]
   workflow_dispatch:
 
 permissions:

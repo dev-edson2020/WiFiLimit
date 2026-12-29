@@ -12,17 +12,18 @@ Aplicativo Android em desenvolvimento para controle do tempo de internet na fam�
 
 - Cota diária acumulada, com tela ligada e desbloqueada, Wi-Fi padrão validado e controle em execução; dados móveis ficam fora da medição.
 - Bloqueio local por VPN consentida pelo Android, liberação ao parar e prioridade de segurança quando a rede deixa de ser Wi-Fi.
-- PIN do responsável: seis dígitos, proteção das ações, verificador derivado e limite de tentativas.
+- Tempo extra ajustável (5, 15, 30, 60 ou valor personalizado); retirar bônus conserva consumo e configurações.
+- PIN do responsável: seis dígitos, sessão única da área responsável, verificador derivado e limite de tentativas.
 - Pausa manual e agendamento semanal, inclusive intervalos que atravessam a meia-noite.
 - Navegação nativa: Início, Limites, Rede e Ajustes; temas claro/escuro e histórico local de sete dias.
-- Modo supervisionado local com tela simples de tempo e retorno à área responsável por PIN; aviso quando restam até cinco minutos.
+- Modo supervisionado local com cadeado rápido em qualquer aba e tela simples de tempo e retorno à área responsável por PIN (uma vez por sessão, bloqueio manual e após 30 s fora do app); aviso quando restam até cinco minutos.
 - Modo familiar: contrato, API, banco e cliente preparados e testados localmente. **O pareamento remoto não está em produção**.
 
 A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor em uma alfa anterior em Samsung. A troca para dados móveis, os horários e as demais funções da versão atual ainda exigem testes físicos. Não use este APK em aparelhos de filhos/clientes antes de confirmar esses fluxos.
 
 ## Instalação de desenvolvimento
 
-[Abrir instalador Android 0.7.0-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/72b5bf651f1141a462599188e089fce05513e569/downloads/WiFiLimit-v0.7.0-alpha01-dev.apk)
+[Abrir instalador Android 0.8.0-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/0e778064a593d24386f526f220fd5566275f7b9e/downloads/WiFiLimit-v0.8.0-alpha01-dev.apk)
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
 
@@ -52,7 +53,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 ```
 
-O GitHub Actions executa as verificações no código. Há **94 testes unitários Android e 30 testes do backend** aprovados, além de cenário instrumentado em emulador Android 35 que confirmou navegação, tema, limite, agendamento, PIN e modo supervisionado. Um segundo cenário no emulador comprovou VPN real bloqueando conexão de um UID independente e liberando ao retirar pausa e parar controle. Um terceiro cenário em emulador confirmou esgotamento real da cota de 1 minuto, liberação em rede celular validada, retorno do bloqueio no Wi-Fi e liberação por tempo extra. São 127 casos de teste aprovados no total, além da auditoria do manifesto. O manifesto empacotado foi verificado sem permissão INTERNET e sem componentes de teste. A execução física no Samsung é uma etapa independente. O APK distribuído para teste usa assinatura de desenvolvimento preservada; os builds de CI não distribuem APK ou chave privada.
+0.8.0-alpha01: 95 testes unitários Android, lint sem erros, APK e instrumentação compilados. Dois cenários completos aprovados no emulador Android 35: sessão do responsável, cadeado rápido, limite, agendamento, bônus personalizado e retirada; esgotamento, troca Wi-Fi/celular, retorno de bloqueio e liberação pelo bônus. Backend local inalterado (30 testes aprovados na versão anterior). Assinatura de desenvolvimento preservada e manifesto auditado. Teste físico Samsung da nova versão pendente. Os builds de CI não distribuem APK ou chave privada.
 
 ## Privacidade e limites técnicos
 
@@ -67,6 +68,7 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Medição](docs/SPRINT_1A_MEDICAO.md), [bloqueio](docs/SPRINT_1B_BLOQUEIO.md), [PIN](docs/SPRINT_1C_PIN.md), [agendamento](docs/SPRINT_2_HORARIOS.md), [navegação e histórico](docs/SPRINT_3_NAVEGACAO_HISTORICO.md), [modo supervisionado](docs/SPRINT_4_MODO_SUPERVISIONADO.md).
 - [Modo familiar — arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
 - [Telas e design system de referência](design/aprovado/) — refinamento visual final será feito após a validação funcional.
+- [Sessão do responsável e bônus](docs/SPRINT_5_SESSAO_E_TEMPO_EXTRA.md).
 - [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).
 
 **Desenvolvido por Edson Meira.**

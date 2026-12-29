@@ -2,7 +2,7 @@ name: Testes de interface Android
 
 on:
   push:
-    branches: [qa/android-ui, qa/supervised-ui]
+    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,15 @@ jobs:
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
       - name: Testar navegação e PIN (sem VPN)
-        run: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+        run: |
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.DashboardFlowTest
+          python3 - <<'PYTEST'
+          import pathlib, xml.etree.ElementTree as ET
+          reports=[ET.parse(p).getroot() for p in pathlib.Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")]
+          totals={key:sum(int(r.get(key,0)) for r in reports) for key in ("tests","failures","errors","skipped")}
+          print(totals)
+          assert totals["tests"] >= 1 and totals["failures"] == totals["errors"] == totals["skipped"] == 0
+          PYTEST
       - name: Diagnóstico em caso de falha
         if: failure()
         run: |

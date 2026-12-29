@@ -44,19 +44,21 @@ class ParentPinStore(context: Context) {
         .putInt("failures", value.failures).putLong("wallDeadline", value.wallDeadline)
         .putLong("elapsedDeadline", value.elapsedDeadline).putInt("bootCount", value.bootCount)
 
-    fun save(pin: String, expectedRecord: String? = null): Boolean = synchronized(credentialLock) {
-        if (!PinPolicy.acceptableNew(pin)) return@synchronized false
-        if (expectedRecord == null && configured()) return@synchronized false
-        if (expectedRecord != null && prefs.getString(RECORD_ID, null) != expectedRecord) return@synchronized false
+    fun save(pin: String, expectedRecord: String? = null): String? = synchronized(credentialLock) {
+        if (!PinPolicy.acceptableNew(pin)) return@synchronized null
+        if (expectedRecord == null && configured()) return@synchronized null
+        if (expectedRecord != null && prefs.getString(RECORD_ID, null) != expectedRecord) return@synchronized null
         runCatching {
             val salt = PinPolicy.salt()
             val digest = PinPolicy.derive(pin, salt)
             try {
-                putAttempts(prefs.edit().putString(SALT, Base64.getEncoder().encodeToString(salt))
+                val recordId = UUID.randomUUID().toString()
+                val committed = putAttempts(prefs.edit().putString(SALT, Base64.getEncoder().encodeToString(salt))
                     .putString(HASH, Base64.getEncoder().encodeToString(digest))
-                    .putString(RECORD_ID, UUID.randomUUID().toString()), Attempts()).commit()
+                    .putString(RECORD_ID, recordId), Attempts()).commit()
+                if (committed) recordId else null
             } finally { digest.fill(0); salt.fill(0) }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 
     fun verify(pin: String): PinResult = synchronized(credentialLock) {
@@ -84,7 +86,11 @@ class ParentPinStore(context: Context) {
         }.getOrDefault(PinResult.Unavailable)
     }
 
-    // Called only after a successful, current-PIN authorization in the view model.
+    fun matchesRecord(record: String?): Boolean = synchronized(credentialLock) {
+        record != null && prefs.getString(RECORD_ID, null) == record
+    }
+
+    // Called only within an authenticated responsible-adult session.
     fun remove(expectedRecord: String): Boolean = synchronized(credentialLock) {
         if (prefs.getString(RECORD_ID, null) != expectedRecord) return@synchronized false
         runCatching { prefs.edit().clear().commit() }.getOrDefault(false)

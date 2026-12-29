@@ -110,4 +110,12 @@ class QuotaEngineTest {
         assertEquals(0L, QuotaEngine.observe(reset, sample(2000)).quota.usedMs)
         assertEquals(1000L, seq(reset, sample(2000), sample(3000)).quota.usedMs)
     }
+    @Test fun retirarBonusPreservaConsumoELimite() {
+        val state = QuotaState(DailyQuota(LocalDate.of(2026, 12, 29), limitMinutes = 60, usedMs = 4_000_000, extraMinutes = 20))
+        val updated = QuotaEngine.clearExtra(state)
+        assertEquals(0, updated.quota.extraMinutes)
+        assertEquals(60, updated.quota.limitMinutes)
+        assertEquals(4_000_000L, updated.quota.usedMs)
+        assertTrue(updated.quota.exhausted)
+    }
 }

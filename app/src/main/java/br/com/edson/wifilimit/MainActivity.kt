@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +63,17 @@ class MainActivity : ComponentActivity() {
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) continueStart(requestedProtection) else vm.permissionDenied()
             }
+            DisposableEffect(vm) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_START -> vm.onForeground()
+                        Lifecycle.Event.ON_STOP -> if (!isChangingConfigurations) vm.onBackground()
+                        else -> Unit
+                    }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
             LaunchedEffect(vm) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (isActive) { vm.refresh(); delay(2_000) }
@@ -85,7 +98,8 @@ class MainActivity : ComponentActivity() {
                 DashboardScreen(
                     state = state, toggleTheme = vm::toggleTheme,
                     onLimit = { vm.request(ParentAction.SetLimit(it)) },
-                    onExtra = { vm.request(ParentAction.AddExtra) },
+                    onExtra = { vm.request(ParentAction.AddExtra(it)) },
+                    onClearExtra = { vm.request(ParentAction.ClearExtra) },
                     onClearHistory = { vm.request(ParentAction.ClearHistory) },
                     onSupervisedMode = { vm.request(ParentAction.LocalSupervision(it)) },
                     onSchedule = { vm.request(ParentAction.SetSchedule(it)) },
