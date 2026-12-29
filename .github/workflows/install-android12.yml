@@ -1,0 +1,53 @@
+name: Compatibilidade do instalador Android 12
+on:
+  push:
+    branches: [qa/samsung-package-install]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Baixar exatamente os APKs entregues
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/ec40c1a4022c1024cce44e1b557bea7f458d4809/downloads/WiFiLimit-v0.9.3-Laboratorio.apk' -o lab.apk
+          echo 'ed833f88b9983aa56e8f215e3003d4a31d2037c5f5145787dace75163f8ad891  lab.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d51b4c0cd53e77c5a888a27ddf0aebf1969384a8/downloads/WiFiLimit-v0.9.3-alpha01-dev.apk' -o existing.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose lab.apk
+      - name: Instalar Android 12
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-31;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-android12 --package "system-images;android-31;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-android12 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+      - name: Testar instalação e coexistência dos dois APKs
+        shell: bash
+        run: |
+          adb install existing.apk
+          adb install lab.apk
+          adb shell pm path br.com.edson.wifilimit.debug
+          adb shell pm path br.com.edson.wifilimit.staging
+          adb shell am start -W -n br.com.edson.wifilimit.staging/.staging.StagingActivity
+          sleep 5
+          adb shell pidof br.com.edson.wifilimit.staging
+          adb shell uiautomator dump /sdcard/lab.xml
+          adb shell cat /sdcard/lab.xml | grep -i 'WiFi Limit'
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          tail -n 40 "$RUNNER_TEMP/emulator.log" || true
+          adb logcat -d -t 200 || true
