@@ -221,7 +221,7 @@ class WifiUsageService : VpnService() {
         if (!allowed || hasTunnel() || currentNetwork == null) return
 
         if (VpnService.prepare(this) != null) {
-            QuotaRuntime.disarmProtection("Permissão de VPN revogada. Pare e inicie o controle novamente.")
+            finishMonitoring("Permissão de VPN revogada. Pare e inicie o controle novamente.")
             return
         }
         // Recheck immediately before establishment so a stale Wi-Fi snapshot
@@ -248,7 +248,7 @@ class WifiUsageService : VpnService() {
             }
         }
         if (!opened) {
-            QuotaRuntime.disarmProtection("Não foi possível aplicar a VPN local. Internet não bloqueada.")
+            finishMonitoring("Não foi possível aplicar a VPN local. Internet não bloqueada.")
             return
         }
         // OEM-specific network behavior: if our excluded UID cannot still prove
@@ -259,7 +259,7 @@ class WifiUsageService : VpnService() {
                 finishMonitoring("Não foi possível confirmar a liberação. Desconecte a VPN nas configurações.")
                 return
             }
-            QuotaRuntime.disarmProtection("Rede mudou ou não pôde ser verificada. Bloqueio liberado por segurança.")
+            finishMonitoring("Rede mudou ou não pôde ser verificada. Bloqueio liberado por segurança.")
             return
         }
         QuotaRuntime.blockApplied(hasTunnel())

@@ -54,6 +54,15 @@ class VpnLoopbackTest {
         assumeTrue("Emulator must expose validated physical Wi-Fi", wifi.quotaConnection == Connection.WIFI)
         // Never touch a real device or a real network; endpoint is host loopback.
         probe(true)
+        // Real PIN-configured flow; no fake state or direct service starts.
+        compose.onNodeWithTag("tab_settings").performClick()
+        compose.onNodeWithText("Configurar PIN").performScrollTo().performClick()
+        compose.onNode(hasText("PIN de 6 números") and hasSetTextAction()).performTextInput("492815")
+        compose.onNode(hasText("Confirme o PIN") and hasSetTextAction()).performTextInput("492815")
+        compose.onNodeWithText("Salvar PIN").performClick()
+        compose.waitUntil(15_000) { runCatching { compose.onAllNodesWithText("Alterar PIN").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
+        compose.onNodeWithTag("tab_home").performClick()
+        compose.onNodeWithContentDescription("Bloquear área do responsável").assertDoesNotExist()
         try {
             compose.onNodeWithTag("control_toggle").performScrollTo().performClick()
             val consentNeeded = VpnService.prepare(target) != null
@@ -61,7 +70,17 @@ class VpnLoopbackTest {
             if (consentNeeded) {
                 val ok = device.wait(Until.findObject(By.res("android","button1").pkg("com.android.vpndialogs")), 12_000)
                     ?: throw AssertionError("Expected Android VPN consent dialog on test emulator")
-                ok.click()
+                // Cancel the real platform consent, then immediately retry.
+                // The toggle must turn off and explain why, without asking PIN.
+                device.pressBack()
+                compose.waitUntil(15_000) { !QuotaRuntime.state.value.pending }
+                compose.onNodeWithTag("control_toggle").assertIsOff().assertIsEnabled()
+                compose.onNodeWithText("O controle não foi iniciado.", substring = true).assertIsDisplayed()
+                compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
+                compose.onNodeWithTag("control_toggle").performClick()
+                val retry = device.wait(Until.findObject(By.res("android","button1").pkg("com.android.vpndialogs")), 12_000)
+                    ?: throw AssertionError("VPN consent must be re-requestable")
+                retry.click()
             }
             compose.waitUntil(15_000) { QuotaRuntime.state.value.running && QuotaRuntime.state.value.protectionArmed }
             compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()
@@ -77,6 +96,13 @@ class VpnLoopbackTest {
             compose.onNodeWithTag("control_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000) { !QuotaRuntime.state.value.blocking && !QuotaRuntime.state.value.running }
             probe(true)
+            // Re-enable after explicit stop: disclosure already accepted, VPN
+            // permission still valid, session retained and control actually runs.
+            compose.onNodeWithTag("control_toggle").assertIsOff().performClick()
+            compose.waitUntil(15_000) { QuotaRuntime.state.value.running && QuotaRuntime.state.value.protectionArmed }
+            compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
+            compose.onNodeWithTag("control_toggle").assertIsOn().performClick()
+            compose.waitUntil(15_000) { !QuotaRuntime.state.value.running }
         } finally {
             // Emergency test cleanup, only the isolated emulator service.
             target.stopService(Intent(target, WifiUsageService::class.java))

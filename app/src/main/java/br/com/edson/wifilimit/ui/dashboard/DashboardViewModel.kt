@@ -67,6 +67,7 @@ data class DashboardUiState(
     val activeTab: ParentTab = ParentTab.HOME,
     val entryRevision: Long = 0L,
     val pinPrompt: PinPrompt? = null,
+    val vpnDisclosureAccepted: Boolean = false,
 ) {
     val entrySurface: EntrySurface get() = ParentNavigation.surface(pinConfigured, !parentLocked, supervisedMode)
 }
@@ -83,6 +84,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         dark = preferences.getBoolean("dark", true),
         pinConfigured = initiallyConfigured, parentLocked = initiallyConfigured,
         supervisedMode = initiallySupervised,
+        vpnDisclosureAccepted = preferences.getBoolean("vpn_disclosure_accepted_v1", false),
         pinPrompt = if (initiallyConfigured && !initiallySupervised) PinPrompt(PinPromptMode.VERIFY, ParentAction.OpenParent.label) else null
     ))
     val ui: StateFlow<DashboardUiState> = _ui.asStateFlow()
@@ -168,7 +170,14 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun onBackground() {
         backgroundAt = SystemClock.elapsedRealtime()
         backgroundLock?.cancel()
-        backgroundLock = viewModelScope.launch { delay(30_000); lockSession() }
+        // A normal parent's open session remains unlocked while switching apps.
+        // On a child's device, lock after the grace period, except for the
+        // system permission round-trip for an action already authorized.
+        if (_ui.value.supervisedMode && authorizedStart == null)
+            backgroundLock = viewModelScope.launch {
+                delay(30_000)
+                if (authorizedStart == null) lockSession()
+            }
     }
 
     fun navigate(tab: ParentTab) {
@@ -180,7 +189,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun backPressed(): Boolean {
         val state = _ui.value
         if (state.entrySurface != EntrySurface.DASHBOARD) return false
-        return when (ParentNavigation.back(state.activeTab, pins.configured())) {
+        return when (ParentNavigation.back(state.activeTab, state.supervisedMode && pins.configured())) {
             ParentBack.HOME -> { navigate(ParentTab.HOME); true }
             ParentBack.LOCK -> { request(ParentAction.LockParent); true }
             ParentBack.EXIT -> false
@@ -204,8 +213,9 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onForeground() {
         backgroundAt?.let {
-            if (SystemClock.elapsedRealtime() - it >= 30_000) lockSession()
-            openHome()
+            if (_ui.value.supervisedMode && authorizedStart == null &&
+                SystemClock.elapsedRealtime() - it >= 30_000) lockSession()
+            if (authorizedStart == null && !_ui.value.monitor.pending) openHome()
         }
         backgroundAt = null
         backgroundLock?.cancel()
@@ -284,23 +294,26 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             ParentAction.OneMinute -> { QuotaRuntime.resetForTest(oneMinute = true); recheck() }
             ParentAction.Stop -> stopMonitor()
             is ParentAction.Start -> {
-                if (authorizedStart == null && !QuotaRuntime.state.value.running && !QuotaRuntime.state.value.pending) {
+                if (authorizedStart == null && QuotaRuntime.pendingStart()) {
+                    if (action.protection && !_ui.value.vpnDisclosureAccepted) {
+                        preferences.edit().putBoolean("vpn_disclosure_accepted_v1", true).apply()
+                        _ui.value = _ui.value.copy(vpnDisclosureAccepted = true)
+                    }
                     authorizedStart = action.protection
-                    if (!startChannel.trySend(action.protection).isSuccess) authorizedStart = null
+                    if (!startChannel.trySend(action.protection).isSuccess) startFailed("Não foi possível iniciar. Tente novamente.")
                 }
             }
             else -> Unit
         }
     }
 
-    fun permissionDenied() {
+    fun startFailed(message: String) {
         authorizedStart = null
-        QuotaRuntime.note("Ative as notificações para manter a medição visível.")
+        QuotaRuntime.stopped(message)
     }
-    fun vpnDenied() {
-        authorizedStart = null
-        QuotaRuntime.note("O controle não foi iniciado. A autorização de VPN é necessária.")
-    }
+    fun permissionDenied() = startFailed("Ative as notificações do WiFi Limit nas configurações para iniciar o controle.")
+    fun vpnDenied() = startFailed("O controle não foi iniciado. Autorize a VPN do WiFi Limit e tente novamente.")
+
     fun startMonitor(protection: Boolean) {
         // The Android permission result consumes the one explicitly authorized start.
         if (authorizedStart != protection) return
@@ -308,12 +321,12 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         if (!WifiUsageService.notificationsAvailable(app)) { permissionDenied(); return }
         if (protection && VpnService.prepare(app) != null) { vpnDenied(); return }
-        if (!QuotaRuntime.pendingStart()) return
+        if (!QuotaRuntime.state.value.pending) return
         try {
             ContextCompat.startForegroundService(app, Intent(app, WifiUsageService::class.java)
                 .setAction(WifiUsageService.ACTION_START).putExtra(WifiUsageService.EXTRA_PROTECTION, protection))
         } catch (_: Exception) {
-            QuotaRuntime.stopped("O Android não permitiu iniciar a medição.")
+            QuotaRuntime.stopped("O Android não permitiu iniciar a medição. Tente novamente.")
         }
     }
 
