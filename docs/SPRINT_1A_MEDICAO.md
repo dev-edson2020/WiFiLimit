@@ -37,3 +37,7 @@ Referências oficiais: https://developer.android.com/develop/connectivity/networ
 - Não inicia a medição automaticamente; mantém o estado do monitor conforme antes da ação e invalida a amostra anterior para não cobrar um intervalo anterior ao reset.
 - A versão comercial não exibe nem executa esses atalhos. Futuras exceções de cota devem ser autenticadas pelo responsável.
 - A versão do APK aparece na tela para evitar confusão com os outros aplicativos e alfas.
+
+- Validação: build Android Gradle, 29 testes unitários (0 falhas), lint sem erros (6 avisos), assinatura APK v2 verificada com o mesmo certificado debug. APK versão 0.2.0-alpha02-dev (code 3). Teste físico pendente.
+- SHA-256: `19bd727836d4dd8cf212adccd1aa3a3d0134c5fe8f33088365860fd818dc5bc6`.
+- [APK de teste](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/3aacfa67aa8b86152ef26c833243f558edea98ee/downloads/WiFiLimit-v0.2.0-alpha02-dev.apk).
