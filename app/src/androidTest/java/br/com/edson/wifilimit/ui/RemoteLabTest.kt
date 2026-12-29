@@ -84,8 +84,13 @@ class RemoteLabTest {
             visible("Atualizar rede")
             assertFalse(ui.hasObject(By.text("Pausar Wi-Fi")))
             val adapter = visible("Controlar roteador ZTE")
-            // Default emulator gateway is not the supported legacy address.
-            assertFalse(adapter.isEnabled)
+            // Compose text semantics may report the child as enabled even while
+            // its parent button is disabled. Verify no navigation/action occurs.
+            assertNotEquals("192.168.1.1", NetworkReader.read(target).routerAddress)
+            adapter.click()
+            ui.waitForIdle()
+            visible("Roteador da rede atual")
+            assertFalse(ui.hasObject(By.text("Entrar e salvar login")))
 
             ui.pressBack()
             visible("Controle familiar").click()
@@ -125,13 +130,22 @@ class RemoteLabTest {
                 web.settings.allowFileAccess = false
                 web.settings.allowContentAccess = false
                 web.webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                        WebResourceResponse("text/plain","UTF-8",403,"Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()))
-                    override fun onPageFinished(view: WebView, url: String) { ready.countDown() }
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                        // Only test instrumentation serves the exact origin. All
+                        // requests are intercepted, no connection to a real router.
+                        return if (request.isForMainFrame && request.url.toString() == "http://192.168.1.1/")
+                            WebResourceResponse("text/html", "UTF-8", 200, "OK", emptyMap(),
+                                ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
+                        else WebResourceResponse("text/plain","UTF-8",403,"Blocked", emptyMap(),ByteArrayInputStream(byteArrayOf()))
+                    }
+                    override fun onPageFinished(view: WebView, url: String) {
+                        if (url == "http://192.168.1.1/") ready.countDown()
+                    }
                 }
                 activity.addContentView(web, ViewGroup.LayoutParams(-1,-1))
-                // Synthetic inline page, never connects to the private gateway.
-                web.loadDataWithBaseURL("http://192.168.1.1/",html,"text/html","UTF-8",null)
+                // Navigate to the synthetic page; the test WebViewClient intercepts
+                // the exact origin before network I/O. Production remains unchanged.
+                web.loadUrl("http://192.168.1.1/")
             }
             assertTrue("Fixture page must load",ready.await(15,TimeUnit.SECONDS))
             fun eval(script: String): String {
@@ -143,6 +157,8 @@ class RemoteLabTest {
             }
             fun read(args: String = "0") = JSONObject(eval("$source($args)"))
             try {
+                assertEquals(JSONObject.quote("http://192.168.1.1"),eval("location.origin"))
+                await("Synthetic login form must render",10_000) { read().getString("tipo") == "login" }
                 assertEquals("login",read().getString("tipo"))
                 val capture = read("0,null,null,0,{mode:'capture'}")
                 assertEquals("login_capturado",capture.getString("tipo"))
