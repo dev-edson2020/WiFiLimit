@@ -51,3 +51,6 @@
 - [ ] Preparar comunicação comercial baseada em funcionalidades validadas: vídeo curto mostrando os dois modos, lista de roteadores compatíveis, capturas reais, onboarding em poucos passos, feedback de famílias voluntárias e página Google Play.
 
 **Critério:** desenvolvimento concluído significa código e evidência técnica. Validação física, segurança de produção, implantação e lançamento são gates separados.
+
+- [x] 0.9.7: preservar sessão ao voltar, proteger logout, login opcional persistente, cores de Wi-Fi e botões harmonizados; CI aprovada.
+- [ ] Retestar Voltar, Sair e lembrar senha no ZTE físico, sem afetar regras de terceiros.
