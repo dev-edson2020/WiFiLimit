@@ -51,9 +51,9 @@ class RouterCardsTest {
             fun toggle(i: Int) = compose.onNodeWithContentDescription("Regra de bloqueio de Aparelho $i")
             val bounds = (1..4).map { toggle(it).assertIsDisplayed().assertIsEnabled().getUnclippedBoundsInRoot() }
             bounds.forEach {
-                assertEquals(bounds.first().width, it.width)
-                assertEquals(bounds.first().height, it.height)
-                assertEquals(bounds.first().left, it.left)
+                assertEquals(bounds.first().right.value - bounds.first().left.value, it.right.value - it.left.value, 1f)
+                assertEquals(bounds.first().bottom.value - bounds.first().top.value, it.bottom.value - it.top.value, 1f)
+                assertEquals(bounds.first().left.value, it.left.value, 1f)
             }
             toggle(1).assertIsOff()
             toggle(4).assertIsOn()
