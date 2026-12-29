@@ -25,3 +25,10 @@
 - https://developer.android.com/develop/background-work/services/fgs/service-types
 
 Antes da publicação, revisar política de VPN/controle parental da Google Play, consentimento e requisitos de foreground service, PIN do responsável, acessibilidade e segurança. A aprovação comercial ainda não ocorreu.
+
+## Evidência técnica (29/12/2026)
+- Código compilado `f491b4d1e3f0a60b867f9e76dd964c6f0bb75915`.
+- `testDebugUnitTest`, `assembleDebug` e `lintDebug`: sucesso. 38 testes unitários, zero falhas/erros, 6 avisos de lint e zero erros. Os testes verificam regras puras, não o comportamento físico da VPN.
+- APK `0.3.0-alpha01-dev`, code 4; assinatura v2 verificada com certificado debug original. SHA-256: `fd5d20c58cb53526593138151212af59804015f382a2567d02628507f1000751`.
+- [Instalador direto conferido por hash e HTTP 200](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/f6859f0c8ba19889b8123474f780c1b1660f73f3/downloads/WiFiLimit-v0.3.0-alpha01-dev.apk).
+- Validação de bloqueio, desbloqueio e dados móveis no Samsung pendente; Edson pretende testar em casa.
