@@ -97,3 +97,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 ### Laboratório 0.9.7-alpha01 — sessão e navegação
 
 [Baixar APK de laboratório 0.9.7](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.7-Laboratorio.apk) — atualização do laboratório (versionCode 18), assinatura original. Voltar preserva a sessão autenticada na mesma conexão por até 30 min desde leitura confirmada; Sair encerra a sessão local e suspende a entrada automática. Entrar e lembrar senha permite autenticação automática após expiração, somente com credencial criptografada e identidade de Wi-Fi reconhecida. O roteador mantém sua própria política de expiração. Cards e ícones usam as cores Pure Neon conforme o estado confirmado, com margens e botões renovados. CI Android 15 e instalação exata Android 12 aprovadas. Reabertura no equipamento físico precisa de reteste.
+
+
+### Laboratório 0.9.8-alpha01 — autenticação no tema Pure Neon
+
+[Baixar APK de laboratório 0.9.8](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.8-Laboratorio.apk) — versionCode 19, assinatura original. Fundo do login, WebView e janela harmonizados nos temas escuro e claro, tratamento das faixas e wrappers legados, campos e ações refinados. Formulário e envio originais mantidos; alertas permanecem visíveis e o modo Formulário original está disponível. Testes DOM e WebView com fixture aprovados; confirmação visual no roteador real pendente.

@@ -54,3 +54,6 @@
 
 - [x] 0.9.7: preservar sessão ao voltar, proteger logout, login opcional persistente, cores de Wi-Fi e botões harmonizados; CI aprovada.
 - [ ] Retestar Voltar, Sair e lembrar senha no ZTE físico, sem afetar regras de terceiros.
+
+- [x] 0.9.8: login com tema Pure Neon completo e faixas decorativas tratadas, sem alterar autenticação; testes aprovados.
+- [ ] Conferir visual de login no ZTE físico do testador.
