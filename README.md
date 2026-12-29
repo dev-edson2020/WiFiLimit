@@ -67,5 +67,6 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Medição](docs/SPRINT_1A_MEDICAO.md), [bloqueio](docs/SPRINT_1B_BLOQUEIO.md), [PIN](docs/SPRINT_1C_PIN.md), [agendamento](docs/SPRINT_2_HORARIOS.md), [navegação e histórico](docs/SPRINT_3_NAVEGACAO_HISTORICO.md), [modo supervisionado](docs/SPRINT_4_MODO_SUPERVISIONADO.md).
 - [Modo familiar — arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
 - [Telas e design system de referência](design/aprovado/) — refinamento visual final será feito após a validação funcional.
+- [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).
 
 **Desenvolvido por Edson Meira.**
