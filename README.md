@@ -4,7 +4,7 @@
 
 **Limite de internet via Wi-Fi, sem bloquear o celular inteiro.**
 
-Aplicativo Android em desenvolvimento para controle do tempo de internet na família. Mede o uso ativo em redes Wi-Fi, inclusive fora de casa, e pode pausar as conexões do aparelho onde está instalado. Não exige senha de administração do roteador e não pretende limitar outros aparelhos sem instalação/autorização.
+Aplicativo Android em desenvolvimento para controle do tempo de internet na família. Mede o uso ativo em redes Wi-Fi, inclusive fora de casa, e pode pausar as conexões do aparelho onde está instalado. O modo familiar não exige senha de administração do roteador. A segunda modalidade, controle do Wi-Fi doméstico por roteadores compatíveis sem instalação nos outros aparelhos, está em desenvolvimento.
 
 [![Verificação do WiFi Limit](https://github.com/dev-edson2020/WiFiLimit/actions/workflows/verify.yml/badge.svg)](https://github.com/dev-edson2020/WiFiLimit/actions/workflows/verify.yml)
 
@@ -26,6 +26,10 @@ A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor 
 [Abrir instalador Android 0.9.3-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d51b4c0cd53e77c5a888a27ddf0aebf1969384a8/downloads/WiFiLimit-v0.9.3-alpha01-dev.apk)
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
+
+### Laboratório familiar 0.9.4-alpha01
+
+[Baixar APK de laboratório 0.9.4](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.4-Laboratorio.apk) — pacote separado `.staging`, versão 15. Entrada com duas modalidades, painel familiar Pure Neon, cartões e toggles individuais, convite com validação e botão Colar, aro supervisionado. O modo roteador apenas identifica o gateway e abre o painel original voluntariamente; **o bloqueio nativo pelo roteador ainda não foi implementado**. Ambiente fechado, credenciais temporárias e perfis fictícios para adultos voluntários, não instalar em crianças ou clientes.
 
 ## Arquitetura
 
@@ -57,13 +61,13 @@ npm test
 
 0.9.2-alpha01: controle com autorização única explicada, retorno em primeiro plano antes de iniciar serviço, falhas explicitadas e toggle desligado, PIN sem repetição ao alternar aplicativos no modo responsável e cabeçalho sem cadeado. 108 unitários Android, 33 testes de backend, duas provas de interface e duas provas de VPN/cota em emulador aprovadas. Lint sem erros, manifesto e assinatura verificados; confirmar no Samsung.
 
-0.9.3-alpha01: atalhos com ícones/textos alinhados e dimensões iguais; seis toggles padronizados, componente único com papel semântico Switch. Cliente familiar Android, agrupamento e checkpoint local implementados para futura integração. 129 unitários Android, 33 backend e quatro cenários instrumentados aprovados. Lint sem erros, assinatura e manifesto conferidos. Controle familiar remoto ainda não implantado.
+0.9.3-alpha01: atalhos com ícones/textos alinhados e dimensões iguais; seis toggles padronizados, componente único com papel semântico Switch. Cliente familiar Android, agrupamento e checkpoint local implementados para futura integração. 129 unitários Android, 33 backend e quatro cenários instrumentados aprovados. Lint sem erros, assinatura e manifesto conferidos. Controle familiar remoto validado posteriormente em ambiente de laboratório Neon, ainda não em produção.
 
 ## Privacidade e limites técnicos
 
 A VPN local não inspeciona nem envia tráfego, e o histórico conserva somente o total de minutos por dia no aparelho. Não coleta sites, mensagens, redes, localização ou lista de aplicativos. Não é um gerenciador do dispositivo: Android permite revogar a VPN, limpar dados ou desinstalar. PIN não substitui autorização do sistema. A ativação e a notificação ficam visíveis.
 
-O modo familiar remoto depende de backend dedicado, consentimento, autenticação real, testes de segurança e em dois aparelhos. Não há conta, projeto de banco ou serviço remoto ativo nesta alfa.
+O modo familiar remoto depende de backend dedicado, consentimento, autenticação real, testes de segurança e em dois aparelhos. Existe um ambiente de laboratório isolado e gratuito, com acesso temporário consentido, testado em um Samsung de adulto e em emulador. Não existe autenticação ou distribuição comercial; não usar dados reais de crianças.
 
 ## Referências e próximos passos
 

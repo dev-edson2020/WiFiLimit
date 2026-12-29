@@ -33,7 +33,8 @@
 - [x] Validar instalação, pareamento consentido, publicação e confirmação de regra, pausa e liberação reais no Samsung de um adulto com API Neon (laboratório de um Android físico + responsável simulado).
 - [ ] Validar dois aparelhos Android físicos distintos; cenários offline, revogação, latência e energia.
 - [x] Decisão de produto: somente Android; um APK, dois modos de uso: Wi-Fi doméstico via roteador compatível e supervisão em qualquer Wi-Fi.
-- [ ] Implementar escolha dos modos na interface Pure Neon e simplificar convite e mensagens de estado; integrar os perfis remotos sem misturar estados do controle local.
+- [x] Laboratório 0.9.4: escolha dos modos, convite validado com Colar, espera após aceite, cards remotos por aparelho e aro de cota supervisionado; controles de roteador ainda em preparação.
+- [ ] Validar visual e usabilidade do laboratório 0.9.4 em Samsung, com responsável e supervisionado; integração comercial em APK único.
 - [ ] Integrar modo roteador com autorização e verificação por firmware, começando pelo ZTE F670L; manter credenciais fora do APK, aplicar e reler estado, não assumir limite de tempo cumulativo ou compatibilidade universal.
 
 ## Sprint 4 — Comercialização
