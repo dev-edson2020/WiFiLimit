@@ -25,7 +25,7 @@ async function main() {
       'FAMILY_STAGING_END_AT='+identities.endsAt,
     ].join('\n')+'\n',{flag:'wx',mode:0o600});files.push(envFile);
     await writeFile(clientFile,JSON.stringify({expiresAt:identities.endsAt,clients:identities.clients},null,2),{flag:'wx',mode:0o600});files.push(clientFile);
-    db=new pg.Client({connectionString:admin.toString(),ssl:{rejectUnauthorized:true},connectionTimeoutMillis:10000});
+    db=new pg.Client({connectionString:admin.toString(),ssl:{rejectUnauthorized:true},enableChannelBinding:true,connectionTimeoutMillis:10000});
     await db.connect();
     attempted=true;
     await bootstrapStagingDatabase(db,password);

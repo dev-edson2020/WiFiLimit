@@ -6,6 +6,7 @@ import { bootstrapStagingDatabase,stagingHealth } from './staging-db.mjs';
 import { createStagingIdentities,createStagingAuthenticator } from './staging-auth.mjs';
 import { createFamilyCommands,createFamilyHandler } from './family-api.mjs';
 import { createFamilyHttpServer,createScopedQuery } from './transport.mjs';
+import { createStagingWebHandler } from './staging-web.mjs';
 
 // Must only run against the disposable local Postgres container. No hosted
 // database URL, no production credentials or external interface.
@@ -85,4 +86,20 @@ test('real HTTP and Postgres: two parents, three child profiles, four devices, d
   assert.equal((await tester(devices[0],'/v1/links')).body.links.length,0);
   assert.equal((await tester(devices[0],'/v1/report',{linkId:links[0],appliedRevision:'1',reportSeq:'2',usedSeconds:60,status:'blocked'})).status,409);
   assert.equal((await tester({token:'a'.repeat(43)},'/v1/links')).status,401);
+});
+
+test('real Postgres: Vercel web adapter enforces the same identity and route isolation',async()=>{
+  const [parent,other,...devices]=fixture.clients;
+  const runtime={endsAt:Date.parse(fixture.endsAt),health:()=>stagingHealth(pool,query),
+    handle:createFamilyHandler({authenticate:createStagingAuthenticator(fixture),commands:createFamilyCommands(query)})};
+  const handle=createStagingWebHandler({getRuntime:()=>runtime});
+  const req=(route,actor)=>new Request('https://fixture.invalid'+route,{headers:{Authorization:'Bearer '+actor.token}});
+  assert.equal((await handle(req('/health',parent))).status,200);
+  const parentLinks=await handle(req('/api/index?wifilimit_route=%2Fv1%2Flinks',parent));
+  assert.equal(parentLinks.status,200);
+  assert.equal((await parentLinks.json()).links.length,3);
+  const otherLinks=await handle(req('/v1/links',other));
+  assert.equal(otherLinks.status,200);assert.deepEqual((await otherLinks.json()).links,[]);
+  assert.equal((await handle(req('/v1/children',devices[1]))).status,403);
+  assert.equal((await handle(req('/v1/links',{token:'a'.repeat(43)}))).status,401);
 });

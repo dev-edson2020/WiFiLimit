@@ -24,4 +24,7 @@ Fontes: https://render.com/docs/free — https://render.com/docs/blueprint-spec 
 ## Evidência de execução
 - 38 testes locais de contrato, autorização, transporte e autenticação de staging passaram.
 - [CI PostgreSQL real](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52554279779): 2 cenários completos, zero falhas/erros/skip. Banco PostgreSQL 17 descartável, login limitado sem privilégio de administrador, duplo consentimento, dois responsáveis, três perfis, quatro aparelhos, isolamento de famílias, confirmação, concorrência de duas conexões e revogação.
-- O login no Render/GitHub ainda é necessário para publicar o servidor e provisionar o banco hospedado. Não foi criado banco online, não houve gasto.
+- Render recusou a criação de um banco sem cartão para verificação de identidade. Decisão: não cadastrar cartão nem contratar plano pago. A integração Neon foi autorizada por Edson e o recurso de armazenamento exclusivo `wifilimit-staging-db` foi criado no plano Free, região iad1, 1 GB e sem cartão, sem conectar outros projetos.
+- Adaptador Vercel Functions em `backend/family/api/index.mjs`, isolado do painel web existente. 43 testes locais aprovados. A função ainda precisa ser publicada e configurada com login restrito; **banco criado não equivale a API ativa**.
+- A implantação Vercel deve ser em projeto separado, dedicado apenas ao teste pessoal não comercial. Não conectar credenciais de proprietário ao ambiente implantado; habilitar somente variáveis de runtime depois da provisão e validar a saúde HTTPS e o isolamento dos atores fictícios.
+- Neon: https://neon.com/docs/introduction/plans ; https://vercel.com/marketplace/neon ; https://vercel.com/docs/functions/runtimes/node-js .

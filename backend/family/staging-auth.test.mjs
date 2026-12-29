@@ -31,6 +31,9 @@ test('database URL is dedicated and secure, runtime cannot use owner',()=>{
   assert.throws(()=>validateStagingDbUrl(base.replace('family_api','postgres'),{runtime:true}));
   assert.throws(()=>validateStagingDbUrl(base.replace('wifilimit_staging','meu-plantao'),{runtime:true}));
   assert.throws(()=>validateStagingDbUrl(base.replace('db.oregon-postgres.render.com','example.invalid'),{runtime:true}));
+  const neon=base.replace('db.oregon-postgres.render.com','ep-fixture.us-east-2.aws.neon.tech');
+  assert.equal(validateStagingDbUrl(neon+'?sslmode=require&channel_binding=require',{runtime:true}).search,'');
+  assert.throws(()=>validateStagingDbUrl(neon+'?sslmode=require&channel_binding=disable',{runtime:true}));
 });
 test('staging service requires explicit enablement, TLS, expiry and no production credentials',()=>{
   const f=make();

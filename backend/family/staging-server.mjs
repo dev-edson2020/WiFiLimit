@@ -20,7 +20,7 @@ export function parseStagingConfig(env,clock=Date.now) {
 
 async function main(){
   const config=parseStagingConfig(process.env);
-  const pool=new pg.Pool({connectionString:config.connectionString,ssl:{rejectUnauthorized:true},max:3,
+  const pool=new pg.Pool({connectionString:config.connectionString,ssl:{rejectUnauthorized:true},enableChannelBinding:true,max:3,
     connectionTimeoutMillis:5000,idleTimeoutMillis:10000,statement_timeout:10000,application_name:'wifilimit-staging'});
   pool.on('error',()=>console.error('Staging database connection interrupted'));
   const scoped=createScopedQuery(pool);

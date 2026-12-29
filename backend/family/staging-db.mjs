@@ -52,7 +52,9 @@ export function validateStagingDbUrl(raw,{runtime=false}={}) {
   // Only strip a provider's sslmode parameter after accepting its documented
   // secure value: node-postgres otherwise overrides explicit TLS options.
   for(const [key,value] of url.searchParams){
-    if(key!=='sslmode'||!['require','verify-full'].includes(value))throw new Error('Unexpected database URL parameter');
+    if(key==='sslmode'&&['require','verify-full'].includes(value))continue;
+    if(key==='channel_binding'&&value==='require'&&/\.neon\.tech$/i.test(url.hostname))continue;
+    throw new Error('Unexpected database URL parameter');
   }
   url.search=''; 
   if(runtime&&decodeURIComponent(url.username)!=='family_api')throw new Error('Dedicated runtime DB login required');

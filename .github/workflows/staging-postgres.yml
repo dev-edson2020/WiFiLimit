@@ -1,7 +1,7 @@
 name: Ambiente de teste familiar - PostgreSQL real
 on:
   push:
-    branches: [qa/staging-postgres]
+    branches: [qa/staging-postgres, qa/staging-neon]
   workflow_dispatch:
 permissions:
   contents: read
