@@ -93,9 +93,9 @@ class StagingActivity : ComponentActivity() {
         var gateway by remember { mutableStateOf<String?>(null) }
         // Laboratory-only, deliberate opt-in. Never persist or mirror family secrets.
         var mirrorTest by remember { mutableStateOf(false) }
+        val canMirror = mirrorTest && role==null && entryMode!=EntryMode.FAMILY
         SideEffect {
-            if (mirrorTest && role==null && entryMode!=EntryMode.FAMILY)
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         var claimPending by remember { mutableStateOf(false) }
@@ -243,7 +243,12 @@ class StagingActivity : ComponentActivity() {
                             Text("Credenciais e convites ficam protegidos.",style=MaterialTheme.typography.bodySmall,
                                 color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        PureToggle(mirrorTest,{mirrorTest=it},Modifier.testTag("mirror_test_toggle"))
+                        PureToggle(mirrorTest,{ enabled ->
+                            mirrorTest=enabled
+                            if (enabled && role==null && entryMode==EntryMode.CHOOSE)
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        },Modifier.testTag("mirror_test_toggle"))
                     }
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {

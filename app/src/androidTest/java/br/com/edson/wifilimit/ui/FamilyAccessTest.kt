@@ -27,12 +27,16 @@ class FamilyAccessTest {
         val launcher=requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
             fun protected(expected:Boolean) {
-                scenario.onActivity { activity ->
-                    assertEquals(expected,(activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0)
+                compose.waitUntil(timeoutMillis=5_000) {
+                    var actual=true
+                    scenario.onActivity { activity ->
+                        actual=(activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0
+                    }
+                    actual==expected
                 }
             }
             protected(true)
-            compose.onNodeWithTag("mirror_test_toggle").performScrollTo().performClick()
+            compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
             compose.waitForIdle()
             protected(false)
             fun openAccess() {
