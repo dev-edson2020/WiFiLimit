@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.family.*
 import br.com.edson.wifilimit.ui.components.PureToggle
+import br.com.edson.wifilimit.ui.components.PureActionButton
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
 
 @Composable internal fun LabHeader(dark: Boolean, toggle: () -> Unit) {
@@ -43,7 +44,7 @@ import br.com.edson.wifilimit.ui.theme.LocalPureNeon
                 Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
             }
             Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(action) }
+            PureActionButton(action, R.drawable.ic_pure_chevron, onClick=onClick)
         }
     }
 }

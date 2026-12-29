@@ -117,3 +117,8 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - [Verificação final](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52613758187): Android, backend, 34 testes DOM do ZTE e verificação de manifesto aprovados.
 - [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52613758253): 6 testes, 0 falhas/erros/skips, incluindo fundos escuro/claro, faixa decorativa, aviso preservado, login original e regressões de controle.
 - [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52615398859): APK exato 0.9.8 instalado sobre 0.9.7 com variante normal preservada. VersionCode 19, SHA-256 `00e3cf4dd91bc61c3fa37a7a0dbca88bd1b1fc33f15c31910610ab7e0ed59d69`, 9.809.711 bytes. Certificado original e 131 entradas de payload verificados.
+
+### 0.9.9 — acesso familiar Pure Neon
+- Botão primário reutilizável para os modos local e familiar: gradiente aprovado, ícone em linha, largura integral, altura mínima 48dp, estado desabilitado legível e sem gradiente.
+- Tela de credencial temporária com card de mesma superfície, entrada protegida, consentimento alinhado e ação Voltar; credencial transitória apagada ao sair. Consentimento e credencial continuam obrigatórios.
+- Instrumentação verifica largura e alinhamento botão/campo, gradiente e habilitação condicionada nos dois temas, sem submeter dados reais nem contactar servidor para o login do teste.

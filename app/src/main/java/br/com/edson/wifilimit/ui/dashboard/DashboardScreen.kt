@@ -39,6 +39,7 @@ import br.com.edson.wifilimit.domain.ParentTab
 import br.com.edson.wifilimit.domain.EntrySurface
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
 import br.com.edson.wifilimit.ui.components.PureToggle
+import br.com.edson.wifilimit.ui.components.PureActionButton
 import br.com.edson.wifilimit.domain.RestrictionReason
 import br.com.edson.wifilimit.domain.UsageHistory
 import br.com.edson.wifilimit.domain.TimeNotice
@@ -553,18 +554,9 @@ private fun Metric(value: String, label: String) {
 
 @Composable
 private fun PureAction(text: String, icon: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    val pure = LocalPureNeon.current
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
-    val background = if (enabled) Modifier.background(Brush.horizontalGradient(listOf(pure.buttonStart, pure.buttonEnd)), shape)
-        else Modifier
-    Button(onClick = onClick, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(background).then(if (text == "Tempo extra") Modifier.testTag("extra_button") else Modifier), shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.onPrimary)) {
-        Icon(painterResource(icon), null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text, fontWeight = FontWeight.Bold)
-    }
+    PureActionButton(text,icon,enabled=enabled,
+        modifier=Modifier.fillMaxWidth().then(if(text=="Tempo extra") Modifier.testTag("extra_button") else Modifier),
+        onClick=onClick)
 }
 
 @Composable

@@ -17,13 +17,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -42,6 +47,7 @@ import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.monitor.QuotaRuntime
 import br.com.edson.wifilimit.monitor.WifiUsageService
 import br.com.edson.wifilimit.ui.components.PureToggle
+import br.com.edson.wifilimit.ui.components.PureActionButton
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,9 +94,6 @@ class StagingActivity : ComponentActivity() {
         var claimPending by remember { mutableStateOf(false) }
         var editLink by remember { mutableStateOf<UUID?>(null) }
         var profileDialog by remember { mutableStateOf(false) }
-        BackHandler(enabled = (role == null && entryMode != EntryMode.CHOOSE) || (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER)) {
-            entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE
-        }
         var token by remember { mutableStateOf("") }
         var consent by remember { mutableStateOf(false) }
         var pairingConsent by remember { mutableStateOf(false) }
@@ -101,6 +104,12 @@ class StagingActivity : ComponentActivity() {
         var selectedChild by remember { mutableStateOf<UUID?>(null) }
         var selectedLink by remember { mutableStateOf<UUID?>(null) }
         var busy by remember { mutableStateOf(false) }
+        BackHandler(enabled = (role == null && entryMode != EntryMode.CHOOSE) || (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER)) {
+            if (!busy) {
+                if (role==null) { token=""; consent=false }
+                entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE
+            }
+        }
         var notice by remember { mutableStateOf("Ambiente fechado: use apenas dados fictícios.") }
         var startLink by remember { mutableStateOf<UUID?>(null) }
         var lastRefresh by remember { mutableStateOf<Instant?>(null) }
@@ -230,12 +239,12 @@ class StagingActivity : ComponentActivity() {
                             else "O endereço foi consultado. Outros modelos precisam de adaptador específico.")
                         if (candidate) Text("O painel usa HTTP local. Acesse apenas o seu Wi-Fi de confiança.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Button(enabled = candidate, modifier = Modifier.fillMaxWidth(), onClick = {
+                        PureActionButton("Controlar roteador ZTE",R.drawable.ic_pure_wifi_home,enabled=candidate,onClick = {
                             val current = NetworkReader.read(this@StagingActivity).routerAddress
                             if (current == gateway && RouterScope.supportsCandidate(current)) {
                                 startActivity(Intent(this@StagingActivity, RouterActivity::class.java).putExtra("dark", dark))
                             } else { gateway = current; notice = "A rede mudou. Atualize a consulta." }
-                        }) { Text("Controlar roteador ZTE") }
+                        })
                         OutlinedButton(onClick = { gateway = NetworkReader.read(this@StagingActivity).routerAddress },
                             modifier = Modifier.fillMaxWidth()) { Text("Atualizar rede") }
                         OutlinedButton(enabled = gateway != null, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -250,23 +259,53 @@ class StagingActivity : ComponentActivity() {
                 Text(notice, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE }) { Text("Voltar") }
             } else if (role == null) {
-                Text(notice, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { token = ""; consent = false; entryMode = EntryMode.CHOOSE }) { Text("Voltar") }
-                Text("Acesso de teste", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Credencial temporária") },
-                    singleLine = true, visualTransformation = PasswordVisualTransformation())
-                Row { Checkbox(consent, { consent = it }); Text("Aceito testar com perfis fictícios; apenas regras, consumo e estado serão enviados.") }
-                Button(enabled = consent && token.isNotBlank() && !busy, onClick = {
-                    val supplied = token.trim()
-                    token = ""
-                    api {
-                        val client = FamilyClient(HttpsFamilyTransport(origin)) { supplied }
-                        val verified = withContext(Dispatchers.IO) { client.register(true) }
-                        LabIdentity.client = client; LabIdentity.role = verified
-                        role = verified; notice = "Acesso confirmado."
-                        refresh()
+                val colors = MaterialTheme.colorScheme
+                TextButton(enabled = !busy, onClick = { token = ""; consent = false; entryMode = EntryMode.CHOOSE }) {
+                    Icon(painterResource(R.drawable.ic_pure_back),null,Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Voltar")
+                }
+                Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(19.dp),
+                    colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer),
+                    border=BorderStroke(1.dp,colors.outlineVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(colors.primaryContainer),
+                                contentAlignment=Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_pure_wifi_shield),null,Modifier.size(27.dp),tint=colors.secondary)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("Acesso de teste",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                                Text("Controle familiar",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                            }
+                        }
+                        OutlinedTextField(token,{token=it},
+                            Modifier.fillMaxWidth().testTag("family_login_token"),
+                            label={Text("Credencial temporária")},enabled=!busy,
+                            shape=RoundedCornerShape(12.dp),singleLine=true,
+                            visualTransformation=PasswordVisualTransformation())
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Checkbox(consent,{consent=it},enabled=!busy,modifier=Modifier.testTag("family_login_consent"))
+                            Text("Aceito testar com perfis fictícios; apenas regras, consumo e estado serão enviados.",
+                                Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        }
+                        PureActionButton("Entrar",R.drawable.ic_pure_key,
+                            modifier=Modifier.fillMaxWidth().testTag("family_login_primary"),
+                            enabled=consent && token.isNotBlank() && !busy,onClick={
+                                val supplied=token.trim()
+                                token=""
+                                api {
+                                    val client=FamilyClient(HttpsFamilyTransport(origin)){ supplied }
+                                    val verified=withContext(Dispatchers.IO){ client.register(true) }
+                                    LabIdentity.client=client; LabIdentity.role=verified
+                                    role=verified; notice="Acesso confirmado."
+                                    refresh()
+                                }
+                            })
+                        Text(notice,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                     }
-                }) { Text("Entrar") }
+                }
             } else {
                 Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val fresh = freshFor(lastRefresh, now)

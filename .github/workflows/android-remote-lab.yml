@@ -54,13 +54,13 @@ jobs:
       - name: Verificar pareamento, bloqueio remoto, confirmação e revogação
         shell: bash
         run: |
-          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest,br.com.edson.wifilimit.ui.RouterCardsTest
+          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest,br.com.edson.wifilimit.ui.RouterCardsTest,br.com.edson.wifilimit.ui.FamilyAccessTest
           python3 - <<'PY'
           import glob,xml.etree.ElementTree as E
           reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
           totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
           print(totals)
-          assert totals['tests'] >= 6 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          assert totals['tests'] >= 7 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
           PY
       - name: Diagnóstico
         if: failure()
