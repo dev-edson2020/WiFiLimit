@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
                     state = state, toggleTheme = vm::toggleTheme,
                     onLimit = { vm.request(ParentAction.SetLimit(it)) },
                     onExtra = { vm.request(ParentAction.AddExtra) },
+                    onSchedule = { vm.request(ParentAction.SetSchedule(it)) },
+                    onManualPause = { vm.request(ParentAction.ManualPause(it)) },
                     onStop = { vm.request(ParentAction.Stop) },
                     onReset = { vm.request(ParentAction.Reset) },
                     onOneMinute = { vm.request(ParentAction.OneMinute) },

@@ -21,6 +21,7 @@ import android.os.SystemClock
 import br.com.edson.wifilimit.MainActivity
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.domain.BlockPolicy
+import br.com.edson.wifilimit.domain.RestrictionReason
 import br.com.edson.wifilimit.security.ParentPinStore
 
 /**
@@ -199,7 +200,7 @@ class WifiUsageService : VpnService() {
     }
 
     private fun eligible(state: MonitorState, snapshot: NetworkSnapshot): Boolean =
-        BlockPolicy.shouldEnforce(state.protectionArmed, state.running, state.quota.exhausted,
+        BlockPolicy.shouldEnforce(state.protectionArmed, state.running, state.restriction != null,
             snapshot.connection, snapshot.validated, snapshot.vpn) && snapshot.activeNetwork != null
 
     private fun reconcile() {
@@ -287,10 +288,15 @@ class WifiUsageService : VpnService() {
     private fun updateNotice() {
         val state = QuotaRuntime.state.value
         val text = when {
-            state.blocking -> "Cota esgotada: bloqueio local de Wi-Fi ativo."
+            state.blocking -> when (state.restriction) {
+                RestrictionReason.MANUAL -> "Wi-Fi bloqueado: pausa manual."
+                RestrictionReason.SCHEDULE -> "Wi-Fi bloqueado: horário restrito."
+                RestrictionReason.QUOTA -> "Wi-Fi bloqueado: limite diário atingido."
+                null -> "Confirmando liberação do Wi-Fi."
+            }
             state.blockError != null -> state.blockError
-            state.quota.exhausted && state.protectionArmed -> "Limite atingido; aguardando Wi-Fi verificável."
-            state.quota.exhausted -> "Limite atingido. Controle de bloqueio desativado."
+            state.restriction != null && state.protectionArmed -> "Restrição ativa; aguardando Wi-Fi verificável."
+            state.restriction != null -> "Há uma restrição; bloqueio desativado."
             state.counting -> "Contando uso ativo em Wi-Fi."
             else -> "Contagem pausada. Wi-Fi ativo e tela desbloqueada são necessários."
         }

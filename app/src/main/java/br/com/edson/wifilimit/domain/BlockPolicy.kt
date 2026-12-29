@@ -5,10 +5,10 @@ object BlockPolicy {
     fun shouldEnforce(
         armed: Boolean,
         running: Boolean,
-        exhausted: Boolean,
+        restrictionRequested: Boolean,
         physicalConnection: Connection,
         validated: Boolean,
         externalVpn: Boolean,
-    ): Boolean = armed && running && exhausted && validated && !externalVpn &&
+    ): Boolean = armed && running && restrictionRequested && validated && !externalVpn &&
         physicalConnection == Connection.WIFI
 }

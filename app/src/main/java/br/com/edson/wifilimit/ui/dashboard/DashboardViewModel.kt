@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.edson.wifilimit.domain.DailyQuota
+import br.com.edson.wifilimit.domain.WeeklySchedule
 import br.com.edson.wifilimit.monitor.MonitorState
 import br.com.edson.wifilimit.monitor.QuotaRuntime
 import br.com.edson.wifilimit.monitor.WifiUsageService
@@ -27,6 +28,8 @@ import kotlinx.coroutines.withContext
 sealed class ParentAction(val label: String) {
     data class SetLimit(val minutes: Int) : ParentAction("Alterar limite diário")
     data class Start(val protection: Boolean) : ParentAction("Iniciar controle")
+    data class SetSchedule(val schedule: WeeklySchedule) : ParentAction("Alterar agendamento")
+    data class ManualPause(val paused: Boolean) : ParentAction(if (paused) "Pausar Wi-Fi" else "Retirar pausa manual")
     data object Stop : ParentAction("Parar controle")
     data object AddExtra : ParentAction("Adicionar tempo")
     data object Reset : ParentAction("Zerar contador")
@@ -169,6 +172,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private fun execute(action: ParentAction) {
         when (action) {
             is ParentAction.SetLimit -> { QuotaRuntime.setLimit(action.minutes); recheck() }
+            is ParentAction.SetSchedule -> { QuotaRuntime.setSchedule(action.schedule); recheck() }
+            is ParentAction.ManualPause -> { QuotaRuntime.setManualPause(action.paused); recheck() }
             ParentAction.AddExtra -> { QuotaRuntime.addTime(15); recheck() }
             ParentAction.Reset -> { QuotaRuntime.resetForTest(); recheck() }
             ParentAction.OneMinute -> { QuotaRuntime.resetForTest(oneMinute = true); recheck() }

@@ -24,6 +24,9 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.BuildConfig
+import br.com.edson.wifilimit.domain.WeeklySchedule
+import br.com.edson.wifilimit.domain.RestrictionReason
+import java.time.DayOfWeek
 import br.com.edson.wifilimit.R
 import java.util.Locale
 
@@ -38,6 +41,8 @@ fun DashboardScreen(
     toggleTheme: () -> Unit,
     onLimit: (Int) -> Unit,
     onExtra: () -> Unit,
+    onSchedule: (WeeklySchedule) -> Unit,
+    onManualPause: (Boolean) -> Unit,
     onStart: (Boolean) -> Unit,
     onStop: () -> Unit,
     onReset: () -> Unit,
@@ -53,12 +58,20 @@ fun DashboardScreen(
     val monitor = state.monitor
     var dialog by remember { mutableStateOf(false) }
     var disclosure by remember { mutableStateOf(false) }
+    var scheduleDialog by remember { mutableStateOf(false) }
     var proposed by remember { mutableStateOf(q.limitMinutes.toString()) }
     val colors = MaterialTheme.colorScheme
     val status = when {
         monitor.pending -> "Iniciando controle"
         !monitor.running -> "Controle desativado"
-        monitor.blocking -> "Wi-Fi bloqueado"
+        monitor.blocking -> when (monitor.restriction) {
+            RestrictionReason.MANUAL -> "Wi-Fi bloqueado · pausa"
+            RestrictionReason.SCHEDULE -> "Wi-Fi bloqueado · horário"
+            RestrictionReason.QUOTA -> "Wi-Fi bloqueado · limite atingido"
+            null -> "Confirmando liberação"
+        }
+        monitor.restriction == RestrictionReason.MANUAL -> "Pausa manual solicitada"
+        monitor.restriction == RestrictionReason.SCHEDULE -> "Horário restrito"
         q.exhausted -> "Limite atingido"
         monitor.counting -> "Contando Wi-Fi ativo"
         else -> "Medição pausada"
@@ -101,7 +114,7 @@ fun DashboardScreen(
             Text("Meu tempo de Wi-Fi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(status, fontWeight = FontWeight.Bold, color = if(q.exhausted) colors.error else colors.primary)
+                    Text(status, fontWeight = FontWeight.Bold, color = if(monitor.blocking || monitor.restriction != null) colors.error else colors.primary)
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         val proportion = (q.remainingMs.toDouble() / q.budgetMs).toFloat().coerceIn(0f, 1f)
                         Box(Modifier.size(174.dp).semantics { contentDescription = "Tempo restante " + duration(q.remainingMs, true) }, contentAlignment = Alignment.Center) {
@@ -127,6 +140,13 @@ fun DashboardScreen(
                         OutlinedButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Limite diário") }
                         OutlinedButton(onClick = onExtra, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+15 min") }
                     }
+                    OutlinedButton(onClick = { onManualPause(!monitor.manualPaused) },
+                        enabled = monitor.running && monitor.protectionArmed,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (monitor.manualPaused) "Retirar pausa manual" else "Pausar Wi-Fi agora")
+                    }
+                    Text("Ao retirar a pausa, o limite diário e os horários ainda podem manter o Wi-Fi bloqueado.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     if (BuildConfig.DEBUG) {
                         Text("Ferramentas de teste", color = colors.onSurfaceVariant, fontSize = 12.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,11 +155,26 @@ fun DashboardScreen(
                         }
                         Text("Uso interno: zera também os minutos extras. Teste 1 min altera a cota para 1 minuto.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (monitor.blocking) Text("Cota esgotada. VPN local ativa. Pare o controle ou adicione tempo para liberar.", color = colors.error, fontSize = 13.sp)
-                    else if (q.exhausted && monitor.protectionArmed) Text("Cota esgotada. Bloqueio depende de Wi-Fi validado.", color = colors.error, fontSize = 13.sp)
-                    else if (q.exhausted) Text("Cota esgotada. O bloqueio está desativado.", color = colors.error, fontSize = 13.sp)
-                    if (monitor.running && !q.exhausted) Text(if (monitor.protectionArmed) "Bloqueio automático preparado." else "Somente medição; sem bloqueio.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    if (monitor.blocking) Text("VPN local ativa. A contagem fica pausada durante o bloqueio. Pare o controle para liberar todas as restrições.", color = colors.error, fontSize = 13.sp)
+                    else if (monitor.restriction != null && monitor.protectionArmed) Text("Restrição solicitada. Bloqueio depende de Wi-Fi validado.", color = colors.error, fontSize = 13.sp)
+                    else if (monitor.restriction != null) Text("Há uma restrição aplicável, mas o bloqueio está desativado.", color = colors.error, fontSize = 13.sp)
+                    if (monitor.running && monitor.restriction == null) Text(if (monitor.protectionArmed) "Bloqueio automático preparado." else "Somente medição; sem bloqueio.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     Text(if (state.pinConfigured) "Para parar, abra o aplicativo e confirme o PIN. Em emergência, desconecte a VPN nas configurações do Android." else "Pare pelo aplicativo ou notificação. Se necessário, desconecte a VPN nas configurações do Android.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Agendamento de Wi-Fi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    val schedule = monitor.schedule
+                    val days = DayOfWeek.values().filter { schedule.selected(it) }.joinToString(", ") { shortDay(it) }
+                    Text(if (schedule.enabled) WeeklySchedule.formatTime(schedule.startMinute) + " às " +
+                        WeeklySchedule.formatTime(schedule.endMinute) + " · " + days else "Desativado",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    if (schedule.enabled && monitor.scheduleActive) Text("Horário restrito agora", color = colors.error, fontWeight = FontWeight.Medium)
+                    Text("A restrição por horário é aplicada enquanto o controle com VPN estiver em execução.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { scheduleDialog = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Configurar horários") }
                 }
             }
             Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
@@ -189,6 +224,12 @@ fun DashboardScreen(
             confirmButton = { TextButton(onClick = { disclosure = false; onStart(true) }) { Text("Autorizar e iniciar") } },
             dismissButton = { TextButton(onClick = { disclosure = false; onStart(false) }) { Text("Somente medir") } }
         )
+    }
+    if (scheduleDialog) {
+        ScheduleDialog(schedule = monitor.schedule, onSave = {
+            scheduleDialog = false
+            onSchedule(it)
+        }, onCancel = { scheduleDialog = false })
     }
     state.pinPrompt?.let { prompt ->
         ParentPinDialog(prompt = prompt, onSubmit = onPinSubmit, onCancel = onPinCancel)
@@ -247,5 +288,58 @@ private fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Uni
                 }) { Text(if (create) "Salvar PIN" else "Confirmar") }
         },
         dismissButton = { TextButton(enabled = !prompt.busy, onClick = onCancel) { Text("Cancelar") } }
+    )
+}
+
+private fun shortDay(day: DayOfWeek): String = when(day) {
+    DayOfWeek.MONDAY -> "Seg"
+    DayOfWeek.TUESDAY -> "Ter"
+    DayOfWeek.WEDNESDAY -> "Qua"
+    DayOfWeek.THURSDAY -> "Qui"
+    DayOfWeek.FRIDAY -> "Sex"
+    DayOfWeek.SATURDAY -> "Sáb"
+    DayOfWeek.SUNDAY -> "Dom"
+}
+
+@Composable
+private fun ScheduleDialog(schedule: WeeklySchedule, onSave: (WeeklySchedule) -> Unit, onCancel: () -> Unit) {
+    var enabled by remember { mutableStateOf(schedule.enabled) }
+    var daysMask by remember { mutableStateOf(schedule.daysMask) }
+    var start by remember { mutableStateOf(WeeklySchedule.formatTime(schedule.startMinute)) }
+    var end by remember { mutableStateOf(WeeklySchedule.formatTime(schedule.endMinute)) }
+    val from = WeeklySchedule.parseTime(start)
+    val to = WeeklySchedule.parseTime(end)
+    val valid = from != null && to != null && (!enabled || (daysMask != 0 && from != to))
+    AlertDialog(onDismissRequest = onCancel, title = { Text("Agendar bloqueio do Wi-Fi") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ativar agendamento", modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Text("Dias em que o bloqueio começa")
+                DayOfWeek.values().toList().chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        row.forEach { day ->
+                            val bit = 1 shl (day.value - 1)
+                            FilterChip(selected = daysMask and bit != 0,
+                                onClick = { daysMask = daysMask xor bit }, label = { Text(shortDay(day)) })
+                        }
+                    }
+                }
+                OutlinedTextField(value = start, onValueChange = { start = it.filter { c -> c.isDigit() || c == ':' }.take(5) },
+                    label = { Text("Início (HH:mm)") }, singleLine = true, isError = from == null)
+                OutlinedTextField(value = end, onValueChange = { end = it.filter { c -> c.isDigit() || c == ':' }.take(5) },
+                    label = { Text("Fim (HH:mm)") }, singleLine = true, isError = to == null)
+                if (enabled && daysMask == 0) Text("Escolha pelo menos um dia.", color = MaterialTheme.colorScheme.error)
+                if (enabled && from != null && from == to) Text("Início e fim precisam ser diferentes.", color = MaterialTheme.colorScheme.error)
+                Text("Exemplo: 22:00 às 07:00 bloqueia durante a noite e termina na manhã seguinte. O tempo diário não é consumido durante o bloqueio aplicado.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = {
+            if (from != null && to != null && valid) onSave(WeeklySchedule(enabled, daysMask, from, to))
+        }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancelar") } },
     )
 }

@@ -8,7 +8,11 @@ import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.domain.QuotaEngine
 import br.com.edson.wifilimit.domain.QuotaState
 import br.com.edson.wifilimit.domain.UsageSample
+import br.com.edson.wifilimit.domain.WeeklySchedule
+import br.com.edson.wifilimit.domain.RestrictionPolicy
+import br.com.edson.wifilimit.domain.RestrictionReason
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,11 +25,15 @@ data class MonitorState(
     val protectionArmed: Boolean = false,
     val blocking: Boolean = false,
     val blockError: String? = null,
+    val schedule: WeeklySchedule = WeeklySchedule(),
+    val scheduleActive: Boolean = false,
+    val manualPaused: Boolean = false,
     val message: String? = null,
 ) {
-    val counting: Boolean get() = running && !quota.exhausted &&
+    val counting: Boolean get() = RestrictionPolicy.measurementEnabled(running, blocking) && !quota.exhausted &&
         network.quotaConnection == br.com.edson.wifilimit.domain.Connection.WIFI &&
         network.screenInteractive && network.unlocked
+    val restriction: RestrictionReason? get() = RestrictionPolicy.reason(manualPaused, scheduleActive, quota.exhausted)
 }
 
 /** App-private durable quota; no network identifiers are saved. Service runs in the main process. */
@@ -50,6 +58,15 @@ object QuotaRuntime {
         )
         engine = QuotaState(quota)
         saved = quota
+        val schedule = runCatching {
+            WeeklySchedule(
+                enabled = prefs.getBoolean("schedule_enabled", false),
+                daysMask = prefs.getInt("schedule_days", 127),
+                startMinute = prefs.getInt("schedule_start", 22 * 60),
+                endMinute = prefs.getInt("schedule_end", 7 * 60),
+            )
+        }.getOrDefault(WeeklySchedule())
+        _state.value = _state.value.copy(schedule = schedule)
         observeInternal(NetworkReader.read(context), false)
     }
 
@@ -62,23 +79,27 @@ object QuotaRuntime {
     @Synchronized fun started(context: Context, protection: Boolean) {
         initialize(context)
         if (!_state.value.running) engine = engine.copy(previous = null)
-        _state.value = _state.value.copy(running = true, pending = false, message = null, protectionArmed = protection, blocking = false, blockError = null)
+        _state.value = _state.value.copy(running = true, pending = false, message = null, protectionArmed = protection, blocking = false, blockError = null, manualPaused = false)
         observeInternal(NetworkReader.read(context), true)
     }
 
     @Synchronized fun stopped(message: String? = null) {
         val stored = !::prefs.isInitialized || checkpoint(true)
         engine = engine.copy(previous = null)
-        _state.value = _state.value.copy(running = false, pending = false, protectionArmed = false, blocking = false, blockError = null,
+        _state.value = _state.value.copy(running = false, pending = false, protectionArmed = false, blocking = false, blockError = null, manualPaused = false,
             message = if (stored) message else "Medição parada; não foi possível confirmar a gravação.")
     }
 
     @Synchronized fun blockApplied(on: Boolean) {
+        if (_state.value.blocking == on) return
+        // Do not retroactively charge a partly blocked interval when the
+        // tunnel closes or when it first applies.
+        engine = engine.copy(previous = null)
         _state.value = _state.value.copy(blocking = on)
     }
 
     @Synchronized fun disarmProtection(message: String) {
-        _state.value = _state.value.copy(protectionArmed = false, blocking = false, blockError = message)
+        _state.value = _state.value.copy(protectionArmed = false, blocking = false, manualPaused = false, blockError = message)
     }
 
     @Synchronized fun note(message: String) {
@@ -92,6 +113,34 @@ object QuotaRuntime {
         val running = _state.value.running
         if (fromService != running) return
         observeInternal(NetworkReader.read(context), running)
+    }
+
+    @Synchronized fun setManualPause(paused: Boolean) {
+        val current = _state.value
+        if (!current.running || !current.protectionArmed) {
+            _state.value = current.copy(message = "Inicie o controle com autorização de VPN antes de pausar.")
+            return
+        }
+        _state.value = current.copy(manualPaused = paused, message =
+            if (paused) "Pausa manual solicitada. Aguarde a confirmação do bloqueio."
+            else "Pausa manual retirada. Os demais limites continuam valendo.")
+    }
+
+    @Synchronized fun setSchedule(schedule: WeeklySchedule) {
+        if (!::prefs.isInitialized) return
+        val stored = prefs.edit()
+            .putBoolean("schedule_enabled", schedule.enabled)
+            .putInt("schedule_days", schedule.daysMask)
+            .putInt("schedule_start", schedule.startMinute)
+            .putInt("schedule_end", schedule.endMinute)
+            .commit()
+        if (!stored) {
+            _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação do agendamento.")
+            return
+        }
+        _state.value = _state.value.copy(schedule = schedule,
+            scheduleActive = schedule.blocks(LocalDateTime.now()),
+            message = "Agendamento salvo neste aparelho.")
     }
 
     @Synchronized fun setLimit(minutes: Int) {
@@ -122,16 +171,17 @@ object QuotaRuntime {
 
     private fun observeInternal(snapshot: NetworkSnapshot, running: Boolean) {
         val before = engine.quota.day
+        val localNow = LocalDateTime.now()
         val now = SystemClock.elapsedRealtime()
         engine = QuotaEngine.observe(engine, UsageSample(
-            date = LocalDate.now(), elapsedRealtimeMs = now,
+            date = localNow.toLocalDate(), elapsedRealtimeMs = now,
             connection = snapshot.quotaConnection, screenInteractive = snapshot.screenInteractive,
-            unlocked = snapshot.unlocked, enabled = running,
+            unlocked = snapshot.unlocked, enabled = RestrictionPolicy.measurementEnabled(running, _state.value.blocking),
         ))
         if (engine.quota.day != before || now - lastCheckpointMs >= 5_000L) {
             if (!checkpoint(engine.quota.day != before)) _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação da cota.")
         }
-        _state.value = _state.value.copy(quota = engine.quota, network = snapshot)
+        _state.value = _state.value.copy(quota = engine.quota, network = snapshot, scheduleActive = _state.value.schedule.blocks(localNow))
     }
 
     private fun checkpoint(force: Boolean): Boolean {
