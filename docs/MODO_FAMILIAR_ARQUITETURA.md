@@ -1,0 +1,28 @@
+# Modo familiar — planejamento técnico e contrato de segurança
+
+**Estado:** o controle local funciona como alfa Android. Pareamento remoto ainda não foi provisionado. O código em `domain/family` é um contrato de domínio puro e testável, não um serviço ativo nem substituto de autenticação do servidor.
+
+## Experiência desejada
+1. Responsável entra numa conta própria. No aparelho supervisionado, escolhe-se vincular com consentimento visível; o aplicativo continua exibindo proteção e mecanismo de parada/revogação do sistema.
+2. Responsável gera convite de curta validade e apresenta QR no aparelho a vincular. O aparelho confirma explicitamente a associação; o responsável confirma o candidato. Sem dupla confirmação, não existe vínculo.
+3. Após o vínculo, o responsável ajusta cota e horário e visualiza somente status resumido/tempo diário. O aparelho supervisionado aplica a configuração local quando está autorizado a usar VPN; sem conexão conserva a última política válida e nunca autoriza silenciosamente VPN ou modo sempre ativo.
+4. Desvincular por qualquer lado encerra a autorização de novos comandos. Sem controle oculto, rastreamento de localização, captura de navegação ou bypass da autorização do Android.
+
+## Modelo proposto
+- `parent_profiles`: somente a conta autenticada do responsável; vínculo e consentimento explícito, sem nomes de crianças obrigatórios.
+- `devices`: identidade autenticada distinta por aparelho (pseudônimo), nome escolhido pelo responsável somente se desejado.
+- `pairing_invites`: token aleatório de 192 bits (apenas hash no servidor), validade 5 minutos, estado OPEN/CLAIMED/APPROVED/REVOKED. Criação por responsável autenticado, claim pelo dispositivo autenticado, aprovação pelo mesmo responsável. Transições atômicas com condição no estado atual e relógio do servidor; não confiar no relógio do cliente. Nunca expor os hashes de convites pela API de dados; expiração e limite de tentativas no serviço.
+- `family_links`: vínculo aprovado; acesso autorizado somente ao responsável e dispositivo específico. Revogação efetiva impede novas escritas e leituras remotas.
+- `device_policies`: versão inteira crescente por vínculo; cota 1..1440 min; regra de dias/horário; pausa manual; histórico de tempo resumido, opcional e minimizado.
+- `device_reports`: apenas identificador pseudônimo, tempo usado, estado de controle e horário do relatório. Sem tráfego, SSID, MAC, localização, conteúdo ou dados móveis. Retenção limitada e opção de exclusão.
+- `policyAcknowledgement`: revisão aplicada, rejeitada ou pendente; mostra "enviado" separadamente de "confirmado pelo aparelho". Revisões antigas e dirigidas a outro vínculo/dispositivo são rejeitadas. Perda de conexão não autoriza novas ações.
+
+## Backend e regras
+Uma instância Supabase dedicada é candidata para Auth e Postgres/RLS. Existem projetos de outros aplicativos na conta; não reutilizar banco de produção ou credenciais compartilhadas. Nenhum projeto criado, custo contratado ou tabela remota alterada nesta etapa.
+- Serviço deve derivar identidade e autorização da sessão autenticada, nunca do ID declarado no JSON ou de claims editáveis pelo cliente. Se usar identidade anônima no dispositivo, distingui-la de responsável verificado; ambos ainda podem ter role authenticated.
+- RLS por vínculo ativo em cada tabela exposta; negar leitura ou alteração por terceiros. Grants mínimos explícitos. Nenhuma chave service_role ou segredo no Android, no GitHub público ou no painel web.
+- Consumir convite, gravar vínculo e revogá-lo em uma transação consistente. Funções privilegiadas restritas a schema privado e roles necessárias; nunca publicar função que contorne RLS sem verificações de identidade/ownership.
+- Testar tentativas de adulterar IDs, tokens vencidos, replay/concorrência, outra família, revogação, sessão expirada, perda de conexão, rollback de revisão e ausência de consentimento.
+- Android precisa permissão INTERNET apenas na futura integração; atualmente não há comunicação remota. O painel Vercel continua prévia estática; antes de uso comercial, confirmar hospedagem apropriada e custos.
+
+Referências oficiais revisadas: https://supabase.com/docs/guides/database/postgres/row-level-security ; https://supabase.com/docs/guides/auth/auth-anonymous ; https://supabase.com/changelog.md .

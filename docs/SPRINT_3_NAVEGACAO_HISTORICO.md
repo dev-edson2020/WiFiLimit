@@ -1,0 +1,16 @@
+# Sprint 3 — Telas Android e histórico local (0.6.0-alpha01)
+
+## Entregas
+- Navegação inferior real de quatro telas: Início, Limites, Rede e Ajustes. O início concentra contador, proteção e pausa, com atalho de acesso aos limites. Horários e histórico ficam em Limites; informações IP/gateway e o acesso manual ao roteador em Rede; PIN e privacidade em Ajustes. O seletor sol/lua está no cabeçalho de todas as telas. Botão Voltar retorna ao início.
+- Histórico de uso diário local, com até sete dias incluindo hoje. Registros anteriores são arquivados na virada de dia da cota, com o tempo medido e orçamento daquele dia; dias sem medição não são apresentados como zero. Dados antigos descartados. Sem coleta de sites, apps, SSID, localização ou nomes.
+- Limpar dias anteriores solicita confirmação e, se configurado, PIN. Preserva consumo, cota, tempo extra, regras e horário de hoje. Alterações de data/relógio seguem a política local de cota; nenhum reset artificial do relógio durante os testes.
+- Mantém o código de VPN, PIN, cota e agendamento já aprovado tecnicamente. Nenhum login, pagamento ou pareamento remoto ativo; a tela Ajustes deixa isso explícito.
+- Contrato de domínio para futuro pareamento familiar, com convite aleatório, expiração, aceite nos dois aparelhos, revogação e revisão monotônica de configuração. Os modelos são testes/estrutura para um servidor futuro, não simulam um vínculo funcional na UI.
+
+## Teste de aceite
+1. Atualizar por cima da alfa anterior. Confirmar os quatro destinos, sol/lua, PIN, cota e horários preservados. O toque Voltar de outra página retorna a Início.
+2. Início: teste de um minuto, iniciar controle consentido, bloqueio, parar com PIN; pausa e retirada de pausa; verificar acesso por dados móveis após perder Wi-Fi.
+3. Limites: editar cota e horário com PIN, inserir intervalo que começa poucos minutos à frente, verificar começo e fim. Conferir histórico de hoje e dias anteriores. Se ainda não houver registros, os dias não medidos precisam mostrar Sem registro.
+4. Rede: conferir IP/gateway atual e acesso somente ao painel do roteador autorizado; não é necessário informar senha para o bloqueio local.
+5. Ajustes: configurar/alterar PIN se desejar, confirmar que modo familiar está marcado em preparação. Limpeza de histórico de dias anteriores não altera cota de hoje.
+6. Na próxima virada de dia com consumo medido, conferir que o dia anterior aparece no histórico; não mudar o relógio para acelerar. Restrição remota não está disponível nesta alfa.

@@ -11,6 +11,8 @@ import br.com.edson.wifilimit.domain.UsageSample
 import br.com.edson.wifilimit.domain.WeeklySchedule
 import br.com.edson.wifilimit.domain.RestrictionPolicy
 import br.com.edson.wifilimit.domain.RestrictionReason
+import br.com.edson.wifilimit.domain.UsageDay
+import br.com.edson.wifilimit.domain.UsageHistory
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ data class MonitorState(
     val schedule: WeeklySchedule = WeeklySchedule(),
     val scheduleActive: Boolean = false,
     val manualPaused: Boolean = false,
+    val history: List<UsageDay> = emptyList(),
     val message: String? = null,
 ) {
     val counting: Boolean get() = RestrictionPolicy.measurementEnabled(running, blocking) && !quota.exhausted &&
@@ -42,6 +45,7 @@ object QuotaRuntime {
     private var engine = QuotaState(DailyQuota(LocalDate.now()))
     private var lastCheckpointMs = 0L
     private var saved: DailyQuota? = null
+    private var history: List<UsageDay> = emptyList()
     private val _state = MutableStateFlow(MonitorState())
     val state: StateFlow<MonitorState> = _state.asStateFlow()
 
@@ -58,6 +62,7 @@ object QuotaRuntime {
         )
         engine = QuotaState(quota)
         saved = quota
+        history = UsageHistory.decode(prefs.getString("history_v1", null), storedDay)
         val schedule = runCatching {
             WeeklySchedule(
                 enabled = prefs.getBoolean("schedule_enabled", false),
@@ -66,7 +71,7 @@ object QuotaRuntime {
                 endMinute = prefs.getInt("schedule_end", 7 * 60),
             )
         }.getOrDefault(WeeklySchedule())
-        _state.value = _state.value.copy(schedule = schedule)
+        _state.value = _state.value.copy(schedule = schedule, history = history)
         observeInternal(NetworkReader.read(context), false)
     }
 
@@ -113,6 +118,16 @@ object QuotaRuntime {
         val running = _state.value.running
         if (fromService != running) return
         observeInternal(NetworkReader.read(context), running)
+    }
+
+    @Synchronized fun clearHistory() {
+        if (!::prefs.isInitialized) return
+        if (!prefs.edit().remove("history_v1").commit()) {
+            _state.value = _state.value.copy(message = "Não foi possível confirmar a limpeza do histórico.")
+            return
+        }
+        history = emptyList()
+        _state.value = _state.value.copy(history = history, message = "Histórico dos dias anteriores limpo. A cota de hoje foi mantida.")
     }
 
     @Synchronized fun setManualPause(paused: Boolean) {
@@ -170,7 +185,7 @@ object QuotaRuntime {
     }
 
     private fun observeInternal(snapshot: NetworkSnapshot, running: Boolean) {
-        val before = engine.quota.day
+        val before = engine.quota
         val localNow = LocalDateTime.now()
         val now = SystemClock.elapsedRealtime()
         engine = QuotaEngine.observe(engine, UsageSample(
@@ -178,10 +193,12 @@ object QuotaRuntime {
             connection = snapshot.quotaConnection, screenInteractive = snapshot.screenInteractive,
             unlocked = snapshot.unlocked, enabled = RestrictionPolicy.measurementEnabled(running, _state.value.blocking),
         ))
-        if (engine.quota.day != before || now - lastCheckpointMs >= 5_000L) {
-            if (!checkpoint(engine.quota.day != before)) _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação da cota.")
+        val rolled = engine.quota.day != before.day
+        if (rolled) history = UsageHistory.rollover(history, before, engine.quota.day)
+        if (rolled || now - lastCheckpointMs >= 5_000L) {
+            if (!checkpoint(rolled)) _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação da cota.")
         }
-        _state.value = _state.value.copy(quota = engine.quota, network = snapshot, scheduleActive = _state.value.schedule.blocks(localNow))
+        _state.value = _state.value.copy(quota = engine.quota, network = snapshot, history = history, scheduleActive = _state.value.schedule.blocks(localNow))
     }
 
     private fun checkpoint(force: Boolean): Boolean {
@@ -189,6 +206,7 @@ object QuotaRuntime {
         if (saved == q && !force) return true
         val edit = prefs.edit().putString("day", q.day.toString()).putInt("limit", q.limitMinutes)
             .putLong("used", q.usedMs).putInt("extra", q.extraMinutes)
+            .putString("history_v1", UsageHistory.encode(history))
         if (force) {
             if (!edit.commit()) return false
         } else {

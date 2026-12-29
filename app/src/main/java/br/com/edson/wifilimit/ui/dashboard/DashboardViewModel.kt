@@ -37,6 +37,7 @@ sealed class ParentAction(val label: String) {
     data object ConfigurePin : ParentAction("Configurar PIN")
     data object ChangePin : ParentAction("Alterar PIN")
     data object RemovePin : ParentAction("Remover PIN")
+    data object ClearHistory : ParentAction("Limpar histórico dos dias anteriores")
 }
 enum class PinPromptMode { VERIFY, CREATE, CHANGE }
 data class PinPrompt(
@@ -175,6 +176,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             is ParentAction.SetSchedule -> { QuotaRuntime.setSchedule(action.schedule); recheck() }
             is ParentAction.ManualPause -> { QuotaRuntime.setManualPause(action.paused); recheck() }
             ParentAction.AddExtra -> { QuotaRuntime.addTime(15); recheck() }
+            ParentAction.ClearHistory -> QuotaRuntime.clearHistory()
             ParentAction.Reset -> { QuotaRuntime.resetForTest(); recheck() }
             ParentAction.OneMinute -> { QuotaRuntime.resetForTest(oneMinute = true); recheck() }
             ParentAction.Stop -> stopMonitor()
