@@ -54,7 +54,7 @@ jobs:
       - name: Verificar pareamento, bloqueio remoto, confirmação e revogação
         shell: bash
         run: |
-          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest
+          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest,br.com.edson.wifilimit.ui.RouterCardsTest
           python3 - <<'PY'
           import glob,xml.etree.ElementTree as E
           reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]

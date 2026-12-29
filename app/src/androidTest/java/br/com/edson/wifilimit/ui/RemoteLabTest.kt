@@ -20,9 +20,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import androidx.core.content.ContextCompat
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import org.junit.Rule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -48,7 +45,6 @@ import java.util.regex.Pattern
  * Production staging always uses HttpsFamilyTransport and rejects cleartext. */
 @RunWith(AndroidJUnit4::class)
 class RemoteLabTest {
-    @get:Rule val compose = createEmptyComposeRule()
     private fun fixtureTransport() = FamilyTransport { path, token, body ->
         require(path.startsWith("/v1/"))
         Socket().use { socket ->
@@ -248,59 +244,6 @@ class RemoteLabTest {
                 val back = ui.wait(Until.findObject(By.text("Voltar")),8_000)
                 if (back != null) back.click() else ui.pressBack()
             }
-        }
-    }
-
-    @Test fun routerCardsKeepCompactAlignedTogglesInBothThemes() {
-        assumeTrue(BuildConfig.FAMILY_STAGING)
-        val instrument = InstrumentationRegistry.getInstrumentation()
-        val target = instrument.targetContext
-        val ui = UiDevice.getInstance(instrument)
-        val type = Class.forName("br.com.edson.wifilimit.router.RouterCardsView")
-        val ctor = type.getConstructor(android.content.Context::class.java, Boolean::class.javaPrimitiveType)
-        val setRows = type.getMethod("setRows", org.json.JSONArray::class.java)
-        val interactivity = type.getMethod("setInteractivity", Boolean::class.javaPrimitiveType,
-            String::class.java, Boolean::class.javaPrimitiveType)
-        val rows = org.json.JSONArray()
-        for (i in 1..4) rows.put(JSONObject().put("nome","Aparelho $i").put("tipo","internet")
-            .put("estado",if(i==4) "ligado" else "desligado").put("ref","fixture-$i"))
-        val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
-        for (dark in listOf(true, false)) ActivityScenario.launch<Activity>(launcher).use { scenario ->
-            lateinit var cards: android.view.View
-            scenario.onActivity { activity ->
-                cards = ctor.newInstance(activity,dark) as android.view.View
-                val container = android.widget.ScrollView(activity).apply {
-                    setPadding(16,16,16,16)
-                    addView(cards)
-                }
-                activity.setContentView(container)
-                setRows.invoke(cards,rows)
-                interactivity.invoke(cards,true,null,false)
-            }
-            fun toggle(i: Int) = ui.wait(Until.findObject(By.desc("Regra de bloqueio de Aparelho $i")), 10_000)
-                ?: error("Toggle ausente para aparelho $i")
-            assertNotNull(ui.wait(Until.findObject(By.text("Regra inativa")),10_000))
-            assertNotNull(ui.wait(Until.findObject(By.text("Regra ativa")),10_000))
-            assertFalse(ui.hasObject(By.text("Bloqueio")))
-            val switches = (1..4).map { toggle(it) }
-            for (sw in switches) {
-                assertTrue(sw.isEnabled)
-                assertEquals(switches.first().visibleBounds.width(),sw.visibleBounds.width())
-                assertEquals(switches.first().visibleBounds.height(),sw.visibleBounds.height())
-                assertEquals(switches.first().visibleBounds.centerX(),sw.visibleBounds.centerX())
-            }
-            fun semanticToggle(i: Int) = compose.onNodeWithContentDescription("Regra de bloqueio de Aparelho $i")
-            semanticToggle(1).assertIsOff().assertIsEnabled()
-            semanticToggle(4).assertIsOn().assertIsEnabled()
-            scenario.onActivity { interactivity.invoke(cards,true,"fixture-1",true) }
-            assertNotNull(ui.wait(Until.findObject(By.text("Confirmando alteração…")),10_000))
-            semanticToggle(1).assertIsOn().assertIsNotEnabled()
-            semanticToggle(4).assertIsNotEnabled()
-            scenario.onActivity { interactivity.invoke(cards,true,null,false) }
-            semanticToggle(1).assertIsOff().assertIsEnabled()
-            scenario.onActivity { interactivity.invoke(cards,false,null,false) }
-            assertNotNull(ui.wait(Until.findObject(By.text("Último estado consultado")),10_000))
-            semanticToggle(1).assertIsNotEnabled()
         }
     }
 
