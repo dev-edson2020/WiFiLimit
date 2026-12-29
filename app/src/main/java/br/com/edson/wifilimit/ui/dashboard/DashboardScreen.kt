@@ -133,11 +133,10 @@ fun DashboardScreen(
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
-            ScreenHeading(headline, section == DashboardSection.HOME,
-                onLock = if (state.pinConfigured) onLockParent else null)
+            ScreenHeading(headline, section == DashboardSection.HOME)
             // Keep failure feedback visible without overlaying the toggles.
             val alert = monitor.blockError ?: monitor.message?.takeIf { message ->
-                listOf("não foi possível", "não permitiu", "não foi iniciado", "desconecte", "ative as notificações", "necessária", "inicie o controle", "não configurado").any { message.contains(it, ignoreCase = true) }
+                listOf("não foi possível", "não permitiu", "não foi iniciado", "desconecte", "ative as notificações", "necessária", "inicie o controle", "não configurado", "controle interrompido", "rede mudou", "permissão de vpn", "vpn desativada").any { message.contains(it, ignoreCase = true) }
             }
             if (alert != null) Text(alert, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -162,7 +161,7 @@ fun DashboardScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text("Controle local", fontWeight = FontWeight.Bold)
                                         Text(when {
-                                            monitor.pending -> "Iniciando"
+                                            monitor.pending -> "Aguardando autorização"
                                             !monitor.running -> "Proteção desativada"
                                             !monitor.protectionArmed -> "Somente medição"
                                             else -> "Proteção ativa"
@@ -173,7 +172,7 @@ fun DashboardScreen(
                                 PureCard {
                                     PureRow(R.drawable.ic_pure_shield, "Controle de Wi-Fi",
                                         when {
-                                            monitor.pending -> "Iniciando…"
+                                            monitor.pending -> "Aguardando autorização…"
                                             !monitor.running -> "Desativado"
                                             !monitor.protectionArmed -> "Somente medição"
                                             else -> "Ativo"
@@ -181,7 +180,9 @@ fun DashboardScreen(
                                             Switch(checked = monitor.running,
                                                 enabled = !monitor.pending,
                                                 onCheckedChange = { checked ->
-                                                    if (checked) disclosure = true else onStop()
+                                                    if (checked) {
+                                                        if (state.vpnDisclosureAccepted) onStart(true) else disclosure = true
+                                                    } else onStop()
                                                 },
                                                 modifier = Modifier.testTag("control_toggle").semantics { contentDescription = "Controle de Wi-Fi" })
                                         })
@@ -319,6 +320,10 @@ fun DashboardScreen(
                                         })
                                     HorizontalDivider(color = colors.outlineVariant)
                                     PureRow(R.drawable.ic_pure_info, "Ajuda e privacidade", onClick = { helpDialog = true })
+                                    if (state.pinConfigured) {
+                                        HorizontalDivider(color = colors.outlineVariant)
+                                        PureRow(R.drawable.ic_parent_lock, "Bloquear área do responsável", onClick = onLockParent)
+                                    }
                                 }
                                 Card(colors = CardDefaults.cardColors(containerColor = colors.primaryContainer), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -401,7 +406,7 @@ fun DashboardScreen(
                 Text("Teste primeiro no seu próprio aparelho. Não use VPN sempre ativa. Você pode parar a qualquer momento no aplicativo ou nas configurações do Android.", style = MaterialTheme.typography.bodySmall)
             } },
             confirmButton = { TextButton(onClick = { disclosure = false; onStart(true) }) { Text("Autorizar e iniciar") } },
-            dismissButton = { TextButton(onClick = { disclosure = false; onStart(false) }) { Text("Somente medir") } }
+            dismissButton = { TextButton(onClick = { disclosure = false }) { Text("Cancelar") } }
         )
     }
     if (scheduleDialog) ScheduleDialog(monitor.schedule, onSave = { scheduleDialog = false; onSchedule(it) }, onCancel = { scheduleDialog = false })
@@ -431,16 +436,13 @@ private fun scheduleDays(schedule: WeeklySchedule): String = when (schedule.days
 }
 
 @Composable
-private fun ScreenHeading(title: String, showLogo: Boolean, onLock: (() -> Unit)?) {
+private fun ScreenHeading(title: String, showLogo: Boolean) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showLogo) {
             Image(painterResource(R.drawable.ic_wifilimit), null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(10.dp))
         }
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        if (onLock != null) FilledTonalIconButton(onClick = onLock, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_parent_lock), "Bloquear área do responsável", tint = MaterialTheme.colorScheme.secondary)
-        }
     }
 }
 

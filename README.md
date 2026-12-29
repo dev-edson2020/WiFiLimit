@@ -16,14 +16,14 @@ Aplicativo Android em desenvolvimento para controle do tempo de internet na fam�
 - PIN do responsável: seis dígitos, sessão única da área responsável, verificador derivado e limite de tentativas.
 - Pausa manual e agendamento semanal, inclusive intervalos que atravessam a meia-noite.
 - Navegação nativa: Início, Limites, Rede e Ajustes; temas claro/escuro e histórico local de sete dias.
-- Modo supervisionado local com cadeado rápido em qualquer aba e tela simples de tempo e retorno à área responsável por PIN (uma vez por sessão, bloqueio manual e após 30 s fora do app); aviso quando restam até cinco minutos.
+- Modo supervisionado local com tela simples de tempo e acesso por PIN; bloqueio manual em Ajustes e retorno protegido após 30 s fora do app apenas no modo supervisionado. No modo responsável, trocar de aplicativo não encerra a sessão. Aviso quando restam até cinco minutos.
 - Modo familiar: API/banco local permite criar perfis e organizar vários aparelhos vinculados por filho; testes reais em banco local. **O pareamento remoto não está em produção**.
 
 A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor em uma alfa anterior em Samsung. A troca para dados móveis, os horários e as demais funções da versão atual ainda exigem testes físicos. Não use este APK em aparelhos de filhos/clientes antes de confirmar esses fluxos.
 
 ## Instalação de desenvolvimento
 
-[Abrir instalador Android 0.9.1-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/deab7ca5ee1278e89c89906b104a1151e100ffb7/downloads/WiFiLimit-v0.9.1-alpha01-dev.apk)
+[Abrir instalador Android 0.9.2-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/30537dfcce6cb33f3ec2fe5ef4427ff66e295217/downloads/WiFiLimit-v0.9.2-alpha01-dev.apk)
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
 
@@ -55,6 +55,8 @@ npm test
 
 0.9.1-alpha01: navegação inicial corrigida, PIN em tela de acesso separada do modo supervisionado, Início de controle rápido sem contador, Limites com contador próprio. 108 unitários Android, lint sem erros, APK e instrumentação compilados; duas provas de UI e abertura fria e dois cenários de VPN/cota aprovados em emulador. Capturas nativas verificadas. Backend local evoluiu para múltiplos perfis: 33 testes aprovados, incluindo três filhos e quatro aparelhos. Sem implantação remota. Assinatura e manifesto conferidos; teste físico Samsung pendente.
 
+0.9.2-alpha01: controle com autorização única explicada, retorno em primeiro plano antes de iniciar serviço, falhas explicitadas e toggle desligado, PIN sem repetição ao alternar aplicativos no modo responsável e cabeçalho sem cadeado. 108 unitários Android, 33 testes de backend, duas provas de interface e duas provas de VPN/cota em emulador aprovadas. Lint sem erros, manifesto e assinatura verificados; confirmar no Samsung.
+
 ## Privacidade e limites técnicos
 
 A VPN local não inspeciona nem envia tráfego, e o histórico conserva somente o total de minutos por dia no aparelho. Não coleta sites, mensagens, redes, localização ou lista de aplicativos. Não é um gerenciador do dispositivo: Android permite revogar a VPN, limpar dados ou desinstalar. PIN não substitui autorização do sistema. A ativação e a notificação ficam visíveis.
@@ -69,6 +71,7 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Família escalável e roadmap](docs/FAMILIA_ESCALAVEL.md), [arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
 - [Capturas reais Android 0.9.1](design/evidencias/WiFiLimit-091-capturas-reais.png).
 - [Design System Pure Neon aprovado](design/aprovado/pure-neon/DESIGN_SYSTEM.md) — tema claro e escuro, implementado na 0.9.
+- [Correções de confiabilidade 0.9.2](docs/SPRINT_8_CONFIABILIDADE.md).
 - [Sessão do responsável e bônus](docs/SPRINT_5_SESSAO_E_TEMPO_EXTRA.md).
 - [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).
 

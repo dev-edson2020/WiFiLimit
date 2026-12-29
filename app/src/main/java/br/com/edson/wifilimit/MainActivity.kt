@@ -26,6 +26,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
 import br.com.edson.wifilimit.domain.MeasurementPolicy
@@ -54,14 +57,23 @@ class MainActivity : ComponentActivity() {
             val vm = dashboardVm
             val state by vm.ui.collectAsStateWithLifecycle()
             var requestedProtection by rememberSaveable { mutableStateOf(false) }
+            // Samsung and other OEMs may deliver permission results before
+            // the Activity is resumed. Wait until foreground start is allowed.
+            fun whenResumed(action: () -> Unit) {
+                lifecycleScope.launch {
+                    lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                    action()
+                }
+            }
             val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) vm.startMonitor(true) else vm.vpnDenied()
+                if (result.resultCode == Activity.RESULT_OK) whenResumed { vm.startMonitor(true) }
+                else vm.vpnDenied()
             }
             fun continueStart(protection: Boolean) {
                 if (!protection) { vm.startMonitor(false); return }
                 if (NetworkReader.read(this@MainActivity).vpn) {
                     Toast.makeText(this@MainActivity, "Desconecte a outra VPN antes de iniciar o controle.", Toast.LENGTH_LONG).show()
-                    vm.vpnDenied()
+                    vm.startFailed("Desconecte a outra VPN antes de iniciar o controle.")
                     return
                 }
                 try {
@@ -70,7 +82,7 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) { vm.vpnDenied() }
             }
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                if (granted) continueStart(requestedProtection) else vm.permissionDenied()
+                if (granted) whenResumed { continueStart(requestedProtection) } else vm.permissionDenied()
             }
             DisposableEffect(vm) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -91,10 +103,16 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(vm) {
                 vm.startRequests.collect { protection ->
                     requestedProtection = protection
-                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
-                            this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else continueStart(protection)
+                    whenResumed {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                                    this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else continueStart(protection)
+                        } catch (_: Exception) {
+                            vm.startFailed("Não foi possível abrir a autorização do Android. Tente novamente.")
+                        }
+                    }
                 }
             }
             SideEffect {
