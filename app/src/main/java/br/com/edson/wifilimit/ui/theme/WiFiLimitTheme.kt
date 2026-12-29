@@ -29,7 +29,7 @@ private val DarkPure = PureNeonColors(
 )
 private val LightPure = PureNeonColors(
     Color(0xFF087344), Color(0xFFDFF8E9), Color(0xFFFBE6EB),
-    Color(0xFF0869EE), Color(0xFF00A7E7), Color(0xFF075FDD), Color(0xFF008CC5),
+    Color(0xFF0869EE), Color(0xFF00A7E7), Color(0xFF075FDD), Color(0xFF0079B5),
     Color(0xFFE0EDFF), Color(0xFFC7E3FF), Color.White, false
 )
 val LocalPureNeon = staticCompositionLocalOf { DarkPure }

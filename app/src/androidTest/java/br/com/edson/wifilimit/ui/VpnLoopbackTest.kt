@@ -67,7 +67,8 @@ class VpnLoopbackTest {
             compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000) { QuotaRuntime.state.value.blocking }
             probe(false)
-            compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()
+            compose.onNodeWithTag("pause_toggle").assertIsOn().performScrollTo().performClick()
+            compose.waitUntil(15_000) { !QuotaRuntime.state.value.manualPaused }
             compose.waitUntil(15_000) { !QuotaRuntime.state.value.blocking }
             probe(true)
             compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()

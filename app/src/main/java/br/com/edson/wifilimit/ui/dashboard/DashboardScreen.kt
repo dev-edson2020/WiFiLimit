@@ -100,14 +100,9 @@ fun DashboardScreen(
     var disclosure by remember { mutableStateOf(false) }
     var scheduleDialog by remember { mutableStateOf(false) }
     var proposed by remember { mutableStateOf(q.limitMinutes.toString()) }
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(monitor.message) {
-        monitor.message?.let { snackbar.showSnackbar(it, duration = SnackbarDuration.Short) }
-    }
     val headline = if (section == DashboardSection.HOME) "WiFi Limit" else section.label
     Scaffold(
         containerColor = colors.background,
-        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Surface(color = pure.nav) {
                 NavigationBar(
@@ -137,6 +132,11 @@ fun DashboardScreen(
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             ScreenHeading(headline, section == DashboardSection.HOME,
                 onLock = if (state.pinConfigured) ({ onSupervisedMode(true) }) else null)
+            // Keep failure feedback visible without overlaying the toggles.
+            val alert = monitor.blockError ?: monitor.message?.takeIf { message ->
+                listOf("não foi possível", "não permitiu", "não foi iniciado", "desconecte", "ative as notificações", "necessária", "inicie o controle", "não configurado").any { message.contains(it, ignoreCase = true) }
+            }
+            if (alert != null) Text(alert, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // On regular phones everything primary fits. Smaller screens or large
                 // accessibility fonts may scroll rather than clip controls.
@@ -195,9 +195,6 @@ fun DashboardScreen(
                                     Icon(painterResource(R.drawable.ic_pure_info), null, modifier = Modifier.size(14.dp), tint = colors.secondary)
                                     Spacer(Modifier.width(5.dp))
                                     Text("Dados móveis livres.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                                monitor.blockError?.let {
-                                    Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             DashboardSection.LIMITS -> {

@@ -56,9 +56,18 @@ jobs:
         run: |
           mkdir -p pure-neon-screens
           for name in dark-home light-home dark-settings light-settings dark-network dark-limits supervised; do
-            adb exec-out run-as br.com.edson.wifilimit.debug cat "cache/pure-${name}.png" > "pure-neon-screens/${name}.png"
+            adb exec-out cat "/data/local/tmp/pure-${name}.png" > "pure-neon-screens/${name}.png"
             test -s "pure-neon-screens/${name}.png"
           done
+          python3 - <<'PYPNG'
+          import pathlib, struct
+          for p in pathlib.Path("pure-neon-screens").glob("*.png"):
+              data=p.read_bytes()
+              assert data[:8] == b"\x89PNG\r\n\x1a\n", (p, data[:100])
+              w,h=struct.unpack(">II",data[16:24])
+              assert w>=360 and h>=600, (p,w,h)
+              print(p.name,w,h,len(data))
+          PYPNG
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pure-neon-screens

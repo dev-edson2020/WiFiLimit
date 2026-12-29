@@ -49,6 +49,11 @@ class DashboardFlowTest {
         File(target.cacheDir, "pure-" + name + ".png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
+        // AGP may uninstall the app after instrumentation. Export synthetic
+        // emulator screenshots while the debug app is still installed.
+        val result = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            .executeShellCommand("run-as ${target.packageName} cat cache/pure-${name}.png > /data/local/tmp/pure-${name}.png")
+        check(result.isBlank()) { "Screenshot export failed: " + result }
     }
     private fun switch(tag: String) = compose.onNodeWithTag(tag)
 
