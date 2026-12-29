@@ -1,0 +1,53 @@
+# WiFi Limit — Design System aprovado
+
+## Referência principal: acesso ao roteador
+
+**Status: aprovado por Edson Meira em 29/12/2026 às 20h07 (Brasília).** Validação visual em aparelho Samsung S10+ espelhado no notebook, versão 0.10.1-alpha01-staging. O responsável considerou a tela perfeita e solicitou que suas características fossem a referência das demais telas. Esta aprovação é de design, não comprova autenticação ou funcionalidades físicas.
+
+- Componente aprovado: [RouterLoginView.java](../app/src/staging/java/br/com/edson/wifilimit/router/RouterLoginView.java) e cabeçalho/rodapé em [RouterActivity.java](../app/src/staging/java/br/com/edson/wifilimit/router/RouterActivity.java).
+- Revisão exata aprovada: `c10f2b03594aaaf8683fdbb9dbddf72e9d98ccd8`.
+- A captura pessoal de validação não é publicada. O teste visual anterior exportou o componente vazio e sem dados reais nos dois temas.
+- Não alterar a tela de referência por preferência momentânea. Mudanças futuras precisam preservar esta identidade; novas telas passam por validação visual individual.
+
+### Paleta Pure Neon
+
+| Token | Escuro (padrão) | Claro |
+|---|---|---|
+| Fundo/base e campos | `#030406` | `#F8FBFF` |
+| Superfície do card | `#0D131C` | `#EDF3F9` |
+| Texto principal | `#F8FBFF` | `#10233E` |
+| Texto secundário/hint | `#AAB7C8` | `#52647B` |
+| Acento/ícone/foco | `#28CAFF` | `#0869EE` |
+| Fundo do ícone | `#102A4A` | `#DCEAFF` |
+| Borda neutra dos campos | `#34455A` | `#C6D5E5` |
+| Botão primário — degradê | `#0875FA → #26C3FF` | `#075FDD → #0079B5` |
+| Texto sobre botão | `#04111F` | `#FFFFFF` |
+| Erro | `#FF7184` | `#B91C3B` |
+
+Manter verde de confirmação e vermelho de bloqueio para estados reais, sem transformar toda a tela em uma coleção de cores. Não usar branco brilhante como faixa decorativa em tema escuro.
+
+### Tipografia e geometria da referência
+
+- Fonte nativa sans-serif; título central **22sp**, bold; subtítulo **14sp**, regular; rótulos **13sp**, bold; entradas e ação principal **16sp**. Rodapé **12sp**, discreto.
+- Margem horizontal externa da Activity: **16dp**, respeitando insets do sistema. Card centralizado verticalmente; conteúdo interno **20dp** lateral, **24dp** superior, **20dp** inferior. Cantos **20dp**, sem sombra forte nem borda pesada.
+- Ícone principal: símbolo de roteador da marca WiFi Limit, bloco **58 × 58dp**, cantos **18dp**, padding **12dp**, centralizado acima do título. Ícone ciano no tema escuro e azul no claro.
+- Campos: largura integral do conteúdo, altura mínima **52dp**, cantos **12dp**, borda **1dp** somente no campo, padding horizontal **14dp**, vertical **12dp**. Rótulo alinhado à esquerda com distância **6dp**; campos separados por **16dp**. Foco em azul/ciano, senha mascarada.
+- Botão principal: largura idêntica aos campos, altura mínima **52dp** nesta tela (mínimo acessível geral 48dp), cantos **16dp**. Degradê contínuo da esquerda para a direita, texto centralizado, sem contorno, faixa interna ou ícone redundante. Um botão Entrar e confirmação opcional de lembrar somente após o toque.
+- Cabeçalho: logo da marca e nome alinhados; não repetir botão Voltar quando Android já fornece a ação. Rodapé central, pequeno, sem competir com o conteúdo.
+- Espaçamento em escala coerente de **4/8/12/16/20/24dp**; usar o tamanho real do componente quando o fluxo exigir. Evitar rolagens e descrições longas; rolagem só quando necessária para teclado/tamanho de tela.
+
+### Aplicação nas demais telas
+
+1. Priorizar uma ação principal por seção; controles secundários discretos. A seta é aceitável à direita em botões de navegação, não em ações simples.
+2. Cards compartilham superfície Pure Neon, alinhamento, cantos e contraste. Usar ícones com o mesmo estilo de traço, tamanho e bloco de fundo, sem excesso de ornamentos.
+3. Toggles usam o componente `PureToggle`, com geometria e cores consistentes; estado exibido apenas após confirmação real.
+4. Português brasileiro, frases curtas, rótulos diretos. Nome aprovado do modo doméstico: **Meu Wi-Fi**. Evitar repetição de títulos e informações técnicas desnecessárias.
+5. Tema escuro como padrão, tema claro equivalente em hierarquia e contraste. Respeitar fontes ampliadas, teclado, leitores de tela e áreas de toque mínimas.
+6. Preservar as proteções de credenciais e a opção voluntária de espelhamento só para testes, sem expor dados sensíveis.
+
+### Registro de validação
+
+| Tela | Status | Observação |
+|---|---|---|
+| Acesso ao roteador | **Aprovada** | Referência visual de 0.10.1, tema escuro confirmado pelo usuário. |
+| Demais telas | Em revisão | Aplicar a identidade, apresentar captura e aguardar feedback; não marcar aprovadas sem confirmação. |
