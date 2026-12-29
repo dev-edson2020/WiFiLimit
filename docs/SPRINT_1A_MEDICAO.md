@@ -31,3 +31,9 @@ Referências oficiais: https://developer.android.com/develop/connectivity/networ
 - SHA-256: `7ef1f5b581cd926e5d07934252558b2764993879c6f068ce8706a9615fe4e1fc`.
 - Código compilado: `26a7cdb81be593ba5bfdc36db35d09e1a9a47dcc`.
 - Testes físicos no Samsung pendentes. Bloqueio e pareamento remoto não implementados.
+
+## Alfa 0.2.0-alpha02 — Facilitar a validação
+- Ferramentas disponíveis exclusivamente em builds debug: "Zerar contador" mantém a cota configurada e limpa o consumo e os extras; "Teste 1 min" configura 1 minuto e inicia uma cota limpa.
+- Não inicia a medição automaticamente; mantém o estado do monitor conforme antes da ação e invalida a amostra anterior para não cobrar um intervalo anterior ao reset.
+- A versão comercial não exibe nem executa esses atalhos. Futuras exceções de cota devem ser autenticadas pelo responsável.
+- A versão do APK aparece na tela para evitar confusão com os outros aplicativos e alfas.

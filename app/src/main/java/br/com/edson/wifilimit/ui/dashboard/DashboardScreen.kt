@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import br.com.edson.wifilimit.BuildConfig
 import br.com.edson.wifilimit.R
 import java.util.Locale
 
@@ -36,6 +37,8 @@ fun DashboardScreen(
     onExtra: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onReset: () -> Unit,
+    onOneMinute: () -> Unit,
     onOpenRouter: (String) -> Unit,
 ) {
     val q = state.quota
@@ -60,7 +63,7 @@ fun DashboardScreen(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Rede e família", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text("Rede e família • " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 TextButton(onClick = toggleTheme) { Text(if (state.dark) "Claro" else "Escuro") }
             }
@@ -99,6 +102,14 @@ fun DashboardScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Limite diário") }
                         OutlinedButton(onClick = onExtra, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+15 min") }
+                    }
+                    if (BuildConfig.DEBUG) {
+                        Text("Ferramentas de teste", color = colors.onSurfaceVariant, fontSize = 12.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Zerar contador") }
+                            OutlinedButton(onClick = onOneMinute, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Teste 1 min") }
+                        }
+                        Text("Uso interno: zera também os minutos extras. Teste 1 min altera a cota para 1 minuto.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     if (q.exhausted) Text("Cota esgotada. A internet continua liberada nesta versão.", color = colors.error, fontSize = 13.sp)
                     Text("Medição transparente; você pode parar pelo aplicativo ou notificação.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

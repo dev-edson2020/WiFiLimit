@@ -3,6 +3,7 @@ package br.com.edson.wifilimit.monitor
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
+import br.com.edson.wifilimit.BuildConfig
 import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.domain.QuotaEngine
 import br.com.edson.wifilimit.domain.QuotaState
@@ -87,6 +88,18 @@ object QuotaRuntime {
         engine = QuotaEngine.setLimit(engine, minutes)
         val stored = checkpoint(true)
         _state.value = _state.value.copy(quota = engine.quota, message = if (stored) "Limite salvo neste aparelho." else "Não foi possível confirmar a gravação do limite.")
+    }
+
+    @Synchronized fun resetForTest(oneMinute: Boolean = false) {
+        if (!BuildConfig.DEBUG || !::prefs.isInitialized) return
+        engine = QuotaEngine.resetForTest(engine, if (oneMinute) 1 else engine.quota.limitMinutes)
+        val stored = checkpoint(true)
+        _state.value = _state.value.copy(
+            quota = engine.quota,
+            message = if (!stored) "Não foi possível confirmar a gravação do contador."
+                else if (oneMinute) "Teste de 1 minuto preparado. Contador zerado."
+                else "Contador e tempo extra zerados. Limite mantido."
+        )
     }
 
     @Synchronized fun addTime(minutes: Int) {

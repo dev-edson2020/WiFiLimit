@@ -86,4 +86,28 @@ class QuotaEngineTest {
         assertEquals(60_000L,s.quota.usedMs)
         assertEquals(90,s.quota.limitMinutes)
     }
+    @Test fun resetCounterPreservesConfiguredLimitAndClearsBonus() {
+        val original = QuotaState(DailyQuota(day, 120, 60_000, 15), sample(1000))
+        val reset = QuotaEngine.resetForTest(original)
+        assertEquals(day, reset.quota.day)
+        assertEquals(120, reset.quota.limitMinutes)
+        assertEquals(0L, reset.quota.usedMs)
+        assertEquals(0, reset.quota.extraMinutes)
+        assertNull(reset.previous)
+    }
+    @Test fun oneMinuteTestResetsAndAccumulatesToExactlySixtySeconds() {
+        val initial = QuotaEngine.resetForTest(QuotaState(DailyQuota(day, 120, 100_000, 15), sample(0)), 1)
+        assertEquals(60_000L, initial.quota.remainingMs)
+        val exhausted = (0L..60L).fold(initial) { value, second ->
+            QuotaEngine.observe(value, sample(second * 1000))
+        }
+        assertEquals(60_000L, exhausted.quota.usedMs)
+        assertTrue(exhausted.quota.exhausted)
+    }
+    @Test fun resetDiscardsOldSampleBeforeCountingAgain() {
+        val initial = QuotaState(DailyQuota(day, 1, 60_000), sample(1000))
+        val reset = QuotaEngine.resetForTest(initial)
+        assertEquals(0L, QuotaEngine.observe(reset, sample(2000)).quota.usedMs)
+        assertEquals(1000L, seq(reset, sample(2000), sample(3000)).quota.usedMs)
+    }
 }

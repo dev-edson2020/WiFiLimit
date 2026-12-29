@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                 DashboardScreen(
                     state = state, toggleTheme = vm::toggleTheme, onLimit = vm::setLimit,
                     onExtra = vm::addExtra, onStop = vm::stopMonitor,
+                    onReset = vm::resetCounter, onOneMinute = vm::prepareOneMinute,
                     onStart = {
                         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                                 this, Manifest.permission.POST_NOTIFICATIONS

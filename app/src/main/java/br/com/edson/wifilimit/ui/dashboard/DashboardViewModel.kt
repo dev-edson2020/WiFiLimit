@@ -43,6 +43,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() { QuotaRuntime.refresh(getApplication(), false) }
     fun setLimit(minutes: Int) { QuotaRuntime.setLimit(minutes) }
     fun addExtra() { QuotaRuntime.addTime(15) }
+    fun resetCounter() { QuotaRuntime.resetForTest() }
+    fun prepareOneMinute() { QuotaRuntime.resetForTest(oneMinute = true) }
     fun permissionDenied() { QuotaRuntime.note("Ative as notificações para manter a medição visível.") }
     fun startMonitor() {
         val app = getApplication<Application>()

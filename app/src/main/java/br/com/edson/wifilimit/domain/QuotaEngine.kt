@@ -67,6 +67,10 @@ object QuotaEngine {
     fun setLimit(state: QuotaState, minutes: Int): QuotaState =
         state.copy(quota = state.quota.copy(limitMinutes = minutes))
 
+    /** Explicit developer test reset; caller must gate access to debug builds. */
+    fun resetForTest(state: QuotaState, limitMinutes: Int = state.quota.limitMinutes): QuotaState =
+        QuotaState(state.quota.copy(limitMinutes = limitMinutes, usedMs = 0L, extraMinutes = 0))
+
     fun addExtra(state: QuotaState, minutes: Int): QuotaState {
         require(minutes in 1..1440)
         return state.copy(quota = state.quota.copy(
