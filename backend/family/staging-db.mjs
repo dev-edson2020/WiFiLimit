@@ -62,13 +62,13 @@ export function validateStagingDbUrl(raw,{runtime=false}={}) {
   return url;
 }
 
-export async function stagingHealth(pool,query) {
+export async function stagingHealth(pool,query,{diagnostic=()=>{}}={}) {
   try {
     const login=(await pool.query("select current_user as name, current_database() as db")).rows[0];
-    if(login.name!=='family_api'||login.db!==NAME)return false;
+    if(login.name!=='family_api'||login.db!==NAME){diagnostic('incorrect_database_login');return false;}
     const role=(await query("select current_user as name,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolcanlogin from pg_roles where rolname=current_user")).rows[0];
-    if(!role||role.name!=='family_backend'||role.rolsuper||role.rolbypassrls||role.rolcreaterole||role.rolcreatedb||role.rolcanlogin)return false;
+    if(!role||role.name!=='family_backend'||role.rolsuper||role.rolbypassrls||role.rolcreaterole||role.rolcreatedb||role.rolcanlogin){diagnostic('incorrect_database_role');return false;}
     const tables=await query("select to_regclass('family_private.account_roles') is not null and to_regclass('public.family_links') is not null as ready");
-    return tables.rows[0]?.ready===true;
-  }catch{return false;}
+    const ready=tables.rows[0]?.ready===true; if(!ready)diagnostic('missing_database_schema');return ready;
+  }catch(error){const code=typeof error.code==='string'&&/^[A-Z0-9_]{3,45}$/.test(error.code)?error.code:'unknown';diagnostic('database_check_failed_'+code);return false;}
 }

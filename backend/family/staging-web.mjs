@@ -9,7 +9,7 @@ const json=(status,value)=>new Response(JSON.stringify(value),{status,headers:{'
 
 /** Request-scoped HTTP entrypoint, without a persistent HTTP listener.
  * Lazy initialization allows a disabled staging deployment to fail closed. */
-export function createStagingWebHandler({getRuntime,clock=Date.now}) {
+export function createStagingWebHandler({getRuntime,clock=Date.now,onError=()=>{}}) {
   return async request=>{
     if(request.headers.has('Origin'))return json(403,{error:'origin_not_allowed'});
     if(!['GET','POST'].includes(request.method))return json(405,{error:'method_not_allowed'});
@@ -35,13 +35,14 @@ export function createStagingWebHandler({getRuntime,clock=Date.now}) {
         request=new Request(target,request);
       }
       return await runtime.handle(request);
-    } catch {
+    } catch(error) {
+      onError(error);
       return json(503,{ok:false});
     }
   };
 }
 
-export function makeVercelRuntime(env) {
+export function makeVercelRuntime(env,{diagnostic=()=>{}}={}) {
   // Marketplace owner variables must never be connected to the deployed runtime.
   if(Object.keys(env).some(k=>/^(DATABASE_URL|POSTGRES_|PGHOST|PGUSER|PGPASSWORD|PGDATABASE|NEON_|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY)/.test(k)))
     throw new Error('Unscoped marketplace credentials are not permitted in staging');
@@ -50,7 +51,7 @@ export function makeVercelRuntime(env) {
     connectionTimeoutMillis:7000,idleTimeoutMillis:5000,statement_timeout:10000,application_name:'wifilimit-vercel-staging'});
   pool.on('error',()=>console.error('Staging database connection interrupted'));
   const scoped=createScopedQuery(pool);
-  return {endsAt:config.endsAt,health:()=>stagingHealth(pool,scoped),handle:createFamilyHandler({
+  return {endsAt:config.endsAt,health:()=>stagingHealth(pool,scoped,{diagnostic}),handle:createFamilyHandler({
     authenticate:config.authenticate,commands:createFamilyCommands(scoped)
   })};
 }

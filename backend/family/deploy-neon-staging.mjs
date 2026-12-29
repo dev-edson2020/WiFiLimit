@@ -7,7 +7,7 @@ import pg from 'pg';
 import {bootstrapStagingDatabase,validateStagingDbUrl,stagingHealth} from './staging-db.mjs';
 import {createScopedQuery} from './transport.mjs';
 import {createStagingIdentities} from './staging-auth.mjs';
-import {NEON_BRANCH_ID} from './staging-neon.mjs';
+import {NEON_BRANCH_ID,UNUSED_NEON_VARIABLES,DISABLED} from './staging-neon.mjs';
 const exec=promisify(execFile);
 const projectId='weathered-breeze-94627983';
 const projectName='wifilimit-staging-db';
@@ -86,7 +86,11 @@ async function main(){
   const {databases}=await api(branch+'/databases');
   check(databases?.some(d=>d.name===dbName&&d.owner_name==='neondb_owner'),'dedicated database absent');
   const current=JSON.parse(await cli(['functions','list','--branch',NEON_BRANCH_ID,'--output','json']));
-  check(Array.isArray(current)&&current.length===0,'refusing existing hosted functions');
+  check(Array.isArray(current)&&current.length===1&&current[0].slug===slug,'refusing unexpected hosted functions');
+  const oldUrl=new URL(current[0].invocation_url);
+  check(oldUrl.protocol==='https:'&&oldUrl.hostname.startsWith(NEON_BRANCH_ID+'-'+slug+'.')&&/\.aws\.neon\.tech$/i.test(oldUrl.hostname),'unexpected existing function URL');
+  const health=await fetch(oldUrl.origin+'/health',{redirect:'error',signal:AbortSignal.timeout(15000)});
+  check(health.status===503&&(await health.json()).ok===false,'refusing to repair a healthy or unexpected API');
   phase='database-provision';
   const raw=(await cli(['connection-string',NEON_BRANCH_ID,'--database-name',dbName,'--role-name','neondb_owner','--ssl','verify-full'])).trim();
   const admin=validateStagingDbUrl(raw);
@@ -97,9 +101,15 @@ async function main(){
   const adminDb=new pg.Client({connectionString:admin.toString(),ssl:{rejectUnauthorized:true},enableChannelBinding:true,connectionTimeoutMillis:15000});
   await adminDb.connect();
   try{
-    await bootstrapStagingDatabase(adminDb,password);
+    // The previous hosted deployment is unhealthy and the existing database
+    // already passed schema/role validation. Repair only if zero user records.
+    const state=(await adminDb.query("select current_database() as db,(select count(*)::int from family_private.account_roles) as actors,(select count(*)::int from family_private.child_profiles) as children,(select count(*)::int from public.family_links) as links")).rows[0];
+    check(state.db===dbName&&state.actors===0&&state.children===0&&state.links===0,'existing test data; refusing credential rotation');
+    const role=(await adminDb.query("select rolcanlogin,rolinherit,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole,pg_has_role('family_api','family_backend','member') as member from pg_roles where rolname='family_api'")).rows[0];
+    check(role?.rolcanlogin&&!role.rolinherit&&!role.rolsuper&&!role.rolbypassrls&&!role.rolcreatedb&&!role.rolcreaterole&&role.member,'unexpected runtime role');
+    await adminDb.query("alter role family_api password '"+password+"'");
   }finally{await adminDb.end();}
-  console.log('Dedicated database schema initialized.');
+  console.log('Dedicated empty staging database reconciled; scoped runtime credential rotated.');
   phase='database-health';
   const pool=new pg.Pool({connectionString:runtimeUrl,ssl:{rejectUnauthorized:true},enableChannelBinding:true,max:2,connectionTimeoutMillis:15000});
   try{
@@ -117,6 +127,7 @@ async function main(){
     FAMILY_STAGING_ENABLED:'true',FAMILY_BEHIND_TLS_PROXY:'true',FAMILY_STAGING_DATABASE_URL:runtimeUrl,
     FAMILY_STAGING_ACTORS_JSON:JSON.stringify(fixture.actors),FAMILY_STAGING_END_AT:fixture.endsAt
   };
+  for(const name of UNUSED_NEON_VARIABLES)secrets[name]=DISABLED;
   const args=['functions','deploy',slug,'--src','staging-neon.mjs','--branch',NEON_BRANCH_ID,'--wait'];
   for(const [name,value] of Object.entries(secrets))args.push('--env',name+'='+value);
   await cli(args);
