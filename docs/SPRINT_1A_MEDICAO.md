@@ -23,3 +23,11 @@
 Somente ativar um adaptador de bloqueio após essa medição e o encerramento serem validados no aparelho real. A categoria foreground service specialUse exige declaração e avaliação na Google Play antes de publicação comercial. Android com restrições de bateria pode parar o serviço. Não prometer medição de pacotes, proteção contra desinstalação ou restrição invisível.
 
 Referências oficiais: https://developer.android.com/develop/connectivity/network-ops/reading-network-state ; https://developer.android.com/develop/background-work/services/fgs/service-types .
+
+## Resultado técnico — 29/12/2026
+- Gradle 8.13 / JDK 17 / Android SDK 36: `testDebugUnitTest`, `assembleDebug` e `lintDebug` executados com sucesso.
+- 26 testes unitários, 0 falhas, 0 erros e 0 ignorados. Lint: 0 erros, 6 avisos de dependências e sugestões KTX.
+- APK de desenvolvimento `WiFiLimit-v0.2.0-alpha01-dev.apk`, versão 0.2.0-alpha01-dev, code 2, minSdk 26. Assinatura APK v2 verificada, mesmo certificado debug da alfa anterior.
+- SHA-256: `7ef1f5b581cd926e5d07934252558b2764993879c6f068ce8706a9615fe4e1fc`.
+- Código compilado: `26a7cdb81be593ba5bfdc36db35d09e1a9a47dcc`.
+- Testes físicos no Samsung pendentes. Bloqueio e pareamento remoto não implementados.
