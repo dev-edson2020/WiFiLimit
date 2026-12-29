@@ -1,0 +1,64 @@
+name: VPN local - cota e transição de rede em emulador
+
+on:
+  push:
+    branches: [qa/vpn-mobile]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-vpn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar emulador e servidor HTTP local descartável
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/probe-fixture"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
+          printf 'test fixture\n' > "$RUNNER_TEMP/probe-fixture/probe.txt"
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/probe-fixture" > "$RUNNER_TEMP/probe-http.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell svc wifi enable
+          adb shell svc data enable
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 600000
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Verificar cota automática, troca celular, retorno ao Wi-Fi e tempo extra
+        shell: bash
+        run: |
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.VpnMobileTransitionTest
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
+          totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals['tests'] >= 1 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          PY
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/emulator.log" || true
+          cat "$RUNNER_TEMP/probe-http.log" || true
+          find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -exec cat {} \; || true
