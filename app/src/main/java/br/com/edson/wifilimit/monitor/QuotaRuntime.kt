@@ -63,9 +63,10 @@ object QuotaRuntime {
     }
 
     @Synchronized fun stopped(message: String? = null) {
-        if (::prefs.isInitialized) checkpoint(true)
+        val stored = !::prefs.isInitialized || checkpoint(true)
         engine = engine.copy(previous = null)
-        _state.value = _state.value.copy(running = false, pending = false, message = message)
+        _state.value = _state.value.copy(running = false, pending = false,
+            message = if (stored) message else "Medição parada; não foi possível confirmar a gravação.")
     }
 
     @Synchronized fun note(message: String) {
@@ -84,15 +85,15 @@ object QuotaRuntime {
     @Synchronized fun setLimit(minutes: Int) {
         if (!::prefs.isInitialized || minutes !in 1..1440) return
         engine = QuotaEngine.setLimit(engine, minutes)
-        checkpoint(true)
-        _state.value = _state.value.copy(quota = engine.quota, message = "Limite salvo neste aparelho.")
+        val stored = checkpoint(true)
+        _state.value = _state.value.copy(quota = engine.quota, message = if (stored) "Limite salvo neste aparelho." else "Não foi possível confirmar a gravação do limite.")
     }
 
     @Synchronized fun addTime(minutes: Int) {
         if (!::prefs.isInitialized || minutes !in 1..1440) return
         engine = QuotaEngine.addExtra(engine, minutes)
-        checkpoint(true)
-        _state.value = _state.value.copy(quota = engine.quota, message = "Tempo adicional salvo neste aparelho.")
+        val stored = checkpoint(true)
+        _state.value = _state.value.copy(quota = engine.quota, message = if (stored) "Tempo adicional salvo neste aparelho." else "Não foi possível confirmar a gravação do tempo.")
     }
 
     private fun observeInternal(snapshot: NetworkSnapshot, running: Boolean) {
@@ -103,24 +104,24 @@ object QuotaRuntime {
             connection = snapshot.quotaConnection, screenInteractive = snapshot.screenInteractive,
             unlocked = snapshot.unlocked, enabled = running,
         ))
-        if (engine.quota.day != before || now - lastCheckpointMs >= 5_000L) checkpoint(false)
+        if (engine.quota.day != before || now - lastCheckpointMs >= 5_000L) {
+            if (!checkpoint(engine.quota.day != before)) _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação da cota.")
+        }
         _state.value = _state.value.copy(quota = engine.quota, network = snapshot)
     }
 
-    private fun checkpoint(force: Boolean) {
+    private fun checkpoint(force: Boolean): Boolean {
         val q = engine.quota
-        if (saved == q && !force) return
+        if (saved == q && !force) return true
         val edit = prefs.edit().putString("day", q.day.toString()).putInt("limit", q.limitMinutes)
             .putLong("used", q.usedMs).putInt("extra", q.extraMinutes)
         if (force) {
-            if (!edit.commit()) {
-                _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação do tempo.")
-                return
-            }
+            if (!edit.commit()) return false
         } else {
             edit.apply()
         }
         saved = q
         lastCheckpointMs = SystemClock.elapsedRealtime()
+        return true
     }
 }
