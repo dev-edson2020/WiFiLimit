@@ -18,6 +18,9 @@ data class MonitorState(
     val network: NetworkSnapshot = NetworkSnapshot(),
     val running: Boolean = false,
     val pending: Boolean = false,
+    val protectionArmed: Boolean = false,
+    val blocking: Boolean = false,
+    val blockError: String? = null,
     val message: String? = null,
 ) {
     val counting: Boolean get() = running && !quota.exhausted &&
@@ -56,18 +59,26 @@ object QuotaRuntime {
         return true
     }
 
-    @Synchronized fun started(context: Context) {
+    @Synchronized fun started(context: Context, protection: Boolean) {
         initialize(context)
         if (!_state.value.running) engine = engine.copy(previous = null)
-        _state.value = _state.value.copy(running = true, pending = false, message = null)
+        _state.value = _state.value.copy(running = true, pending = false, message = null, protectionArmed = protection, blocking = false, blockError = null)
         observeInternal(NetworkReader.read(context), true)
     }
 
     @Synchronized fun stopped(message: String? = null) {
         val stored = !::prefs.isInitialized || checkpoint(true)
         engine = engine.copy(previous = null)
-        _state.value = _state.value.copy(running = false, pending = false,
+        _state.value = _state.value.copy(running = false, pending = false, protectionArmed = false, blocking = false, blockError = null,
             message = if (stored) message else "Medição parada; não foi possível confirmar a gravação.")
+    }
+
+    @Synchronized fun blockApplied(on: Boolean) {
+        _state.value = _state.value.copy(blocking = on)
+    }
+
+    @Synchronized fun disarmProtection(message: String) {
+        _state.value = _state.value.copy(protectionArmed = false, blocking = false, blockError = message)
     }
 
     @Synchronized fun note(message: String) {

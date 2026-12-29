@@ -35,7 +35,7 @@ fun DashboardScreen(
     toggleTheme: () -> Unit,
     onLimit: (Int) -> Unit,
     onExtra: () -> Unit,
-    onStart: () -> Unit,
+    onStart: (Boolean) -> Unit,
     onStop: () -> Unit,
     onReset: () -> Unit,
     onOneMinute: () -> Unit,
@@ -44,11 +44,13 @@ fun DashboardScreen(
     val q = state.quota
     val monitor = state.monitor
     var dialog by remember { mutableStateOf(false) }
+    var disclosure by remember { mutableStateOf(false) }
     var proposed by remember { mutableStateOf(q.limitMinutes.toString()) }
     val colors = MaterialTheme.colorScheme
     val status = when {
-        monitor.pending -> "Iniciando medição"
-        !monitor.running -> "Medição desativada"
+        monitor.pending -> "Iniciando controle"
+        !monitor.running -> "Controle desativado"
+        monitor.blocking -> "Wi-Fi bloqueado"
         q.exhausted -> "Limite atingido"
         monitor.counting -> "Contando Wi-Fi ativo"
         else -> "Medição pausada"
@@ -69,9 +71,10 @@ fun DashboardScreen(
             }
             Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("MEDIÇÃO REAL • VERSÃO DE DESENVOLVIMENTO", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = colors.tertiary)
-                    Text("Conta o uso do Wi-Fi com a tela ligada e desbloqueada. Ainda não bloqueia a internet.", style = MaterialTheme.typography.bodyMedium)
+                    Text("CONTROLE LOCAL • VERSÃO DE DESENVOLVIMENTO", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = colors.tertiary)
+                    Text("Conta o uso do Wi-Fi com a tela desbloqueada e pode bloquear o acesso ao atingir a cota. Teste no seu aparelho.", style = MaterialTheme.typography.bodyMedium)
                     monitor.message?.let { Text(it, color = colors.primary, style = MaterialTheme.typography.bodySmall) }
+                    monitor.blockError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
                 }
             }
             Text("Meu tempo de Wi-Fi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -94,11 +97,11 @@ fun DashboardScreen(
                     }
                     Text("Usado: " + duration(q.usedMs) + " de " + duration(q.budgetMs), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Button(
-                        onClick = if (monitor.running) onStop else onStart,
+                        onClick = { if (monitor.running) onStop() else disclosure = true },
                         enabled = !monitor.pending,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp)
-                    ) { Text(if (monitor.running) "Parar medição" else if (monitor.pending) "Iniciando..." else "Iniciar medição") }
+                    ) { Text(if (monitor.running) "Parar controle" else if (monitor.pending) "Iniciando..." else "Iniciar controle") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Limite diário") }
                         OutlinedButton(onClick = onExtra, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+15 min") }
@@ -111,8 +114,11 @@ fun DashboardScreen(
                         }
                         Text("Uso interno: zera também os minutos extras. Teste 1 min altera a cota para 1 minuto.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (q.exhausted) Text("Cota esgotada. A internet continua liberada nesta versão.", color = colors.error, fontSize = 13.sp)
-                    Text("Medição transparente; você pode parar pelo aplicativo ou notificação.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    if (monitor.blocking) Text("Cota esgotada. VPN local ativa. Pare o controle ou adicione tempo para liberar.", color = colors.error, fontSize = 13.sp)
+                    else if (q.exhausted && monitor.protectionArmed) Text("Cota esgotada. Bloqueio depende de Wi-Fi validado.", color = colors.error, fontSize = 13.sp)
+                    else if (q.exhausted) Text("Cota esgotada. O bloqueio está desativado.", color = colors.error, fontSize = 13.sp)
+                    if (monitor.running && !q.exhausted) Text(if (monitor.protectionArmed) "Bloqueio automático preparado." else "Somente medição; sem bloqueio.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text("Pare pelo aplicativo ou notificação. Se necessário, desconecte a VPN nas configurações do Android.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Text("Informações da rede", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -133,6 +139,19 @@ fun DashboardScreen(
             Text("A medição é uma estimativa de tempo ativo da tela, não grava sites, mensagens ou tráfego. Dados móveis e VPN externa ficam fora da cota.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
+    if (disclosure) {
+        AlertDialog(
+            onDismissRequest = { disclosure = false },
+            title = { Text("Autorizar controle de Wi-Fi") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Quando o tempo acabar, o WiFi Limit usa uma VPN local para interromper conexões neste aparelho enquanto o Wi-Fi estiver ativo.")
+                Text("Não há servidor remoto, inspeção, registro ou envio de tráfego. A VPN pode também interromper acesso à rede local e será liberada quando o controle parar ou o Wi-Fi deixar de ser a rede padrão.")
+                Text("Teste primeiro no seu próprio aparelho. Não use VPN sempre ativa. Você pode parar a qualquer momento na notificação ou nas configurações do Android.", style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { disclosure = false; onStart(true) }) { Text("Autorizar e iniciar") } },
+            dismissButton = { TextButton(onClick = { disclosure = false; onStart(false) }) { Text("Somente medir") } }
+        )
+    }
     if (dialog) {
         val valid = proposed.toIntOrNull()?.takeIf { it in 1..1440 }
         AlertDialog(onDismissRequest = { dialog = false }, title = { Text("Limite diário") },
@@ -140,7 +159,7 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = proposed, onValueChange = { proposed = it.filter(Char::isDigit).take(4) },
                         label = { Text("Minutos por dia") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. PIN e bloqueio serão integrados após validação.", style = MaterialTheme.typography.bodySmall)
+                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. PIN do responsável será integrado após validação.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(onLimit); dialog = false }) { Text("Salvar") } },

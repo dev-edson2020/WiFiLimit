@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.os.PowerManager
 import br.com.edson.wifilimit.domain.Connection
 import br.com.edson.wifilimit.domain.MeasurementPolicy
@@ -11,6 +12,7 @@ import java.net.Inet4Address
 
 data class NetworkSnapshot(
     val connection: Connection = Connection.UNKNOWN,
+    val activeNetwork: Network? = null,
     val validated: Boolean = false,
     val vpn: Boolean = false,
     val localIp: String? = null,
@@ -60,6 +62,7 @@ object NetworkReader {
             if (active != cm.activeNetwork) return base
             base.copy(
                 connection = connection,
+                activeNetwork = active,
                 validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
                 vpn = vpn,
                 localIp = ip.takeIf { connection == Connection.WIFI && !vpn },

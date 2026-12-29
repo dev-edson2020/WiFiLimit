@@ -1,6 +1,8 @@
 package br.com.edson.wifilimit
 
 import android.Manifest
+import android.app.Activity
+import android.net.VpnService
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,6 +17,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -22,6 +27,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.edson.wifilimit.domain.MeasurementPolicy
+import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.ui.dashboard.DashboardScreen
 import br.com.edson.wifilimit.ui.dashboard.DashboardViewModel
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
@@ -35,8 +41,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: DashboardViewModel = viewModel()
             val state by vm.ui.collectAsStateWithLifecycle()
+            var requestedProtection by rememberSaveable { mutableStateOf(false) }
+            val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                if (result.resultCode == Activity.RESULT_OK) vm.startMonitor(true) else vm.vpnDenied()
+            }
+            fun continueStart(protection: Boolean) {
+                if (!protection) { vm.startMonitor(false); return }
+                if (NetworkReader.read(this@MainActivity).vpn) {
+                    Toast.makeText(this@MainActivity, "Desconecte a outra VPN antes de iniciar o controle.", Toast.LENGTH_LONG).show()
+                    return
+                }
+                try {
+                    val request = VpnService.prepare(this@MainActivity)
+                    if (request == null) vm.startMonitor(true) else vpnPermission.launch(request)
+                } catch (_: Exception) { vm.vpnDenied() }
+            }
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                if (granted) vm.startMonitor() else vm.permissionDenied()
+                if (granted) continueStart(requestedProtection) else vm.permissionDenied()
             }
             LaunchedEffect(vm) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -54,11 +75,12 @@ class MainActivity : ComponentActivity() {
                     state = state, toggleTheme = vm::toggleTheme, onLimit = vm::setLimit,
                     onExtra = vm::addExtra, onStop = vm::stopMonitor,
                     onReset = vm::resetCounter, onOneMinute = vm::prepareOneMinute,
-                    onStart = {
+                    onStart = { protection ->
+                        requestedProtection = protection
                         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                                 this, Manifest.permission.POST_NOTIFICATIONS
                             ) != PackageManager.PERMISSION_GRANTED
-                        ) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.startMonitor()
+                        ) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else continueStart(protection)
                     },
                     onOpenRouter = { ip ->
                         if (MeasurementPolicy.privateRouterIpv4(ip)) {
