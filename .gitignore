@@ -24,3 +24,5 @@ referencias/*.zip
 !/backend/family/.env.example
 /backend/family/*.pem
 /backend/family/*.key
+
+/tests/router/node_modules/

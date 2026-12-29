@@ -7,6 +7,18 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import android.content.ComponentName
+import android.security.NetworkSecurityPolicy
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -67,10 +79,14 @@ class RemoteLabTest {
             fun visible(text: String) = ui.wait(Until.findObject(By.text(text)), 10_000)
                 ?: error("Missing mode UI: $text")
             visible("Como deseja usar?")
-            visible("Preparar roteador").click()
-            visible("Integração em preparação")
+            visible("Detectar roteador").click()
+            visible("Roteador da rede atual")
             visible("Atualizar rede")
             assertFalse(ui.hasObject(By.text("Pausar Wi-Fi")))
+            val adapter = visible("Controlar roteador ZTE")
+            // Default emulator gateway is not the supported legacy address.
+            assertFalse(adapter.isEnabled)
+
             ui.pressBack()
             visible("Controle familiar").click()
             visible("Acesso de teste")
@@ -82,6 +98,82 @@ class RemoteLabTest {
             theme.click()
             assertNotNull(ui.wait(Until.findObject(By.desc("Ativar tema escuro")), 10_000))
             visible("Controle familiar")
+        }
+    }
+
+    @Test fun routerFixtureExercisesRealWebViewAndScopedCleartext() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val target = instrument.targetContext
+        val policy = NetworkSecurityPolicy.getInstance()
+        assertTrue(policy.isCleartextTrafficPermitted("192.168.1.1"))
+        assertFalse(policy.isCleartextTrafficPermitted("192.168.0.1"))
+        assertFalse(policy.isCleartextTrafficPermitted("example.invalid"))
+        val router = target.packageManager.getActivityInfo(ComponentName(target.packageName,
+            "br.com.edson.wifilimit.router.RouterActivity"), 0)
+        assertFalse(router.exported)
+        assertTrue(router.processName.endsWith(":router"))
+        val source = target.assets.open("router/zte_f670l.js").bufferedReader().use { it.readText() }
+        val html = instrument.context.assets.open("zte-fixture.html").bufferedReader().use { it.readText() }
+        val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            val ready = CountDownLatch(1)
+            lateinit var web: WebView
+            scenario.onActivity { activity ->
+                web = WebView(activity)
+                web.settings.javaScriptEnabled = true
+                web.settings.allowFileAccess = false
+                web.settings.allowContentAccess = false
+                web.webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                        WebResourceResponse("text/plain","UTF-8",403,"Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()))
+                    override fun onPageFinished(view: WebView, url: String) { ready.countDown() }
+                }
+                activity.addContentView(web, ViewGroup.LayoutParams(-1,-1))
+                // Synthetic inline page, never connects to the private gateway.
+                web.loadDataWithBaseURL("http://192.168.1.1/",html,"text/html","UTF-8",null)
+            }
+            assertTrue("Fixture page must load",ready.await(15,TimeUnit.SECONDS))
+            fun eval(script: String): String {
+                val result = AtomicReference<String>()
+                val done = CountDownLatch(1)
+                scenario.onActivity { web.evaluateJavascript(script) { value -> result.set(value);done.countDown() } }
+                assertTrue("WebView callback required",done.await(10,TimeUnit.SECONDS))
+                return requireNotNull(result.get())
+            }
+            fun read(args: String = "0") = JSONObject(eval("$source($args)"))
+            try {
+                assertEquals("login",read().getString("tipo"))
+                val capture = read("0,null,null,0,{mode:'capture'}")
+                assertEquals("login_capturado",capture.getString("tipo"))
+                assertEquals("senha-ficticia",capture.getString("senha"))
+                assertEquals("login_enviado",read("0,null,null,0,{mode:'submit',usuario:'adulto-ficticio',senha:'senha-ficticia',auto:false}").getString("tipo"))
+                val before = read().getJSONArray("regras")
+                assertEquals(2,before.length())
+                val ref = before.getJSONObject(0).getString("ref")
+                assertTrue(ref.isNotEmpty())
+                fun action(phase: String, expected: String) = read("0,"+JSONObject()
+                    .put("ref",ref).put("esperado",expected).put("fase",phase).toString())
+                assertEquals("aberto",action("abrir","desligado").getString("tipo"))
+                assertEquals("pronto",action("pronto","desligado").getString("tipo"))
+                assertEquals("enviado",action("aplicar","desligado").getString("tipo"))
+                assertEquals("mudou",action("aplicar","desligado").getString("tipo"))
+                assertEquals("1",eval("applies"))
+                eval("panel(8); true")
+                val after=read().getJSONArray("regras")
+                assertEquals(ref,after.getJSONObject(0).getString("ref"))
+                assertEquals("ligado",after.getJSONObject(0).getString("estado"))
+                assertEquals("desligado",after.getJSONObject(1).getString("estado"))
+                assertEquals("enviado",action("aplicar","ligado").getString("tipo"))
+                eval("panel(9); true")
+                assertEquals("desligado",read().getJSONArray("regras").getJSONObject(0).getString("estado"))
+                assertEquals("2",eval("applies"))
+            } finally {
+                scenario.onActivity {
+                    (web.parent as? ViewGroup)?.removeView(web)
+                    web.destroy()
+                }
+            }
         }
     }
 

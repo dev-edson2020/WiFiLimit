@@ -33,6 +33,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import br.com.edson.wifilimit.R
+import br.com.edson.wifilimit.router.RouterActivity
+import br.com.edson.wifilimit.router.RouterScope
 import br.com.edson.wifilimit.domain.WeeklySchedule
 import br.com.edson.wifilimit.ui.dashboard.QuotaRing
 import br.com.edson.wifilimit.family.*
@@ -86,8 +88,8 @@ class StagingActivity : ComponentActivity() {
         var claimPending by remember { mutableStateOf(false) }
         var editLink by remember { mutableStateOf<UUID?>(null) }
         var profileDialog by remember { mutableStateOf(false) }
-        BackHandler(enabled = role == null && entryMode != EntryMode.CHOOSE) {
-            entryMode = EntryMode.CHOOSE
+        BackHandler(enabled = (role == null && entryMode != EntryMode.CHOOSE) || (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER)) {
+            entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE
         }
         var token by remember { mutableStateOf("") }
         var consent by remember { mutableStateOf(false) }
@@ -208,7 +210,7 @@ class StagingActivity : ComponentActivity() {
                 Text("Como deseja usar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 LabModeCard(R.drawable.ic_pure_router, "Wi-Fi de casa",
                     "Gerencie o roteador compatível, sem instalar nos outros aparelhos.",
-                    "Preparar roteador") {
+                    "Detectar roteador") {
                     gateway = NetworkReader.read(this@StagingActivity).routerAddress
                     entryMode = EntryMode.ROUTER
                 }
@@ -216,14 +218,22 @@ class StagingActivity : ComponentActivity() {
                     "Limite diário e controle familiar dentro ou fora de casa.", "Controle familiar") {
                     entryMode = EntryMode.FAMILY
                 }
-            } else if (role == null && entryMode == EntryMode.ROUTER) {
+            } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {
                 Text("Wi-Fi de casa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Roteador da rede atual", style = MaterialTheme.typography.titleMedium)
                         Text(gateway ?: "Conecte-se ao Wi-Fi de casa", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        LabStatePill("Integração em preparação", StateTone.NEUTRAL)
-                        Text("A detecção do endereço não confirma compatibilidade. O bloqueio pelo roteador ainda não está disponível nesta versão.")
+                        val candidate = RouterScope.supportsCandidate(gateway)
+                        LabStatePill(if (gateway == null) "Sem roteador detectado" else "Modelo a confirmar", StateTone.NEUTRAL)
+                        Text(if (candidate) "Adaptador inicial: ZTE F670L. O firmware será verificado no painel após o login."
+                            else "O endereço foi consultado. Outros modelos precisam de adaptador específico.")
+                        Button(enabled = candidate, modifier = Modifier.fillMaxWidth(), onClick = {
+                            val current = NetworkReader.read(this@StagingActivity).routerAddress
+                            if (current == gateway && RouterScope.supportsCandidate(current)) {
+                                startActivity(Intent(this@StagingActivity, RouterActivity::class.java).putExtra("dark", dark))
+                            } else { gateway = current; notice = "A rede mudou. Atualize a consulta." }
+                        }) { Text("Controlar roteador ZTE") }
                         OutlinedButton(onClick = { gateway = NetworkReader.read(this@StagingActivity).routerAddress },
                             modifier = Modifier.fillMaxWidth()) { Text("Atualizar rede") }
                         OutlinedButton(enabled = gateway != null, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -236,7 +246,7 @@ class StagingActivity : ComponentActivity() {
                     }
                 }
                 Text(notice, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { entryMode = EntryMode.CHOOSE }) { Text("Voltar") }
+                TextButton(onClick = { entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE }) { Text("Voltar") }
             } else if (role == null) {
                 Text(notice, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { token = ""; consent = false; entryMode = EntryMode.CHOOSE }) { Text("Voltar") }
@@ -272,6 +282,10 @@ class StagingActivity : ComponentActivity() {
                 if (!fresh) Text("Aguardando consulta atualizada.")
                 if (role == FamilyRole.PARENT) {
                     Text("${links.size} aparelho(s) vinculado(s)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        gateway = NetworkReader.read(this@StagingActivity).routerAddress
+                        entryMode = EntryMode.ROUTER
+                    }) { Text("Wi-Fi de casa") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = fresh && !busy && children.size < 10, modifier = Modifier.weight(1f),
                             onClick = { profileDialog = true }) { Text("+ Perfil") }

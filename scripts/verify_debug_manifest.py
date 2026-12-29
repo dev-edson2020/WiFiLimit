@@ -33,7 +33,12 @@ allowed = {
     expected + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 if args.staging:
-    allowed.add("android.permission.INTERNET")
+    allowed.update({
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+    })
 assert permissions <= allowed, "Unexpected packaged permissions: " + ", ".join(sorted(permissions - allowed))
 assert ("android.permission.INTERNET" in permissions) == args.staging, "Unexpected Internet permission"
 assert "android.permission.ACCESS_NETWORK_STATE" in permissions
@@ -43,9 +48,19 @@ assert "android.permission.POST_NOTIFICATIONS" in permissions
 manifest = aapt("dump", "xmltree", str(args.apk), "AndroidManifest.xml")
 if args.staging:
     assert "StagingActivity" in manifest and "MainActivity" not in manifest, "Staging must have isolated launcher"
-    assert re.search(r"android:usesCleartextTraffic[^\n]*=\(type 0x12\)0x0", manifest), "Cleartext must be disabled"
+    assert re.search(r"android:usesCleartextTraffic[^\n]*=\(type 0x12\)0x0", manifest), "Cleartext defaults to disabled"
+    assert "android:networkSecurityConfig" in manifest, "Local router exception missing"
+    assert "RouterActivity" in manifest and '":router"' in manifest, "Router must run in an isolated, internal activity"
+    router_activities = [m.group(0) for m in re.finditer(r"E: activity[^\n]*\n(?:[ ]+A:[^\n]*\n)*", manifest) if "RouterActivity" in m.group(0)]
+    assert len(router_activities) == 1 and re.search(r"android:exported[^\n]*=\(type 0x12\)0x0", router_activities[0]), "Router activity must not be exported"
+    cfg = aapt("dump", "xmltree", str(args.apk), "res/xml/router_network_security.xml")
+    assert len(re.findall(r"^\s*E: domain(?:\s|\()", cfg, re.MULTILINE)) == 1, "Exactly one cleartext host"
+    assert re.search(r'C: "192\.168\.1\.1"', cfg), "Router exception must be the exact private IP"
+    assert re.search(r"E: base-config[^\n]*\n\s*A: cleartextTrafficPermitted[^\n]*=\(type 0x12\)0x0", cfg), "Other cleartext traffic must be disabled"
+    assert re.search(r"E: domain-config[^\n]*\n\s*A: cleartextTrafficPermitted[^\n]*=\(type 0x12\)0xffffffff", cfg), "Router exception missing"
+    assert re.search(r"A: includeSubdomains[^\n]*=\(type 0x12\)0x0", cfg), "Subdomains not allowed"
 else:
-    assert "StagingActivity" not in manifest, "Staging launcher leaked into local APK"
+    assert "StagingActivity" not in manifest and "RouterActivity" not in manifest, "Staging components leaked into local APK"
 assert "LoopbackProbeActivity" not in manifest, "Test-only probe leaked into release APK"
 assert "android.permission.BIND_VPN_SERVICE" in manifest, "VPN service not protected by system permission"
 assert "android.net.VpnService.SUPPORTS_ALWAYS_ON" in manifest, "Explicit always-on opt-out missing"

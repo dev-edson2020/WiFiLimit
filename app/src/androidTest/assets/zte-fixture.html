@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Fixture local</title></head><body>
+<footer id="page_footer">F670L V9.0.11P3N10</footer>
+<form id="login" action="/original">
+<input type="text" id="user" value="adulto-ficticio"><input type="password" id="secret" value="senha-ficticia">
+<button type="submit">Entrar</button></form>
+<script>
+let saved=false, applies=0;
+const group=(n,name,unit,on)=>{
+  const id=k=>k+':'+n;
+  const parts=['02','00','00','00','00',unit].map((v,j)=>'<input id="'+id('sub_ChildId'+j)+'" value="'+v+'">').join('');
+  const days=['EveryDay','Time_Day_Su','Time_Day_M','Time_Day_T','Time_Day_We','Time_Day_Th','Time_Day_Fri','Time_Day_Sa'].map(k=>'<input type="checkbox" id="'+id(k)+'" checked>').join('');
+  const times=['StartHour','StartMin','EndHour','EndMin'].map(k=>'<select id="'+id(k)+'"><option>01</option><option>02</option></select>').join('');
+  return '<div class="form_content"><div id="'+id('topLine_ParentCtrl')+'"><span id="'+id('instName_ParentCtrl')+'">'+name+'</span>'+
+  '<input type="radio" name="pair'+n+'" id="'+id('Enable1:ParentCtrl')+'" '+(on?'checked':'')+'><input type="radio" name="pair'+n+'" id="'+id('Enable0:ParentCtrl')+'" '+(!on?'checked':'')+'></div>'+
+  '<div id="'+id('changeArea_MACFilter')+'"><input id="'+id('Name:ParentCtrl')+'" value="'+name+'">'+parts+days+times+
+  '<select id="'+id('FilterMode')+'"><option>Banir Acesso à Internet</option></select>'+
+  '<input type="button" value="Aplicar" id="'+id('Btn_apply_ParentCtrl')+'"></div></div>';
+};
+function panel(index=1){
+ document.body.innerHTML='<footer id="page_footer">F670L V9.0.11P3N10</footer><button id="LogOffLnk">Sair</button><h1 id="ParentCtrlBar">Controles dos Pais</h1><div id="ParentCtrl_container">'+
+ group(index,'Perfil fictício','01',saved)+group(2,'Outro perfil','02',false)+'</div>';
+ document.getElementById('Btn_apply_ParentCtrl:'+index).onclick=()=>{
+  applies++; saved=document.getElementById('Enable1:ParentCtrl:'+index).checked;
+ };
+}
+document.getElementById('login').onsubmit=e=>{e.preventDefault();panel();};
+</script></body></html>

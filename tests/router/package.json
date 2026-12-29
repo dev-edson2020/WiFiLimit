@@ -1,0 +1,8 @@
+{
+  "name": "wifilimit-router-fixtures",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Synthetic local ZTE DOM fixtures; no real credentials or router access.",
+  "scripts": { "test": "cd ../.. && node --test tests/router/zte_f670l.test.cjs" },
+  "devDependencies": { "jsdom": "24.1.3" }
+}

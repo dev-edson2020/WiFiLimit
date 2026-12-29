@@ -2,7 +2,7 @@ name: Verificação do WiFi Limit
 
 on:
   push:
-    branches: [main, qa/family-android, qa/remote-android-lab, qa/family-mode-ui]
+    branches: [main, qa/family-android, qa/remote-android-lab, qa/family-mode-ui, qa/router-native]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -69,6 +69,33 @@ jobs:
           node-version: '24'
       - name: Testar banco e API locais
         working-directory: backend/family
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+
+  router-fixtures:
+    name: Roteador - autenticação, identidade e transação
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Sessão e escopo do adaptador
+        run: |
+          mkdir -p /tmp/wifi-router-test
+          javac -d /tmp/wifi-router-test app/src/staging/java/br/com/edson/wifilimit/router/{Session,RouterScope}.java tests/router/{SessionTest,RouterScopeTest}.java
+          java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.SessionTest
+          java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.RouterScopeTest
+      - name: DOM sintético do ZTE
+        working-directory: tests/router
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test

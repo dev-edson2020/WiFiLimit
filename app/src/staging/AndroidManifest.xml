@@ -1,7 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Optional, requested only when the adult explicitly chooses encrypted router login storage. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application android:label="WiFi Limit · Laboratório" android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/router_network_security"
         tools:replace="android:label">
         <activity android:name=".MainActivity" tools:node="remove" />
         <activity android:name=".staging.StagingActivity" android:exported="true">
@@ -10,6 +15,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".router.RouterActivity" android:exported="false"
+            android:process=":router" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".monitor.WifiUsageService" android:exported="true"
             android:permission="android.permission.BIND_VPN_SERVICE" android:stopWithTask="false"
             android:foregroundServiceType="specialUse" tools:node="replace">
