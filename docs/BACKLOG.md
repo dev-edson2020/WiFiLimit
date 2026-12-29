@@ -7,7 +7,7 @@
 ## Sprint 1 — Núcleo local
 - [x] Cota persistente, observação de acesso Wi-Fi, tela e ciclo de vida.
 - [x] VPN local consentida, serviço visível, liberação por parada e falha segura.
-- [x] PIN do responsável, verificador local, autenticação por ação e limitação de tentativas.
+- [x] PIN do responsável, verificador local, sessão única do responsável e limitação de tentativas.
 - [x] Relato de Edson: medição de 1 minuto e teste de bloqueio/liberação no Samsung.
 - [ ] Gate físico: repetir VPN/4G/5G, perda do Wi-Fi, revogação, meia-noite e reinício na versão consolidada.
 

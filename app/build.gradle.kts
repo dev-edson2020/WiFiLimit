@@ -10,8 +10,8 @@ android {
         applicationId = "br.com.edson.wifilimit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.7.0-alpha01"
+        versionCode = 10
+        versionName = "0.7.1-alpha01"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

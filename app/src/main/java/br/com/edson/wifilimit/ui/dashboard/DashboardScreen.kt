@@ -200,7 +200,7 @@ fun DashboardScreen(
                                     else if (monitor.restriction != null && monitor.protectionArmed) Text("Restrição solicitada. Bloqueio depende de Wi-Fi validado.", color = colors.error, fontSize = 13.sp)
                                     else if (monitor.restriction != null) Text("Há uma restrição aplicável, mas o bloqueio está desativado.", color = colors.error, fontSize = 13.sp)
                                     if (monitor.running && monitor.restriction == null) Text(if (monitor.protectionArmed) "Bloqueio automático preparado." else "Somente medição; sem bloqueio.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                    Text(if (state.pinConfigured) "Para parar, abra o aplicativo e confirme o PIN. Em emergência, desconecte a VPN nas configurações do Android." else "Pare pelo aplicativo ou notificação. Se necessário, desconecte a VPN nas configurações do Android.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                    Text(if (state.pinConfigured) "Para parar, acesse a área do responsável. Em emergência, desconecte a VPN nas configurações do Android." else "Pare pelo aplicativo ou notificação. Se necessário, desconecte a VPN nas configurações do Android.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
@@ -275,7 +275,7 @@ fun DashboardScreen(
                                 colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("PIN do responsável", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                    Text(if (state.pinConfigured) "Protegido: as alterações de limite, tempo extra, teste e parada exigem seu PIN."
+                                    Text(if (state.pinConfigured) "Protegido: informe o PIN uma vez ao entrar na área do responsável."
                                          else "Configure um PIN de 6 números para proteger os ajustes do controle.",
                                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                     if (state.pinConfigured) {
@@ -297,7 +297,7 @@ fun DashboardScreen(
                                     Text("Este aparelho é monitorado localmente. Não há conta, servidor ou pareamento remoto conectado nesta alfa.")
                                     HorizontalDivider()
                                     Text("Modo supervisionado neste aparelho", fontWeight = FontWeight.SemiBold)
-                                    Text("Tela simples com tempo restante e acesso à área responsável mediante PIN. O controle atual é mantido; iniciar e parar continuam exigindo autorização.")
+                                    Text("Tela simples com tempo restante. Ao sair da área do responsável, os controles ficam protegidos novamente. A área também bloqueia após 30 segundos fora do app.")
                                     Button(onClick = { onSupervisedMode(true) }, enabled = state.pinConfigured,
                                         modifier = Modifier.fillMaxWidth()) { Text("Ativar modo supervisionado") }
                                     if (!state.pinConfigured) Text("Configure o PIN do responsável primeiro.", color = colors.onSurfaceVariant,
@@ -360,7 +360,7 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = proposed, onValueChange = { proposed = it.filter(Char::isDigit).take(4) },
                         label = { Text("Minutos por dia") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. O PIN será solicitado ao salvar se estiver configurado.", style = MaterialTheme.typography.bodySmall)
+                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. ", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(onLimit); dialog = false }) { Text("Salvar") } },
@@ -376,7 +376,7 @@ private fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Uni
     AlertDialog(
         onDismissRequest = { if (!prompt.busy) onCancel() },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text(if (create) "Definir PIN do responsável" else "Confirme seu PIN") },
+        title = { Text(if (create) "Definir PIN do responsável" else "Entre com seu PIN") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (create) "Escolha 6 números e confirme. Guarde o PIN: não há recuperação online nesta versão." else prompt.label)
@@ -404,7 +404,7 @@ private fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Uni
                     pin = ""
                     repeated = ""
                     onSubmit(first, second)
-                }) { Text(if (create) "Salvar PIN" else "Confirmar") }
+                }) { Text(if (create) "Salvar PIN" else "Entrar") }
         },
         dismissButton = { TextButton(enabled = !prompt.busy, onClick = onCancel) { Text("Cancelar") } }
     )

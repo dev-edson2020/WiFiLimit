@@ -12,10 +12,10 @@ Aplicativo Android em desenvolvimento para controle do tempo de internet na fam�
 
 - Cota diária acumulada, com tela ligada e desbloqueada, Wi-Fi padrão validado e controle em execução; dados móveis ficam fora da medição.
 - Bloqueio local por VPN consentida pelo Android, liberação ao parar e prioridade de segurança quando a rede deixa de ser Wi-Fi.
-- PIN do responsável: seis dígitos, proteção das ações, verificador derivado e limite de tentativas.
+- PIN do responsável: seis dígitos, sessão única da área responsável, verificador derivado e limite de tentativas.
 - Pausa manual e agendamento semanal, inclusive intervalos que atravessam a meia-noite.
 - Navegação nativa: Início, Limites, Rede e Ajustes; temas claro/escuro e histórico local de sete dias.
-- Modo supervisionado local com tela simples de tempo e retorno à área responsável por PIN; aviso quando restam até cinco minutos.
+- Modo supervisionado local com tela simples de tempo e retorno à área responsável por PIN (uma vez por sessão, bloqueio manual e após 30 s fora do app); aviso quando restam até cinco minutos.
 - Modo familiar: contrato, API, banco e cliente preparados e testados localmente. **O pareamento remoto não está em produção**.
 
 A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor em uma alfa anterior em Samsung. A troca para dados móveis, os horários e as demais funções da versão atual ainda exigem testes físicos. Não use este APK em aparelhos de filhos/clientes antes de confirmar esses fluxos.
