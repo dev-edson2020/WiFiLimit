@@ -220,10 +220,10 @@ class StagingActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LabHeader(dark, toggleTheme)
-            Text("Laboratório fechado • Android", color = MaterialTheme.colorScheme.secondary,
+            Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium)
             if (role == null && entryMode == EntryMode.CHOOSE) {
-                Text("Como deseja usar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Controle seu Wi-Fi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 LabModeCard(R.drawable.ic_pure_wifi_home, "Meu Wi-Fi",
                     "Gerencie o roteador compatível, sem instalar nos outros aparelhos.",
                     "Detectar roteador") {
@@ -254,7 +254,7 @@ class StagingActivity : ComponentActivity() {
                     }
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {
-                Text("Meu Wi-Fi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Meu Wi-Fi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Roteador da rede atual", style = MaterialTheme.typography.titleMedium)

@@ -91,7 +91,7 @@ class FamilyAccessTest {
                 button().assertIsNotEnabled()
                 compose.onNodeWithText("Voltar").assertDoesNotExist()
                 scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
-                compose.onNodeWithText("Como deseja usar?").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Controle seu Wi-Fi").performScrollTo().assertIsDisplayed()
                 compose.waitForIdle()
                 protected(false)
             }

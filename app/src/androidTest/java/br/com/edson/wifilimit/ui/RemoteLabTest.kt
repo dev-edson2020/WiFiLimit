@@ -78,7 +78,7 @@ class RemoteLabTest {
         ActivityScenario.launch<Activity>(launcher).use {
             fun visible(text: String) = ui.wait(Until.findObject(By.text(text)), 10_000)
                 ?: error("Missing mode UI: $text")
-            visible("Como deseja usar?")
+            visible("Controle seu Wi-Fi")
             visible("Meu Wi-Fi")
             visible("Detectar roteador").click()
             visible("Meu Wi-Fi")
@@ -99,7 +99,7 @@ class RemoteLabTest {
             visible("Acesso de teste")
             visible("Credencial temporária")
             ui.pressBack()
-            visible("Como deseja usar?")
+            visible("Controle seu Wi-Fi")
             val theme = ui.wait(Until.findObject(By.desc("Ativar tema claro")), 10_000)
                 ?: error("Theme toggle absent")
             theme.click()
