@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -80,6 +81,11 @@ class StagingActivity : ComponentActivity() {
         QuotaRuntime.initialize(this)
         setContent {
             var dark by remember { mutableStateOf(true) }
+            val lightSystemBars=!dark
+            SideEffect {
+                WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBar=lightSystemBars
+                WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBar=lightSystemBars
+            }
             WiFiLimitTheme(dark) {
                 Surface(Modifier.fillMaxSize()) {
                     LabScreen(dark, { dark = !dark })
@@ -102,6 +108,7 @@ class StagingActivity : ComponentActivity() {
         var token by remember { mutableStateOf("") }
         var tokenFocused by remember { mutableStateOf(false) }
         var consent by remember { mutableStateOf(false) }
+        var testDataDialog by remember { mutableStateOf(false) }
         var pairingConsent by remember { mutableStateOf(false) }
         var code by remember { mutableStateOf("") }
         var codeFocused by remember { mutableStateOf(false) }
@@ -121,7 +128,7 @@ class StagingActivity : ComponentActivity() {
         }
         BackHandler(enabled = (role == null && entryMode != EntryMode.CHOOSE) || (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER)) {
             if (!busy) {
-                if (role==null) { token=""; tokenFocused=false; consent=false }
+                if (role==null) { token=""; tokenFocused=false; consent=false; testDataDialog=false }
                 entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE
             }
         }
@@ -359,8 +366,12 @@ class StagingActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                 horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                 Checkbox(consent,{consent=it},enabled=!busy,modifier=Modifier.testTag("family_login_consent"))
-                                Text("Aceito usar perfis fictícios. Apenas regras, consumo e estado serão enviados.",
+                                Text("Aceito testar com perfis fictícios.",
                                     Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                                IconButton(onClick={testDataDialog=true}) {
+                                    Icon(painterResource(R.drawable.ic_pure_info),"Dados do teste",
+                                        Modifier.size(20.dp),tint=colors.secondary)
+                                }
                             }
                             PureActionButton("Entrar",icon=null,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("family_login_primary"),
@@ -581,6 +592,11 @@ class StagingActivity : ComponentActivity() {
                 }
             }
             }
+        }
+        if(testDataDialog && role==null && entryMode==EntryMode.FAMILY) {
+            AlertDialog(onDismissRequest={testDataDialog=false},title={Text("Dados do teste")},
+                text={Text("Use somente perfis fictícios. Apenas regras, consumo e estado serão enviados.")},
+                confirmButton={TextButton(onClick={testDataDialog=false}) { Text("Entendi") }})
         }
         if (profileDialog && role == FamilyRole.PARENT) {
             var name by remember { mutableStateOf("") }

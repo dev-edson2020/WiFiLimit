@@ -63,3 +63,5 @@ A opção de espelhamento do Laboratório permite exibir a entrada familiar vazi
 
 ### Acesso familiar (proposta aprovada, implementação em validação)
 Edson aprovou em 29/12 às 20h38 a adaptação ao login ZTE: card centralizado com ícone acima do título Controle familiar, campo alinhado, consentimento curto preservando dados enviados e ação Entrar sem ícone de chave. Remover aviso redundante, manter qualquer diagnóstico real. Antes de novas instalações, mostrar captura real no emulador para validação visual; não marcar a tela como aprovada antes da confirmação do usuário.
+
+- Refinamento solicitado em 29/12 às 20h51: consentimento familiar com frase curta, ícone de informação acessível abre detalhes do envio de regras, consumo e estado. Manter transparência sem poluir a tela principal. Ajustar contraste das barras de sistema em modo claro.
