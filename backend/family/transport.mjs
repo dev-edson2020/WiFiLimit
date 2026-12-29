@@ -64,7 +64,7 @@ function writeJson(response,status,body,extra={}) {
 /** Network adapter for hosting behind TLS. HTTP requests only on explicitly allowed origin.
  * Native devices send bearer auth without an Origin; no cookie auth or ambient credentials.
  */
-export function createFamilyHttpServer(handler,{allowedOrigin=null}={}) {
+export function createFamilyHttpServer(handler,{allowedOrigin=null,healthCheck=null}={}) {
   if(typeof handler!=='function')throw new TypeError('Explicit API handler required');
   return createServer({requestTimeout:15_000,headersTimeout:10_000,maxHeaderSize:16_384},async(req,res)=>{
     const origin=req.headers.origin;
@@ -82,7 +82,11 @@ export function createFamilyHttpServer(handler,{allowedOrigin=null}={}) {
       res.end(); return;
     }
     if(!['GET','POST'].includes(req.method)){writeJson(res,405,{error:'method_not_allowed'},cors);return;}
-    if(req.url==='/health'&&req.method==='GET'){writeJson(res,200,{ok:true},cors);return;}
+    if(req.url==='/health'&&req.method==='GET'){
+      let healthy=true;
+      if(healthCheck)try{healthy=await healthCheck()===true}catch{healthy=false;}
+      writeJson(res,healthy?200:503,{ok:healthy},cors);return;
+    }
     try {
       const request=new Request(new URL(req.url,'http://localhost'),{method:req.method,headers:req.headers,
         ...(req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})});
