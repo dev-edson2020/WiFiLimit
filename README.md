@@ -23,7 +23,7 @@ A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor 
 
 ## Instalação de desenvolvimento
 
-[Abrir instalador Android 0.8.0-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/0e778064a593d24386f526f220fd5566275f7b9e/downloads/WiFiLimit-v0.8.0-alpha01-dev.apk)
+[Abrir instalador Android 0.9.0-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/b7ebc2de40eae5d7c578de57936337f17feaa2cc/downloads/WiFiLimit-v0.9.0-alpha01-dev.apk)
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
 
@@ -53,7 +53,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 ```
 
-0.8.0-alpha01: 95 testes unitários Android, lint sem erros, APK e instrumentação compilados. Dois cenários completos aprovados no emulador Android 35: sessão do responsável, cadeado rápido, limite, agendamento, bônus personalizado e retirada; esgotamento, troca Wi-Fi/celular, retorno de bloqueio e liberação pelo bônus. Backend local inalterado (30 testes aprovados na versão anterior). Assinatura de desenvolvimento preservada e manifesto auditado. Teste físico Samsung da nova versão pendente. Os builds de CI não distribuem APK ou chave privada.
+0.9.0-alpha01: Pure Neon claro/escuro, interface compacta, toggles de controle/pausa/agenda e detalhes sob demanda. 95 testes unitários, lint sem erros, APK e instrumentação compilados. Três cenários em emulador Android 35 passaram: UI/PIN/limites/tema, VPN independente com bloqueio e liberações sucessivas, cota/transição Wi-Fi/celular. Exportação das capturas não concluída; teste físico Samsung da nova versão é independente. Backend local inalterado. Assinatura e manifesto conferidos. Os builds de CI não distribuem APK ou chave privada.
 
 ## Privacidade e limites técnicos
 
@@ -67,7 +67,7 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Requisitos](docs/REQUISITOS.md) e [roadmap](docs/BACKLOG.md).
 - [Medição](docs/SPRINT_1A_MEDICAO.md), [bloqueio](docs/SPRINT_1B_BLOQUEIO.md), [PIN](docs/SPRINT_1C_PIN.md), [agendamento](docs/SPRINT_2_HORARIOS.md), [navegação e histórico](docs/SPRINT_3_NAVEGACAO_HISTORICO.md), [modo supervisionado](docs/SPRINT_4_MODO_SUPERVISIONADO.md).
 - [Modo familiar — arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
-- [Telas e design system de referência](design/aprovado/) — refinamento visual final será feito após a validação funcional.
+- [Design System Pure Neon aprovado](design/aprovado/pure-neon/DESIGN_SYSTEM.md) — tema claro e escuro, implementado na 0.9.
 - [Sessão do responsável e bônus](docs/SPRINT_5_SESSAO_E_TEMPO_EXTRA.md).
 - [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).
 

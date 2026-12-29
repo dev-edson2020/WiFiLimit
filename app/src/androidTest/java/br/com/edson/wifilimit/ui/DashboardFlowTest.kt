@@ -5,6 +5,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import br.com.edson.wifilimit.MainActivity
 import org.junit.Rule
 import org.junit.Test
@@ -34,68 +37,94 @@ class DashboardFlowTest {
         compose.onNode(hasText(label) and hasSetTextAction()).performTextInput(text)
     }
     private fun changeLimit(value: String) {
-        click("Alterar limite", scroll = true)
+        compose.onNodeWithContentDescription("Alterar limite").performClick()
         replaceField("Minutos por dia", value)
         click("Salvar")
     }
 
-    @Test fun nativeNavigationDailyLimitAndPinAuthorization() {
-        compose.onNodeWithText("Meu tempo de Wi-Fi").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Ativar tema claro").performClick()
-        compose.onNodeWithContentDescription("Ativar tema escuro").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Ativar tema escuro").performClick()
+    private fun tab(name: String) = compose.onNodeWithTag("tab_" + name).performClick()
+    private fun screenshot(name: String) {
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        File(target.cacheDir, "pure-" + name + ".png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        check(bitmap.width >= 360 && bitmap.height >= 600) { "Unexpected emulator screenshot size" }
+    }
+    private fun switch(tag: String) = compose.onNodeWithTag(tag)
 
-        click("Rede")
-        compose.onNodeWithText("Informações da rede").assertIsDisplayed()
+    @Test fun nativeNavigationDailyLimitAndPinAuthorization() {
+        compose.onNodeWithText("RESTANTE HOJE").assertIsDisplayed()
+        switch("control_toggle").assertIsDisplayed().assertIsOff()
+        switch("pause_toggle").assertIsNotEnabled()
+        compose.onNodeWithText("Tempo extra").assertIsDisplayed()
+        screenshot("dark-home")
+
+        tab("settings")
+        switch("theme_toggle").assertIsOn().performClick()
+        switch("theme_toggle").assertIsOff()
+        tab("home")
+        screenshot("light-home")
+        tab("settings")
+        screenshot("light-settings")
+        switch("theme_toggle").performClick()
+        screenshot("dark-settings")
+
+        tab("network")
+        compose.onNodeWithText("Detalhes da rede").assertIsDisplayed()
+        screenshot("dark-network")
+        click("Detalhes da rede")
         compose.onNodeWithText("IP local:", substring = true).assertExists()
-        click("Limites")
-        compose.onNodeWithText("Limites e horários").assertIsDisplayed()
-        compose.onNodeWithText("Histórico de Wi-Fi").performScrollTo().assertIsDisplayed()
+        click("Fechar")
+        tab("limits")
+        compose.onNodeWithText("LIMITE DIÁRIO").assertIsDisplayed()
+        compose.onNodeWithText("Histórico").assertIsDisplayed()
+        screenshot("dark-limits")
+        click("Histórico")
         compose.onAllNodesWithText("Sem registro").assertCountEquals(6)
         compose.onNodeWithText("Limpar dias anteriores").performScrollTo().assertIsNotEnabled()
+        click("Fechar")
 
-        // Schedule is a real persisted local setting, not a simulated screen.
-        click("Configurar horários", scroll = true)
-        val scheduleSwitch = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
-        scheduleSwitch.assertIsOff().performClick()
-        click("Salvar")
-        awaitText("22:00 às 07:00", substring = true)
-        click("Configurar horários", scroll = true)
-        scheduleSwitch.assertIsOn()
+        // Main toggle applies the real local schedule directly.
+        switch("schedule_toggle").assertIsOff().performClick()
+        switch("schedule_toggle").assertIsOn()
+        awaitText("22:00 – 07:00", substring = true)
+        compose.onNodeWithContentDescription("Configurar horários").performClick()
         replaceField("Início (HH:mm)", "12:00")
         replaceField("Fim (HH:mm)", "12:00")
         compose.onNodeWithText("Salvar").assertIsNotEnabled()
         click("Cancelar")
+        switch("schedule_toggle").assertIsOn().performClick()
+        switch("schedule_toggle").assertIsOff()
+        switch("schedule_toggle").performClick()
 
         // Basic one-minute configuration remains valid, no VPN started.
         changeLimit("1")
-        awaitText("00:01:00 por dia")
+        awaitText("1 min")
 
-        click("Ajustes")
-        compose.onNodeWithText("PIN do responsável").assertIsDisplayed()
+        tab("settings")
         click("Configurar PIN", scroll = true)
         replaceField("PIN de 6 números", "492815")
         replaceField("Confirme o PIN", "492815")
         click("Salvar PIN")
         awaitText("Alterar PIN")
 
-        // The session created by setting a PIN permits multiple changes without repeated authentication.
-        click("Limites")
+        // The session permits multiple changes without repeated authentication.
+        tab("limits")
         changeLimit("2")
-        awaitText("00:02:00 por dia")
+        awaitText("2 min")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
-        click("Configurar horários", scroll = true)
+        compose.onNodeWithContentDescription("Configurar horários").performClick()
         replaceField("Fim (HH:mm)", "06:00")
         click("Salvar")
-        awaitText("22:00 às 06:00", substring = true)
+        awaitText("22:00 – 06:00", substring = true)
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
-
         compose.onNodeWithContentDescription("Bloquear área do responsável").performClick()
         awaitText("Área do responsável")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
-        compose.onNodeWithText("Limites").assertDoesNotExist()
-        compose.onNodeWithText("Parar controle").assertDoesNotExist()
-        compose.onNodeWithText("Iniciar controle").assertDoesNotExist()
+        compose.onNodeWithTag("tab_limits").assertDoesNotExist()
+        compose.onNodeWithTag("control_toggle").assertDoesNotExist()
+        screenshot("supervised")
         compose.activityRule.scenario.recreate()
         awaitText("Área do responsável")
         click("Área do responsável", scroll = true)
@@ -110,24 +139,21 @@ class DashboardFlowTest {
         replaceField("PIN de 6 números", "492815")
         click("Entrar")
         awaitText("Ajustes")
-        click("Limites")
+        tab("limits")
         changeLimit("3")
-        awaitText("00:03:00 por dia")
-        compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
+        awaitText("3 min")
         changeLimit("4")
-        awaitText("00:04:00 por dia")
+        awaitText("4 min")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
-
-        click("Tempo extra", scroll = true)
+        compose.onNodeWithTag("extra_button").performScrollTo().performClick()
         replaceField("Minutos extras", "20")
         click("Adicionar")
-        awaitText("Tempo extra: 20 minutos.", substring = true)
-        click("Tempo extra", scroll = true)
+        awaitText("20 min")
+        compose.onNodeWithTag("extra_button").performScrollTo().performClick()
         click("Retirar tempo extra de hoje")
-        awaitText("Tempo extra: 0 minutos.", substring = true)
+        compose.waitUntil(15_000) { br.com.edson.wifilimit.monitor.QuotaRuntime.state.value.quota.extraMinutes == 0 }
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
 
-        // Leaving the app for 30 s invalidates the session.
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         Thread.sleep(31_000)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -136,11 +162,15 @@ class DashboardFlowTest {
         replaceField("PIN de 6 números", "492815")
         click("Entrar")
         awaitText("Ajustes")
-        click("Ajustes")
-        click("Remover PIN", scroll = true)
+        tab("settings")
+        click("Alterar PIN", scroll = true)
+        click("Remover PIN")
         awaitText("Configurar PIN")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
-        click("Início")
-        compose.onNodeWithText("Meu tempo de Wi-Fi").assertIsDisplayed()
+        click("Ajuda e privacidade", scroll = true)
+        compose.onNodeWithText("Como funciona").assertExists()
+        click("Fechar")
+        tab("home")
+        compose.onNodeWithText("RESTANTE HOJE").assertIsDisplayed()
     }
 }

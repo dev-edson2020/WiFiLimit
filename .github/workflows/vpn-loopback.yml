@@ -2,7 +2,7 @@ name: VPN local - prova isolada em emulador
 
 on:
   push:
-    branches: [qa/vpn-loopback]
+    branches: [qa/vpn-loopback, qa/pure-neon]
   workflow_dispatch:
 
 permissions:
