@@ -2,7 +2,7 @@ name: Testes de interface Android
 
 on:
   push:
-    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon, qa/pure-visual-retry, qa/entry-and-home, qa/entry-ui-retry]
+    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon, qa/pure-visual-retry, qa/entry-and-home, qa/entry-ui-retry, qa/entry-ui-final]
   workflow_dispatch:
 
 permissions:
@@ -49,16 +49,23 @@ jobs:
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
           adb install -r app/build/outputs/apk/debug/app-debug.apk
           adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -r -e class br.com.edson.wifilimit.ui.DashboardFlowTest,br.com.edson.wifilimit.ui.EntryStartupTest br.com.edson.wifilimit.debug.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.log
-          grep -F 'OK (2 tests)' instrument.log
-          if grep -E '^INSTRUMENTATION_STATUS_CODE: -[1-4]$|FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' instrument.log; then exit 1; fi
-      - name: Capturas reais da aplicação instalada no emulador
-        run: |
-          set -euo pipefail
           mkdir -p pure-neon-screens
-          for name in dark-home light-home dark-settings light-settings dark-network dark-limits parent-entry supervised; do
+          run_case() {
+            adb shell am instrument -w -r -e class "$1" br.com.edson.wifilimit.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$2"
+            grep -F 'OK (1 test)' "$2"
+            if grep -E '^INSTRUMENTATION_STATUS_CODE: -[1-4]$|FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$2"; then exit 1; fi
+          }
+          run_case br.com.edson.wifilimit.ui.DashboardFlowTest dashboard.log
+          for name in dark-home light-home dark-settings light-settings dark-network dark-limits parent-entry; do
             adb exec-out run-as br.com.edson.wifilimit.debug cat "cache/pure-${name}.png" > "pure-neon-screens/${name}.png"
           done
+          # Use a clean fixture for the separate cold-start scenario, only on this disposable emulator.
+          adb shell pm clear br.com.edson.wifilimit.debug
+          run_case br.com.edson.wifilimit.ui.EntryStartupTest entry.log
+          adb exec-out run-as br.com.edson.wifilimit.debug cat "cache/pure-supervised.png" > "pure-neon-screens/supervised.png"
+      - name: Conferir capturas reais da aplicação
+        run: |
+          set -euo pipefail
           python3 - <<'PYPNG'
           import pathlib, struct
           paths=list(pathlib.Path("pure-neon-screens").glob("*.png"))
