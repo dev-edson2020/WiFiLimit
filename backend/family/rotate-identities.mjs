@@ -10,7 +10,8 @@ const exec=promisify(execFile);
 const project='weathered-breeze-94627983';
 const slug='wifilimitstaging';
 const expectedUrl='https://br-quiet-band-blj5q9n0-wifilimitstaging.compute.c-17.us-east-1.aws.neon.tech';
-function check(value,reason){if(!value)throw new Error(reason);}
+function check(value,reason){if(!value){const e=new Error(reason);e.safeReason=reason;throw e;}}
+function expectedEndpoint(value){try{const u=new URL(value);return u.origin===expectedUrl&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash;}catch{return false;}}
 async function cli(args){
     const result=await exec(process.env.NEON_CLI_BIN,[...args,'--project-id',project],{
         env:{...process.env,NEON_API_KEY:process.env.NEON_STAGING_API_KEY,CI:'true',NO_COLOR:'1',DO_NOT_TRACK:'1'},
@@ -33,7 +34,7 @@ try{
     check(Date.parse(endsAt)-Date.now()<=48*3600000+60000,'test identities must expire within 48 hours');
     phase='existing-deployment';
     const existing=JSON.parse(await cli(['functions','list','--branch',NEON_BRANCH_ID,'--output','json']));
-    check(Array.isArray(existing)&&existing.length===1&&existing[0].slug===slug&&existing[0].invocation_url===expectedUrl,'unexpected function');
+    check(Array.isArray(existing)&&existing.length===1&&existing[0].slug===slug&&expectedEndpoint(existing[0].invocation_url),'unexpected function');
     await healthy();
     phase='rotate';
     // Neon docs: omitted env variables carry over unchanged. This replaces
@@ -43,11 +44,11 @@ try{
         '--env','FAMILY_STAGING_END_AT='+endsAt]);
     phase='verify';
     const deployed=JSON.parse(await cli(['functions','get',slug,'--branch',NEON_BRANCH_ID,'--output','json']));
-    check(deployed.invocation_url===expectedUrl&&deployed.active_deployment?.status==='completed','wrong deployment');
+    check(expectedEndpoint(deployed.invocation_url)&&deployed.active_deployment?.status==='completed','wrong deployment');
     await healthy();
     console.log('Staging identity settings updated; health and anonymous denial verified.');
-}catch{
+}catch(error){
     // No owner credentials, tokens, raw CLI output or actor digests in logs.
-    console.error('Identity rotation stopped safely at phase '+phase);
+    console.error('Identity rotation stopped safely at phase '+phase+(error.safeReason?' · '+error.safeReason:Number.isInteger(error.code)?' · CLI exit '+error.code:''));
     process.exitCode=1;
 }
