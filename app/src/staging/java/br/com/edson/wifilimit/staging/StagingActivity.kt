@@ -83,8 +83,8 @@ class StagingActivity : ComponentActivity() {
             var dark by remember { mutableStateOf(true) }
             val lightSystemBars=!dark
             SideEffect {
-                WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBar=lightSystemBars
-                WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBar=lightSystemBars
+                WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=lightSystemBars
+                WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=lightSystemBars
             }
             WiFiLimitTheme(dark) {
                 Surface(Modifier.fillMaxSize()) {
