@@ -73,7 +73,9 @@ class DashboardFlowTest {
         compose.onNodeWithText("Controle da internet").assertIsDisplayed()
         compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
         tab("network")
-        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("tab_network").assertIsSelected()
+        compose.onNodeWithText("Detalhes da rede").assertIsDisplayed()
+        androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
         compose.onNodeWithTag("tab_home").assertIsSelected()
 
         tab("settings")

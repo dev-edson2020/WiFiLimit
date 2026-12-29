@@ -65,6 +65,7 @@ fun DashboardScreen(
     onLockParent: () -> Unit,
     onUnlockParent: () -> Unit,
     onNavigate: (ParentTab) -> Unit,
+    onBack: () -> Unit,
     onSchedule: (WeeklySchedule) -> Unit,
     onManualPause: (Boolean) -> Unit,
     onStart: (Boolean) -> Unit,
@@ -90,10 +91,7 @@ fun DashboardScreen(
     val colors = MaterialTheme.colorScheme
     val pure = LocalPureNeon.current
     val section = DashboardSection.valueOf(state.activeTab.name)
-    BackHandler(section != DashboardSection.HOME || state.pinConfigured) {
-        if (section != DashboardSection.HOME) onNavigate(ParentTab.HOME)
-        else onLockParent()
-    }
+    BackHandler { onBack() }
     var clearHistoryDialog by remember(state.entryRevision) { mutableStateOf(false) }
     var historyDialog by remember(state.entryRevision) { mutableStateOf(false) }
     var detailsDialog by remember(state.entryRevision) { mutableStateOf(false) }

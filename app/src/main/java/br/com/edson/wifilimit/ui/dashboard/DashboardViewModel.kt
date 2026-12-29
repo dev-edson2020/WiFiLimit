@@ -11,6 +11,7 @@ import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.domain.WeeklySchedule
 import br.com.edson.wifilimit.domain.ParentTab
 import br.com.edson.wifilimit.domain.ParentNavigation
+import br.com.edson.wifilimit.domain.ParentBack
 import br.com.edson.wifilimit.domain.EntrySurface
 import br.com.edson.wifilimit.monitor.MonitorState
 import br.com.edson.wifilimit.monitor.QuotaRuntime
@@ -173,6 +174,17 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     fun navigate(tab: ParentTab) {
         val state = _ui.value
         _ui.value = state.copy(activeTab = ParentNavigation.select(state.activeTab, tab, state.entrySurface))
+    }
+
+    /** Consult the current state, not a potentially stale composable callback. */
+    fun backPressed(): Boolean {
+        val state = _ui.value
+        if (state.entrySurface != EntrySurface.DASHBOARD) return false
+        return when (ParentNavigation.back(state.activeTab, pins.configured())) {
+            ParentBack.HOME -> { navigate(ParentTab.HOME); true }
+            ParentBack.LOCK -> { request(ParentAction.LockParent); true }
+            ParentBack.EXIT -> false
+        }
     }
 
     fun openHome() {

@@ -24,4 +24,10 @@ class ParentNavigationTest {
         assertEquals(ParentTab.HOME, ParentNavigation.select(ParentTab.HOME, ParentTab.SETTINGS, EntrySurface.SUPERVISED))
     @Test fun responsibleCanSelectLimits() =
         assertEquals(ParentTab.LIMITS, ParentNavigation.select(ParentTab.HOME, ParentTab.LIMITS, EntrySurface.DASHBOARD))
+    @Test fun backFromDetailsReturnsHome() =
+        assertEquals(ParentBack.HOME, ParentNavigation.back(ParentTab.NETWORK, false))
+    @Test fun backFromProtectedHomeLocks() =
+        assertEquals(ParentBack.LOCK, ParentNavigation.back(ParentTab.HOME, true))
+    @Test fun backFromUnprotectedHomeExits() =
+        assertEquals(ParentBack.EXIT, ParentNavigation.back(ParentTab.HOME, false))
 }

@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     onLockParent = { vm.request(ParentAction.LockParent) },
                     onUnlockParent = { vm.request(ParentAction.OpenParent) },
                     onNavigate = vm::navigate,
+                    onBack = { if (!vm.backPressed()) finish() },
                     onSchedule = { vm.request(ParentAction.SetSchedule(it)) },
                     onManualPause = { vm.request(ParentAction.ManualPause(it)) },
                     onStop = { vm.request(ParentAction.Stop) },
