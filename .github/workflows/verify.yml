@@ -35,6 +35,18 @@ jobs:
           test -d "$ANDROID_HOME/build-tools/35.0.0"
       - name: Validar Android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleStaging :app:lintStaging
+      - name: Resumo de testes e lint
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          roots=[E.parse(f).getroot() for f in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          print({k:sum(int(r.get(k,0)) for r in roots) for k in ('tests','failures','errors','skipped')})
+          PY
+          for variant in debug staging; do
+            f="app/build/intermediates/lint_intermediate_text_report/$variant/lintReport${variant^}/lint-results-$variant.txt"
+            if test -f "$f"; then grep -E "Error:|[0-9]+ errors, [0-9]+ warnings" "$f" || true; fi
+          done
       - name: Conferir permissões e privacidade do APK
         run: python3 scripts/verify_debug_manifest.py --apk app/build/outputs/apk/debug/app-debug.apk --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
       - name: Conferir isolamento do laboratório
