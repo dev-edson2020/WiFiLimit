@@ -2,7 +2,7 @@ name: Verificação do WiFi Limit
 
 on:
   push:
-    branches: [main]
+    branches: [main, qa/family-android]
   pull_request:
     branches: [main]
   workflow_dispatch:
