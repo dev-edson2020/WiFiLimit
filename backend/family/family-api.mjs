@@ -9,6 +9,7 @@ const bool = value => typeof value === 'boolean';
 const hash = token => createHash('sha256').update(token, 'ascii').digest();
 const statusValues = new Set(['inactive','counting','blocked','paused','error']);
 const MAX_BODY = 8192;
+const NOTICE_VERSION = 'family-alpha-v1';
 class HttpProblem extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
 }
@@ -71,6 +72,12 @@ export function createFamilyHandler({ authenticate, commands }) {
       }
       if (request.method !== 'POST') return reply(405,{error:'method_not_allowed'});
       switch(path) {
+        case '/v1/register': {
+          const b=await jsonBody(request,['consent','noticeVersion']);
+          requireInput(b.consent===true&&b.noticeVersion===NOTICE_VERSION);
+          const registered=await commands.register(actor.uid,actor.kind,NOTICE_VERSION,true);
+          return registered?reply(200,{registered:true,role:actor.kind}):reply(409,{error:'registration_not_completed'});
+        }
         case '/v1/pairing/invite': {
           authorize(actor,'parent');
           await jsonBody(request,[]);
@@ -133,6 +140,7 @@ export function createFamilyCommands(query) {
   if(typeof query!=='function') throw new TypeError('Database adapter required');
   const value=async(sql,params)=>(await query(sql,params)).rows[0]?.result??null;
   return {
+    register:(uid,kind,notice,consent)=>value('select family_private.register_actor($1,$2,$3,$4) as result',[uid,kind,notice,consent]),
     issueInvite:(uid,digest)=>value('select family_private.issue_invite($1,$2) as result',[uid,digest]),
     claimInvite:(id,uid,digest,consent)=>value('select family_private.claim_invite($1,$2,$3,$4) as result',[id,uid,digest,consent]),
     approveInvite:(id,uid)=>value('select family_private.approve_invite($1,$2) as result',[id,uid]),
@@ -152,7 +160,7 @@ export function createFamilyCommands(query) {
       left join public.family_policies p on p.link_id=l.id
       left join public.family_device_status s on s.link_id=l.id
       where l.active and (l.parent_uid=$1 or l.device_uid=$1)
-      order by l.created_at desc
+      order by l.created_at desc limit 50
     `,[uid])).rows,
   };
 }

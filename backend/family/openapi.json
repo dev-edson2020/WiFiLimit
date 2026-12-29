@@ -1,0 +1,745 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WiFi Limit - contrato familiar (protótipo)",
+    "version": "0.1.0",
+    "description": "Contrato local testado; servidor não implantado. Identidade obtida de sessão verificada, nunca do JSON."
+  },
+  "servers": [
+    {
+      "url": "https://dedicated-backend.example.invalid",
+      "description": "Placeholder, não é serviço ativo"
+    }
+  ],
+  "security": [
+    {
+      "BearerSession": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/v1/register": {
+      "post": {
+        "summary": "Registrar papel derivado da sessão após consentimento",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "consent": {
+                    "const": true
+                  },
+                  "noticeVersion": {
+                    "type": "string",
+                    "const": "family-alpha-v1"
+                  }
+                },
+                "required": [
+                  "consent",
+                  "noticeVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registered": {
+                      "const": true
+                    },
+                    "role": {
+                      "enum": [
+                        "parent",
+                        "device"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "registered",
+                    "role"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          }
+        }
+      }
+    },
+    "/v1/pairing/invite": {
+      "post": {
+        "summary": "Responsável emite convite com validade de cinco minutos",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "inviteId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{32}$"
+                    },
+                    "expiresInSeconds": {
+                      "const": 300
+                    }
+                  },
+                  "required": [
+                    "inviteId",
+                    "token",
+                    "expiresInSeconds"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          }
+        }
+      }
+    },
+    "/v1/pairing/claim": {
+      "post": {
+        "summary": "Aparelho aceita o convite explicitamente",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inviteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{32}$"
+                  },
+                  "consent": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "inviteId",
+                  "token",
+                  "consent"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "const": "claimed"
+                    },
+                    "pendingParentApproval": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "pendingParentApproval"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          }
+        }
+      }
+    },
+    "/v1/pairing/approve": {
+      "post": {
+        "summary": "Responsável confirma o aparelho candidato",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inviteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "inviteId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "linkId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "state": {
+                      "type": "string",
+                      "const": "approved"
+                    }
+                  },
+                  "required": [
+                    "linkId",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          }
+        }
+      }
+    },
+    "/v1/pairing/revoke": {
+      "post": {
+        "summary": "Cancelar convite",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inviteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "inviteId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          },
+          "404": {
+            "description": "Não encontrado ou fora do vínculo"
+          }
+        }
+      }
+    },
+    "/v1/links/revoke": {
+      "post": {
+        "summary": "Revogar vínculo a partir de qualquer participante autorizado",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "linkId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "linkId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          },
+          "404": {
+            "description": "Não encontrado ou fora do vínculo"
+          }
+        }
+      }
+    },
+    "/v1/policy": {
+      "post": {
+        "summary": "Publicar nova revisão pelo responsável",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "linkId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedRevision": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,18})$",
+                    "description": "Decimal bigint; no Number conversion"
+                  },
+                  "limitMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "scheduleEnabled": {
+                    "type": "boolean"
+                  },
+                  "dayMask": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 127
+                  },
+                  "startMinute": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1439
+                  },
+                  "endMinute": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1439
+                  },
+                  "manualPause": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "linkId",
+                  "expectedRevision",
+                  "limitMinutes",
+                  "scheduleEnabled",
+                  "dayMask",
+                  "startMinute",
+                  "endMinute",
+                  "manualPause"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,18})$",
+                      "description": "Decimal bigint; no Number conversion"
+                    },
+                    "status": {
+                      "type": "string",
+                      "const": "pending_device_confirmation"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          }
+        }
+      }
+    },
+    "/v1/report": {
+      "post": {
+        "summary": "Aparelho confirma revisão aplicada e resumo de uso",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "linkId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "appliedRevision": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,18})$",
+                    "description": "Decimal bigint; no Number conversion"
+                  },
+                  "reportSeq": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,18})$",
+                    "description": "Decimal bigint; no Number conversion"
+                  },
+                  "usedSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400
+                  },
+                  "status": {
+                    "enum": [
+                      "inactive",
+                      "counting",
+                      "blocked",
+                      "paused",
+                      "error"
+                    ]
+                  }
+                },
+                "required": [
+                  "linkId",
+                  "appliedRevision",
+                  "reportSeq",
+                  "usedSeconds",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "accepted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "403": {
+            "description": "Não autorizado"
+          },
+          "409": {
+            "description": "Operação não aplicada"
+          },
+          "413": {
+            "description": "Corpo muito grande"
+          },
+          "415": {
+            "description": "JSON requerido"
+          },
+          "500": {
+            "description": "Erro genérico"
+          }
+        }
+      }
+    },
+    "/v1/links": {
+      "get": {
+        "summary": "Listar somente vínculos ativos da identidade autenticada",
+        "responses": {
+          "200": {
+            "description": "Resumo dos vínculos e revisões",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "links"
+                  ],
+                  "properties": {
+                    "links": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "link_id",
+                          "role"
+                        ],
+                        "properties": {
+                          "link_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "role": {
+                            "enum": [
+                              "parent",
+                              "device"
+                            ]
+                          },
+                          "revision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "applied_revision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida"
+          }
+        }
+      }
+    }
+  }
+}

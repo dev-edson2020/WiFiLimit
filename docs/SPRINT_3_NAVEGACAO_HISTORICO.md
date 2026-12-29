@@ -19,3 +19,6 @@
 - Build Android Gradle/JDK 17/SDK 36: 89 testes unitários aprovados, zero falhas e erros. Lint: 0 erros, 11 avisos e 1 sugestão. APK 0.6.0-alpha01-dev (versionCode 8), assinatura APK v2 com o mesmo certificado de desenvolvimento.
 - SHA-256 do APK: `32496fdc3420987509c489101986cc173ef9acad6b7a17f5bdc4d639017671d0`. [Instalador direto conferido](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/3f1e0ee9eb3a8a4590bb7473fe579982af447ff8/downloads/WiFiLimit-v0.6.0-alpha01-dev.apk).
 - O Android não inclui integração de rede; fundação do modo familiar testada localmente em separado (20 testes SQL/API adicionais). Validação da navegação, histórico, horários e transição Wi-Fi/dados móveis no Samsung ainda pendente. Não distribuir como versão comercial.
+
+## Teste de interface instrumentado
+O GitHub Actions executou `connectedDebugAndroidTest` no emulador Android 35 e aprovou o cenário nativo de navegação, sol/lua, limite de um minuto, configuração do PIN, tentativa de alteração com PIN incorreto, autorização correta e remoção do PIN. [Execução independente](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52455721609). O cenário não estabelece VPN; bloqueio físico/agendamento e dados móveis devem ser testados em aparelho real.

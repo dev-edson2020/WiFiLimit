@@ -17,3 +17,10 @@ referencias/*.zip
 
 # Local backend test dependencies
 /backend/family/node_modules/
+
+# Backend local credentials
+/backend/family/.env
+/backend/family/.env.*
+!/backend/family/.env.example
+/backend/family/*.pem
+/backend/family/*.key

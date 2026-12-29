@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 let db;
 const digest = () => createHash('sha256').update(randomBytes(24)).digest();
-const roleNames = new Set(['service_role','authenticated','anon']);
+const roleNames = new Set(['service_role','family_backend','authenticated','anon']);
 const val = async (sql, args = []) => (await db.query(sql, args)).rows[0]?.result;
 const uuid = () => randomUUID();
 
@@ -21,12 +21,13 @@ async function as(role, uid, callback) {
     await db.query("select set_config('request.jwt.claim.sub', '', false)");
   }
 }
-const service = (args, fn) => as('service_role', args, fn);
+const service = (args, fn) => as('family_backend', args, fn);
 async function fixture() {
   const parent = uuid(), device = uuid(), other = uuid();
   await service(null, async () => {
-    await db.query('insert into family_private.parents(uid) values ($1),($2)', [parent, other]);
-    await db.query('insert into family_private.devices(uid) values ($1)', [device]);
+    assert.equal(await val('select family_private.register_actor($1,$2,$3,$4) as result',[parent,'parent','family-alpha-v1',true]),true);
+    assert.equal(await val('select family_private.register_actor($1,$2,$3,$4) as result',[other,'parent','family-alpha-v1',true]),true);
+    assert.equal(await val('select family_private.register_actor($1,$2,$3,$4) as result',[device,'device','family-alpha-v1',true]),true);
   });
   return { parent, device, other, token: digest() };
 }
@@ -68,11 +69,15 @@ before(async () => {
     create role anon nologin;
     create role authenticated nologin;
     create role service_role nologin bypassrls;
+    create role family_backend nologin nobypassrls;
+    create table public.unrelated_application_secret(value text);
+    insert into public.unrelated_application_secret values ('dummy only');
+    revoke all on public.unrelated_application_secret from public;
     create schema auth;
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-    grant usage on schema auth to anon,authenticated,service_role;
-    grant execute on function auth.uid() to anon,authenticated,service_role;
+    grant usage on schema auth to anon,authenticated,service_role,family_backend;
+    grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
   `);
   await db.exec(await readFile(new URL('./schema.prototype.sql', import.meta.url), 'utf8'));
 });
@@ -298,4 +303,58 @@ test('Supabase auth adapter trusts verified server identity, not editable metada
     fetchImpl:async()=>new Response(null,{status:401})});
   assert.equal(await denied('expired'),null);
   assert.throws(()=>createSupabaseAuthenticator({url:'https://example.supabase.co',publishableKey:'sb_secret_test'}));
+});
+
+test('registration requires explicit consent and cannot convert an anonymous device to parent', async()=>{
+  const uid=uuid();
+  const register=(kind,consent,notice='family-alpha-v1')=>service(null,()=>val(
+    'select family_private.register_actor($1,$2,$3,$4) as result',[uid,kind,notice,consent]));
+  assert.equal(await register('device',false),false);
+  assert.equal(await register('device',true,'wrong-version'),false);
+  assert.equal(await register('device',true),true);
+  assert.equal(await register('device',true),true);
+  assert.equal(await register('parent',true),false);
+  assert.equal(await service(null,()=>val('select family_private.issue_invite($1,$2) as result',[uid,digest()])),null);
+});
+test('HTTP registration uses verified session role and prompts consent',async()=>{
+  const f={parent:uuid(),device:uuid(),other:uuid()};const api=apiFor(f);
+  assert.equal((await call(api,'/v1/pairing/invite','parent-session',{})).status,409);
+  assert.equal((await call(api,'/v1/register','parent-session',{consent:false,noticeVersion:'family-alpha-v1'})).status,400);
+  assert.equal((await call(api,'/v1/register','device-session',{consent:true,noticeVersion:'family-alpha-v1',role:'parent'})).status,400);
+  assert.deepEqual((await call(api,'/v1/register','parent-session',{consent:true,noticeVersion:'family-alpha-v1'})).body,{registered:true,role:'parent'});
+  assert.deepEqual((await call(api,'/v1/register','device-session',{consent:true,noticeVersion:'family-alpha-v1'})).body,{registered:true,role:'device'});
+  assert.ok(await linkViaApi(api));
+});
+
+test('least-privilege backend has no BYPASSRLS and cannot read unrelated tables',async()=>{
+  const row=(await db.query("select rolbypassrls from pg_roles where rolname='family_backend'")).rows[0];
+  assert.equal(row.rolbypassrls,false);
+  await service(null,async()=>assert.rejects(()=>db.query('select * from public.unrelated_application_secret')));
+});
+import { FamilyClient, confirmationState } from './family-client.mjs';
+test('future browser client uses real API and never invents a confirmation',async()=>{
+  const f={parent:uuid(),device:uuid(),other:uuid()};const api=apiFor(f);
+  const fetchImpl=(url,options)=>api(new Request(url,options));
+  const parentClient=new FamilyClient({apiOrigin:'https://local-contract.invalid',getAccessToken:async()=>'parent-session',fetchImpl});
+  const deviceClient=new FamilyClient({apiOrigin:'https://local-contract.invalid',getAccessToken:async()=>'device-session',fetchImpl});
+  await parentClient.register('family-alpha-v1',true);await deviceClient.register('family-alpha-v1',true);
+  const invite=await parentClient.issueInvite();await deviceClient.claimInvite(invite.inviteId,invite.token,true);
+  const {linkId}=await parentClient.approveInvite(invite.inviteId);
+  assert.equal(confirmationState((await parentClient.links())[0]).label,'not_configured');
+  await parentClient.publishPolicy(apiPolicy(linkId));
+  assert.equal(confirmationState((await parentClient.links())[0]).label,'waiting_confirmation');
+  await deviceClient.reportStatus({linkId,appliedRevision:'1',reportSeq:'1',usedSeconds:60,status:'blocked'});
+  const reported=(await parentClient.links())[0];
+  const status=confirmationState(reported,Date.parse(reported.reported_at)+5000);
+  assert.deepEqual(status,{label:'device_confirmed',status:'blocked'});
+  assert.deepEqual(confirmationState(reported,Date.parse(reported.reported_at)+120001),{label:'stale',status:null});
+  await deviceClient.revokeLink(linkId);assert.deepEqual(await parentClient.links(),[]);
+});
+test('future client requires HTTPS, will not leak bearer via redirect or silently simulate',async()=>{
+  assert.throws(()=>new FamilyClient({apiOrigin:'http://insecure.invalid',getAccessToken:()=> 'x'}));
+  let options;
+  const client=new FamilyClient({apiOrigin:'https://local-contract.invalid',getAccessToken:()=> 'local-fixture',
+    fetchImpl:async(url,o)=>{options=o;throw new Error('network down');}});
+  await assert.rejects(()=>client.links(),error=>error.code==='connection_unavailable');
+  assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');assert.equal(options.cache,'no-store');
 });

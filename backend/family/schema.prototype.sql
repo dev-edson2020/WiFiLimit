@@ -1,24 +1,37 @@
 -- Local-testable PostgreSQL prototype. NOT a deployed Supabase migration.
 -- On Supabase auth.uid(), authenticated, anon and service_role are provided
--- by the platform. Identity must be derived by the authenticated server,
+-- by the platform; family_backend is an administrator-created NOLOGIN role
+-- with no BYPASSRLS, granted to one dedicated backend login. Identity must be derived by the authenticated server,
 -- never from IDs supplied in the HTTP body.
 begin;
 
 create schema family_private;
 revoke all on schema family_private from public, anon, authenticated;
-grant usage on schema family_private to service_role;
+grant usage on schema family_private to service_role, family_backend;
+
+create table family_private.account_roles (
+  uid uuid primary key,
+  kind text not null check (kind in ('parent','device')),
+  notice_version text not null check (notice_version = 'family-alpha-v1'),
+  consented_at timestamptz not null default clock_timestamp(),
+  unique(uid,kind)
+);
 
 create table family_private.parents (
   uid uuid primary key,
+  kind text not null default 'parent' check (kind='parent'),
   registered_at timestamptz not null default clock_timestamp(),
   issue_window timestamptz,
-  issue_count integer not null default 0 check (issue_count between 0 and 5)
+  issue_count integer not null default 0 check (issue_count between 0 and 5),
+  foreign key(uid,kind) references family_private.account_roles(uid,kind)
 );
 create table family_private.devices (
   uid uuid primary key,
+  kind text not null default 'device' check (kind='device'),
   consented_at timestamptz not null default clock_timestamp(),
   claim_window timestamptz,
-  claim_count integer not null default 0 check (claim_count between 0 and 10)
+  claim_count integer not null default 0 check (claim_count between 0 and 10),
+  foreign key(uid,kind) references family_private.account_roles(uid,kind)
 );
 create table family_private.invites (
   id uuid primary key default gen_random_uuid(),
@@ -71,6 +84,7 @@ create table public.family_device_status (
   reported_at timestamptz not null default clock_timestamp()
 );
 
+alter table family_private.account_roles enable row level security;
 alter table family_private.parents enable row level security;
 alter table family_private.devices enable row level security;
 alter table family_private.invites enable row level security;
@@ -79,11 +93,21 @@ alter table public.family_policies enable row level security;
 alter table public.family_device_status enable row level security;
 
 -- Explicit deny-by-default, independent of Data API defaults.
-revoke all on family_private.parents, family_private.devices, family_private.invites from public, anon, authenticated;
+revoke all on family_private.account_roles, family_private.parents, family_private.devices, family_private.invites from public, anon, authenticated;
 revoke all on public.family_links, public.family_policies, public.family_device_status from public, anon, authenticated;
-grant select,insert,update,delete on family_private.parents, family_private.devices, family_private.invites to service_role;
-grant select,insert,update,delete on public.family_links, public.family_policies, public.family_device_status to service_role;
+grant select,insert,update,delete on family_private.account_roles, family_private.parents, family_private.devices, family_private.invites to service_role, family_backend;
+grant select,insert,update,delete on public.family_links, public.family_policies, public.family_device_status to service_role, family_backend;
 grant select on public.family_links, public.family_policies, public.family_device_status to authenticated;
+
+-- Dedicated server role has access ONLY to this application's tables, not
+-- broad BYPASSRLS. Production login uses SET LOCAL ROLE family_backend.
+create policy backend_parent_rows on family_private.parents for all to family_backend using (true) with check (true);
+create policy backend_device_rows on family_private.devices for all to family_backend using (true) with check (true);
+create policy backend_role_rows on family_private.account_roles for all to family_backend using (true) with check (true);
+create policy backend_invite_rows on family_private.invites for all to family_backend using (true) with check (true);
+create policy backend_link_rows on public.family_links for all to family_backend using (true) with check (true);
+create policy backend_policy_rows on public.family_policies for all to family_backend using (true) with check (true);
+create policy backend_status_rows on public.family_device_status for all to family_backend using (true) with check (true);
 
 create policy active_participants on public.family_links for select to authenticated
   using (active and ((select auth.uid()) = parent_uid or (select auth.uid()) = device_uid));
@@ -101,7 +125,31 @@ create policy status_link_members on public.family_device_status for select to a
   ));
 
 -- Server-only functions; security invoker, no callable privileged public RPC.
--- service_role is a backend-only credential, never included in the client.
+-- family_backend is the least-privilege runtime role, never included in the client;
+-- service_role is retained for authorized administrative maintenance.
+-- Identity kind is assigned from the server-verified authentication session,
+-- never from the request body. Unique role prevents silent conversion or mixing.
+create function family_private.register_actor(p_uid uuid,p_kind text,p_notice text,p_consent boolean)
+returns boolean
+language plpgsql security invoker set search_path = '' as $$
+declare v_kind text;
+begin
+  if p_uid is null or p_kind is null or p_kind not in ('parent','device') or
+     p_notice is distinct from 'family-alpha-v1' or p_consent is distinct from true then
+    return false;
+  end if;
+  insert into family_private.account_roles(uid,kind,notice_version) values(p_uid,p_kind,p_notice)
+    on conflict(uid) do nothing;
+  select kind into v_kind from family_private.account_roles where uid=p_uid for update;
+  if v_kind is distinct from p_kind then return false; end if;
+  if p_kind='parent' then
+    insert into family_private.parents(uid) values(p_uid) on conflict(uid) do nothing;
+  else
+    insert into family_private.devices(uid) values(p_uid) on conflict(uid) do nothing;
+  end if;
+  return true;
+end $$;
+
 create function family_private.issue_invite(p_parent uuid, p_digest bytea)
 returns uuid
 language plpgsql security invoker set search_path = '' as $$
@@ -232,7 +280,8 @@ begin
   return v_changed is not null;
 end $$;
 
-revoke all on function family_private.issue_invite(uuid,bytea),
+revoke all on function family_private.register_actor(uuid,text,text,boolean),
+ family_private.issue_invite(uuid,bytea),
  family_private.claim_invite(uuid,uuid,bytea,boolean),
  family_private.approve_invite(uuid,uuid),
  family_private.revoke_invite(uuid,uuid),
@@ -240,12 +289,13 @@ revoke all on function family_private.issue_invite(uuid,bytea),
  family_private.publish_policy(uuid,uuid,bigint,integer,boolean,integer,integer,integer,boolean),
  family_private.report_status(uuid,uuid,bigint,bigint,integer,text)
  from public,anon,authenticated;
-grant execute on function family_private.issue_invite(uuid,bytea),
+grant execute on function family_private.register_actor(uuid,text,text,boolean),
+ family_private.issue_invite(uuid,bytea),
  family_private.claim_invite(uuid,uuid,bytea,boolean),
  family_private.approve_invite(uuid,uuid),
  family_private.revoke_invite(uuid,uuid),
  family_private.revoke_link(uuid,uuid),
  family_private.publish_policy(uuid,uuid,bigint,integer,boolean,integer,integer,integer,boolean),
  family_private.report_status(uuid,uuid,bigint,bigint,integer,text)
- to service_role;
+ to service_role, family_backend;
 commit;
