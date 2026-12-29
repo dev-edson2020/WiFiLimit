@@ -26,3 +26,8 @@ Uma instância Supabase dedicada é candidata para Auth e Postgres/RLS. Existem 
 - Android precisa permissão INTERNET apenas na futura integração; atualmente não há comunicação remota. O painel Vercel continua prévia estática; antes de uso comercial, confirmar hospedagem apropriada e custos.
 
 Referências oficiais revisadas: https://supabase.com/docs/guides/database/postgres/row-level-security ; https://supabase.com/docs/guides/auth/auth-anonymous ; https://supabase.com/changelog.md .
+
+## Protótipo de backend local validado em 29/12/2026
+- `backend/family/schema.prototype.sql` e `family-api.mjs`: estrutura SQL e contrato HTTP executáveis em ambiente isolado. RLS/grants fechados, funções privadas security invoker de servidor, convite de cinco minutos, controle de tentativas por identidade, dupla confirmação, vínculo ativo, revisões com compare-and-set, status confirmado pelo aparelho, sequência de relatórios e revogação.
+- Testes com PGlite Postgres em memória e sessões fictícias: 20 aprovados. Provas de acesso negado a outra família, token inválido/vencido/repetido, tentativa de alterar ator por JSON, revogação, revisão/relatório fora de ordem. Útil como fundação para staging, não garante segurança em produção.
+- Não há projeto dedicado provisionado nem dados pessoais enviados. A API não está exposta na Vercel ou no Android. O próximo passo exige infraestrutura dedicada, login, consentimento, testes reais de RLS e concorrência e pareamento em dois aparelhos.

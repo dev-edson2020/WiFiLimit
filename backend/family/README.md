@@ -1,0 +1,24 @@
+# Contrato familiar — backend local testável
+
+**Não implantado e sem credenciais reais.** O Android e o painel web ainda não estão conectados a esta API. Este diretório contém um protótipo de PostgreSQL/RLS que pode ser testado sem Docker, sem projeto Supabase, sem custo de hospedagem e sem dados pessoais, usando PGlite WASM.
+
+## Executar os testes
+Node.js 24:
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+```
+
+- `schema.prototype.sql`: tabelas com RLS e grants mínimos, funções em schema privado, transições de convites de cinco minutos, limites por identidade, revisão monotônica e revogação. Funções usam security invoker, parâmetros e credencial de serviço somente no servidor. As identidades de pais e aparelhos devem ser cadastradas por serviço autorizado após consentimento. O esquema **não** deve ser aplicado a um projeto existente sem revisão.
+- `family-api.mjs`: interface HTTP real testada em memória, com autenticação injetada, validação de JSON e campos, rejeição de IDs de ator no corpo, token de convite gerado no servidor, confirmação de status/revisão, acesso filtrado por vínculo, sem retorno de tokens em listagens e respostas sem cache. Inclui adaptador para validar a sessão via Auth do Supabase usando chave publicável e diferenciar o aparelho anônimo do responsável permanente. Ele não provisiona contas nem usa chaves secretas.
+- `family.test.mjs`: base em memória, roles/identidades de teste, `auth.uid()` simulado apenas no teste. Verifica SQL, RLS, rotas HTTP e autenticação injetada. Não se conecta a contas, dispositivos ou bancos reais.
+
+## Próximas etapas antes de liberar
+1. Criar projeto **dedicado** autorizado (não usar o banco de outros apps); revisar custo e região.
+2. Gerar e aplicar migração em ambiente de desenvolvimento; executar advisors, revisar grants, roles, sessão e RLS reais. Testar transações concorrentes com conexões distintas, pois PGlite usa conexão exclusiva e não simula rede ou concorrência real.
+3. Integrar registro de responsável autenticado e dispositivo consentido por sessão anônima distinta, revogação de sessão e rate limiting também na borda; definir recuperação de conta e tratamento de abuso.
+4. Hospedar handler em serviço com TLS e conexão Postgres **somente no servidor**. Service-role/segredos nunca no Android, painel web ou repositório. Inserir apenas projetos e chaves autorizados. CORS restrito aos domínios aprovados; não publicar wildcard.
+5. Integrar QR, confirmação mútua, armazenamento seguro das credenciais, confirmação de aplicação no Android e painel real. A VPN continua dependente da autorização explícita do sistema; botão de parada/revogação permanece visível.
+6. Rodar testes e auditoria de segurança na infraestrutura de staging e teste físico em dois aparelhos; sem isso, não prometer controle remoto funcional.
+
+Documentação: https://pglite.dev/docs/ ; https://supabase.com/docs/guides/database/postgres/row-level-security ; https://supabase.com/docs/guides/auth/auth-anonymous ; https://supabase.com/docs/guides/auth/jwts . 

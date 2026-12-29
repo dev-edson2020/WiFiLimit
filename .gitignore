@@ -14,3 +14,6 @@ design/originais/
 referencias/*.zip
 .DS_Store
 /.build-tools/
+
+# Local backend test dependencies
+/backend/family/node_modules/
