@@ -54,3 +54,6 @@ Manter verde de confirmação e vermelho de bloqueio para estados reais, sem tra
 
 ### Revisão 0.10.2 (em validação)
 Ações principais usam uma única superfície arredondada, sem faixa retangular interna; gradiente e interação compartilham a forma. As setas de navegação ficam à direita. O card Espelhar para testes adota a mesma superfície e borda dos cartões principais. O nome Meu Wi-Fi foi padronizado. Nenhuma alteração no login nativo aprovado. Aguardar validação de Edson das demais telas antes de marcar como aprovadas.
+
+### Próximo lote — tela Meu Wi-Fi (em validação)
+Card central de 20dp, mesma superfície do login, ícone de roteador centrado em bloco 58dp, IP e estado discretos. Acessar roteador é a ação principal; Atualizar rede e Painel original são ações secundárias sem molduras. Manter aviso de HTTP local e compatibilidade só confirmada depois de autenticar. Não confundir detecção do IP com suporte real ao roteador. Edson aprovou a direção de simplificação em 29/12 às 20h23; a implementação visual será validada na próxima versão.

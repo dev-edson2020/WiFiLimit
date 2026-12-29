@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ class StagingActivity : ComponentActivity() {
         var role by remember { mutableStateOf(LabIdentity.role) }
         var entryMode by remember { mutableStateOf(if (LabIdentity.role == null) EntryMode.CHOOSE else EntryMode.FAMILY) }
         var gateway by remember { mutableStateOf<String?>(null) }
+        var routerNotice by remember { mutableStateOf<String?>(null) }
         // Laboratory-only, deliberate opt-in. Never persist or mirror family secrets.
         var mirrorTest by remember { mutableStateOf(false) }
         val canMirror = mirrorTest && role==null && entryMode!=EntryMode.FAMILY
@@ -228,6 +230,7 @@ class StagingActivity : ComponentActivity() {
                     "Gerencie o roteador compatível, sem instalar nos outros aparelhos.",
                     "Detectar roteador") {
                     gateway = NetworkReader.read(this@StagingActivity).routerAddress
+                    routerNotice = null
                     entryMode = EntryMode.ROUTER
                 }
                 LabModeCard(R.drawable.ic_pure_wifi_shield, "Qualquer Wi-Fi",
@@ -255,35 +258,59 @@ class StagingActivity : ComponentActivity() {
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {
                 Text("Meu Wi-Fi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Roteador da rede atual", style = MaterialTheme.typography.titleMedium)
-                        Text(gateway ?: "Conecte-se ao Wi-Fi de casa", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val candidate = RouterScope.supportsCandidate(gateway)
-                        LabStatePill(if (gateway == null) "Sem roteador detectado" else "Modelo a confirmar", StateTone.NEUTRAL)
-                        Text(if (candidate) "Adaptador inicial: ZTE F670L. O firmware será verificado no painel após o login."
-                            else "O endereço foi consultado. Outros modelos precisam de adaptador específico.")
-                        if (candidate) Text("O painel usa HTTP local. Acesse apenas o seu Wi-Fi de confiança.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        PureActionButton("Controlar roteador ZTE",R.drawable.ic_pure_wifi_home,enabled=candidate,onClick = {
-                            val current = NetworkReader.read(this@StagingActivity).routerAddress
-                            if (current == gateway && RouterScope.supportsCandidate(current)) {
-                                startActivity(Intent(this@StagingActivity, RouterActivity::class.java)
-                                    .putExtra("dark", dark).putExtra("mirror_test",mirrorTest))
-                            } else { gateway = current; notice = "A rede mudou. Atualize a consulta." }
-                        })
-                        OutlinedButton(onClick = { gateway = NetworkReader.read(this@StagingActivity).routerAddress },
-                            modifier = Modifier.fillMaxWidth()) { Text("Atualizar rede") }
-                        OutlinedButton(enabled = gateway != null, modifier = Modifier.fillMaxWidth(), onClick = {
-                            val current = NetworkReader.read(this@StagingActivity).routerAddress
-                            if (current == gateway && current != null) {
-                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$current/"))) }
-                                    .onFailure { notice = "Não foi possível abrir o painel." }
-                            } else { gateway = current; notice = "A rede mudou. Atualize antes de continuar." }
-                        }) { Text("Abrir painel original") }
+                val colors=MaterialTheme.colorScheme
+                val candidate=RouterScope.supportsCandidate(gateway)
+                Card(Modifier.fillMaxWidth().testTag("router_entry_card"),
+                    shape=RoundedCornerShape(20.dp),
+                    colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=24.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(colors.primaryContainer),
+                            contentAlignment=Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_pure_router),null,
+                                Modifier.size(34.dp),tint=colors.secondary)
+                        }
+                        Text("Roteador da sua rede",style=MaterialTheme.typography.titleLarge,
+                            fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                        Text(gateway ?: "Conecte-se ao Wi-Fi de casa",
+                            color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,
+                            textAlign=TextAlign.Center)
+                        LabStatePill(if (gateway==null) "Sem roteador detectado" else "Modelo a confirmar",StateTone.NEUTRAL)
+                        Text(when {
+                            gateway==null -> "Conecte-se à sua rede para continuar."
+                            candidate -> "O modelo será confirmado após o login."
+                            else -> "Este endereço ainda não tem adaptador compatível."
+                        },color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium,
+                            textAlign=TextAlign.Center)
+                        if (gateway!=null) Text("Conexão HTTP local. Use apenas sua rede de confiança.",
+                            color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,
+                            textAlign=TextAlign.Center)
+                        PureActionButton("Acessar roteador",R.drawable.ic_pure_chevron,
+                            enabled=candidate,trailingIcon=true,onClick={
+                                val current=NetworkReader.read(this@StagingActivity).routerAddress
+                                if (current==gateway && RouterScope.supportsCandidate(current)) {
+                                    startActivity(Intent(this@StagingActivity,RouterActivity::class.java)
+                                        .putExtra("dark",dark).putExtra("mirror_test",mirrorTest))
+                                } else { gateway=current; routerNotice="A rede mudou. Atualize a consulta." }
+                            })
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                            TextButton(onClick={
+                                gateway=NetworkReader.read(this@StagingActivity).routerAddress
+                                routerNotice=null
+                            },modifier=Modifier.weight(1f)) { Text("Atualizar rede",textAlign=TextAlign.Center) }
+                            TextButton(enabled=gateway!=null,modifier=Modifier.weight(1f),onClick={
+                                val current=NetworkReader.read(this@StagingActivity).routerAddress
+                                if (current==gateway && current!=null) {
+                                    runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("http://$current/"))) }
+                                        .onFailure { routerNotice="Não foi possível abrir o painel." }
+                                } else { gateway=current; routerNotice="A rede mudou. Atualize antes de continuar." }
+                            }) { Text("Painel original",textAlign=TextAlign.Center) }
+                        }
+                        routerNotice?.let { Text(it,color=colors.onSurfaceVariant,
+                            style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
                     }
                 }
-                Text(notice, style = MaterialTheme.typography.bodySmall)
             } else if (role == null) {
                 val colors = MaterialTheme.colorScheme
                 Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(19.dp),

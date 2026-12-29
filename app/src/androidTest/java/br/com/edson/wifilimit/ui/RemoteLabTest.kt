@@ -82,16 +82,16 @@ class RemoteLabTest {
             visible("Meu Wi-Fi")
             visible("Detectar roteador").click()
             visible("Meu Wi-Fi")
-            visible("Roteador da rede atual")
+            visible("Roteador da sua rede")
             visible("Atualizar rede")
             assertFalse(ui.hasObject(By.text("Pausar Wi-Fi")))
-            val adapter = visible("Controlar roteador ZTE")
+            val adapter = visible("Acessar roteador")
             // Compose text semantics may report the child as enabled even while
             // its parent button is disabled. Verify no navigation/action occurs.
             assertNotEquals("192.168.1.1", NetworkReader.read(target).routerAddress)
             adapter.click()
             ui.waitForIdle()
-            visible("Roteador da rede atual")
+            visible("Roteador da sua rede")
             assertFalse(ui.hasObject(By.text("Entrar e lembrar senha")))
 
             ui.pressBack()
