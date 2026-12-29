@@ -30,8 +30,11 @@
 - [x] Variante de laboratório com identidade temporária, convite, dupla confirmação e revogação; teste integrado com API real local.
 - [ ] Login comercial verificado e identidade permanente do aparelho.
 - [x] Sincronizar regras/painel via API, exibir enviado x confirmado; validar VPN e canal de gestão em emulador com API real local.
-- [ ] Validar com credenciais temporárias na API Neon e dois aparelhos Android físicos; cenários offline.
-- [ ] Decidir suporte iOS e modo básico roteador de acordo com permissões/modelos, sem prometer bloqueio universal.
+- [x] Validar instalação, pareamento consentido, publicação e confirmação de regra, pausa e liberação reais no Samsung de um adulto com API Neon (laboratório de um Android físico + responsável simulado).
+- [ ] Validar dois aparelhos Android físicos distintos; cenários offline, revogação, latência e energia.
+- [x] Decisão de produto: somente Android; um APK, dois modos de uso: Wi-Fi doméstico via roteador compatível e supervisão em qualquer Wi-Fi.
+- [ ] Implementar escolha dos modos na interface Pure Neon e simplificar convite e mensagens de estado; integrar os perfis remotos sem misturar estados do controle local.
+- [ ] Integrar modo roteador com autorização e verificação por firmware, começando pelo ZTE F670L; manter credenciais fora do APK, aplicar e reler estado, não assumir limite de tempo cumulativo ou compatibilidade universal.
 
 ## Sprint 4 — Comercialização
 - [x] Pure Neon aprovado por Edson: contraste, duas paletas e interface compacta.
@@ -40,5 +43,6 @@
 - [ ] Testar acessibilidade, segurança, energia, transições e recuperação no mundo real.
 - [ ] Revisar políticas da Google Play para VPN e controle parental, consentimento, política de dados, requisitos de teste, nome e compra única PRO planejada.
 - [ ] Definir hospedagem de uso comercial, chaves de produção, suporte, testes fechados e autorização de publicação.
+- [ ] Preparar comunicação comercial baseada em funcionalidades validadas: vídeo curto mostrando os dois modos, lista de roteadores compatíveis, capturas reais, onboarding em poucos passos, feedback de famílias voluntárias e página Google Play.
 
 **Critério:** desenvolvimento concluído significa código e evidência técnica. Validação física, segurança de produção, implantação e lançamento são gates separados.
