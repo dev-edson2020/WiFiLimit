@@ -1,0 +1,346 @@
+<!DOCTYPE html><html lang="pt-BR" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WiFi Limit — Configurações</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#EEEFFF',
+        'light-secondary': '#712AE2',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#8A4CFC',
+        'light-on-secondary-container': '#FFFBFF',
+        'light-tertiary': '#005E6E',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#00788C',
+        'light-on-tertiary-container': '#D7F6FF',
+        'light-error': '#B91A24',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#930013',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B24',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D9D9E6',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F2FF',
+        'light-surface-container': '#EDEDFA',
+        'light-surface-container-high': '#E7E7F4',
+        'light-surface-container-highest': '#E1E1EF',
+        'light-on-surface': '#191B24',
+        'light-surface-variant': '#DFE1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#737686',
+        'light-outline-variant': '#C3C6D7',
+        'light-inverse-surface': '#2E303A',
+        'light-inverse-on-surface': '#F0F0FD',
+        'light-inverse-primary': '#B4C5FF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'light-neon-mint': '#006C47',
+        'light-on-neon-mint': '#FFFFFF',
+        'light-neon-mint-container': '#53FEB4',
+        'light-on-neon-mint-container': '#002112',
+        'light-soft-lilac': '#6251A6',
+        'light-on-soft-lilac': '#FFFFFF',
+        'light-soft-lilac-container': '#E7DEFF',
+        'light-on-soft-lilac-container': '#1E0160',
+        'light-warning': '#855300',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-success': '#006C49',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#6FFBBE',
+        'light-on-success-container': '#002113',
+        'dark-primary': '#B4C5FF',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#EEEFFF',
+        'dark-secondary': '#D2BBFF',
+        'dark-on-secondary': '#3F008E',
+        'dark-secondary-container': '#6001D1',
+        'dark-on-secondary-container': '#C9AEFF',
+        'dark-tertiary': '#4CD7F6',
+        'dark-on-tertiary': '#003640',
+        'dark-tertiary-container': '#00788C',
+        'dark-on-tertiary-container': '#D7F6FF',
+        'dark-error': '#FFB3AD',
+        'dark-on-error': '#68000A',
+        'dark-error-container': '#930013',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-background': '#11131C',
+        'dark-on-background': '#E1E1EF',
+        'dark-surface': '#11131C',
+        'dark-surface-dim': '#11131C',
+        'dark-surface-bright': '#373943',
+        'dark-surface-container-lowest': '#0C0E16',
+        'dark-surface-container-low': '#191B24',
+        'dark-surface-container': '#1D1F28',
+        'dark-surface-container-high': '#282933',
+        'dark-surface-container-highest': '#32343E',
+        'dark-on-surface': '#E1E1EF',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C3C6D7',
+        'dark-outline': '#8D90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E1E1EF',
+        'dark-inverse-on-surface': '#2E303A',
+        'dark-inverse-primary': '#0053DB',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+        'dark-neon-mint': '#26E19A',
+        'dark-on-neon-mint': '#003823',
+        'dark-neon-mint-container': '#005234',
+        'dark-on-neon-mint-container': '#53FEB4',
+        'dark-soft-lilac': '#CCBEFF',
+        'dark-on-soft-lilac': '#342074',
+        'dark-soft-lilac-container': '#4A388C',
+        'dark-on-soft-lilac-container': '#E7DEFF',
+        'dark-warning': '#FFB95F',
+        'dark-on-warning': '#472A00',
+        'dark-warning-container': '#653E00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-success': '#4EDEA3',
+        'dark-on-success': '#003824',
+        'dark-success-container': '#005236',
+        'dark-on-success-container': '#6FFBBE',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full flex flex-col justify-between bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top App Shell -->
+    <header class="sticky top-0 z-20 bg-light-surface/95 dark:bg-dark-surface/95 border-b border-light-outline-variant/20 dark:border-dark-outline-variant/20 px-page-margin pt-gutter-sm pb-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">09:41</span>
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h.01"></path><path d="M2 8.82a15 15 0 0 1 20 0"></path><path d="M5 12.859a10 10 0 0 1 14 0"></path><path d="M8.5 16.429a5 5 0 0 1 7 0"></path>
+          </svg>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="16" height="10" x="2" y="7" rx="2" ry="2"></rect><line x1="22" x2="22" y1="11" y2="13"></line>
+          </svg>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-md bg-gradient-to-br from-light-primary-container to-light-secondary-container dark:from-dark-primary-container dark:to-dark-secondary-container flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path><path d="M8.5 11.5a5 5 0 0 1 7 0"></path><circle cx="12" cy="15" r="1" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface leading-tight" data-design-text-token="title-lg">Configurações</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Tema, PIN e preferências</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Alternar modo claro e escuro" class="w-12 h-12 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface flex items-center justify-center border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </button>
+          <a href="../13-perfil-usuario/PerfilUsuario.html" aria-label="Perfil de Mariana Silva" class="w-12 h-12 rounded-full flex items-center justify-center">
+            <img src="images/image_1.png" alt="Mariana Silva" class="w-10 h-10 rounded-full object-cover border border-light-primary/50 dark:border-dark-primary/50">
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-md flex flex-col gap-gutter-md pb-24">
+      <!-- Theme Switcher: Escuro / Claro / Sistema -->
+      <section class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-gutter-md flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Tema do aplicativo</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" id="theme-dark" onclick="setTheme(&#39;dark&#39;)" class="min-h-[48px] px-2 rounded-md bg-light-primary-container/15 dark:bg-dark-primary-container/30 border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-label text-label-md">
+            Escuro
+          </button>
+          <button type="button" id="theme-light" onclick="setTheme(&#39;light&#39;)" class="min-h-[48px] px-2 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">
+            Claro
+          </button>
+          <button type="button" id="theme-system" onclick="setTheme(&#39;system&#39;)" class="min-h-[48px] px-2 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">
+            Sistema
+          </button>
+        </div>
+      </section>
+
+      <!-- Security & Notifications -->
+      <section class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-gutter-md flex flex-col gap-1">
+        <h2 class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface mb-1" data-design-text-token="title-md">PIN e notificações</h2>
+        <a href="../17-controle-parental/ControleParental.html" class="min-h-[52px] flex items-center justify-between py-2 border-b border-light-outline-variant/25 dark:border-dark-outline-variant/25">
+          <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">PIN dos pais e controle parental</span>
+          <svg class="w-5 h-5 text-light-on-surface-variant dark:text-dark-on-surface-variant" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+        </a>
+        <div class="min-h-[52px] flex items-center justify-between py-2 border-b border-light-outline-variant/25 dark:border-dark-outline-variant/25">
+          <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Avisar quando atingir o limite diário</span>
+          <button type="button" role="switch" aria-checked="true" aria-label="Avisar quando atingir o limite diário" onclick="this.setAttribute(&#39;aria-checked&#39;, this.getAttribute(&#39;aria-checked&#39;)===&#39;true&#39;?&#39;false&#39;:&#39;true&#39;)" class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full bg-light-primary-container dark:bg-dark-primary-container">
+            <span class="inline-block h-6 w-6 translate-x-7 rounded-full bg-light-on-primary-container dark:bg-dark-on-primary-container"></span>
+          </button>
+        </div>
+        <div class="min-h-[52px] flex items-center justify-between py-2">
+          <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Notificação fixa no aparelho da criança</span>
+          <button type="button" role="switch" aria-checked="true" aria-label="Notificação fixa no aparelho da criança" onclick="this.setAttribute(&#39;aria-checked&#39;, this.getAttribute(&#39;aria-checked&#39;)===&#39;true&#39;?&#39;false&#39;:&#39;true&#39;)" class="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full bg-light-primary-container dark:bg-dark-primary-container">
+            <span class="inline-block h-6 w-6 translate-x-7 rounded-full bg-light-on-primary-container dark:bg-dark-on-primary-container"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Optional Router, Privacy & Support -->
+      <section class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 divide-y divide-light-outline-variant/25 dark:divide-dark-outline-variant/25">
+        <a href="../11-configurar-roteador/ConfigurarRoteador.html" class="min-h-[56px] flex items-center justify-between px-gutter-md py-3">
+          <div class="flex flex-col">
+            <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Roteador doméstico (opcional)</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Não conectado</span>
+          </div>
+          <svg class="w-5 h-5 text-light-on-surface-variant dark:text-dark-on-surface-variant" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+        </a>
+        <a href="../12-informacoes-rede/InformacoesRede.html" class="min-h-[56px] flex items-center justify-between px-gutter-md py-3">
+          <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Informações da rede (exemplo)</span>
+          <svg class="w-5 h-5 text-light-on-surface-variant dark:text-dark-on-surface-variant" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+        </a>
+        <a href="../18-vincular-android/VincularAndroid.html" class="min-h-[56px] flex items-center justify-between px-gutter-md py-3">
+          <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Privacidade e permissões locais</span>
+          <svg class="w-5 h-5 text-light-on-surface-variant dark:text-dark-on-surface-variant" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+        </a>
+        <a href="../15-plano-premium/PlanoPremium.html" class="min-h-[56px] flex items-center justify-between px-gutter-md py-3">
+          <div class="flex flex-col">
+            <span class="font-body text-body-md text-light-secondary dark:text-dark-soft-lilac" data-design-text-token="body-md">WiFi Limit PRO</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">R$ 19,90 • Pagamento único</span>
+          </div>
+          <svg class="w-5 h-5 text-light-secondary dark:text-dark-soft-lilac" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+        </a>
+      </section>
+
+      <p class="font-label text-label-sm text-center text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">
+        Suporte: suporte@wifilimit.exemplo • Versão protótipo
+      </p>
+    </main>
+
+    <!-- Material 3 Bottom Navigation Bar -->
+    <nav aria-label="Navegação principal" class="sticky bottom-0 z-20 bg-light-surface-container-low dark:bg-dark-surface-container border-t border-light-outline-variant/30 dark:border-dark-outline-variant/30 px-gutter-sm py-2 grid grid-cols-4 gap-1">
+      <a href="../07-painel-familia/PainelFamilia.html" class="min-h-[48px] flex flex-col items-center justify-center gap-1 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="px-4 py-1 rounded-full">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+        </span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Início</span>
+      </a>
+      <a href="../08-dispositivos/DispositivosConectados.html" class="min-h-[48px] flex flex-col items-center justify-center gap-1 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="px-4 py-1 rounded-full">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect><path d="M12 18h.01"></path>
+          </svg>
+        </span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Dispositivos</span>
+      </a>
+      <a href="../10-limites-tempo/LimitesTempo.html" class="min-h-[48px] flex flex-col items-center justify-center gap-1 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="px-4 py-1 rounded-full">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+        </span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Limites</span>
+      </a>
+      <a href="../14-configuracoes/Configuracoes.html" aria-current="page" class="min-h-[48px] flex flex-col items-center justify-center gap-1 py-1 text-light-primary dark:text-dark-primary">
+        <span class="px-4 py-1 rounded-full bg-light-primary-container/15 dark:bg-dark-primary-container/40">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Ajustes</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function setTheme(mode) {
+      if (mode === 'dark') document.documentElement.classList.add('dark');
+      else if (mode === 'light') document.documentElement.classList.remove('dark');
+      else {
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', prefersDark);
+      }
+      const active = 'min-h-[48px] px-2 rounded-md bg-light-primary-container/15 dark:bg-dark-primary-container/30 border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-label text-label-md';
+      const inactive = 'min-h-[48px] px-2 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md';
+      document.getElementById('theme-dark').className = mode === 'dark' ? active : inactive;
+      document.getElementById('theme-light').className = mode === 'light' ? active : inactive;
+      document.getElementById('theme-system').className = mode === 'system' ? active : inactive;
+    }
+  </script>
+
+
+</body></html>

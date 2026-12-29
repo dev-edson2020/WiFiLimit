@@ -1,0 +1,257 @@
+<!DOCTYPE html><html lang="pt-BR" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WiFi Limit — Onboarding 3</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#EEEFFF',
+        'light-secondary': '#712AE2',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#8A4CFC',
+        'light-on-secondary-container': '#FFFBFF',
+        'light-tertiary': '#005E6E',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#00788C',
+        'light-on-tertiary-container': '#D7F6FF',
+        'light-error': '#B91A24',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#930013',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B24',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D9D9E6',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F2FF',
+        'light-surface-container': '#EDEDFA',
+        'light-surface-container-high': '#E7E7F4',
+        'light-surface-container-highest': '#E1E1EF',
+        'light-on-surface': '#191B24',
+        'light-surface-variant': '#DFE1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#737686',
+        'light-outline-variant': '#C3C6D7',
+        'light-inverse-surface': '#2E303A',
+        'light-inverse-on-surface': '#F0F0FD',
+        'light-inverse-primary': '#B4C5FF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'light-neon-mint': '#006C47',
+        'light-on-neon-mint': '#FFFFFF',
+        'light-neon-mint-container': '#53FEB4',
+        'light-on-neon-mint-container': '#002112',
+        'light-soft-lilac': '#6251A6',
+        'light-on-soft-lilac': '#FFFFFF',
+        'light-soft-lilac-container': '#E7DEFF',
+        'light-on-soft-lilac-container': '#1E0160',
+        'light-warning': '#855300',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-success': '#006C49',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#6FFBBE',
+        'light-on-success-container': '#002113',
+        'dark-primary': '#B4C5FF',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#EEEFFF',
+        'dark-secondary': '#D2BBFF',
+        'dark-on-secondary': '#3F008E',
+        'dark-secondary-container': '#6001D1',
+        'dark-on-secondary-container': '#C9AEFF',
+        'dark-tertiary': '#4CD7F6',
+        'dark-on-tertiary': '#003640',
+        'dark-tertiary-container': '#00788C',
+        'dark-on-tertiary-container': '#D7F6FF',
+        'dark-error': '#FFB3AD',
+        'dark-on-error': '#68000A',
+        'dark-error-container': '#930013',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-background': '#11131C',
+        'dark-on-background': '#E1E1EF',
+        'dark-surface': '#11131C',
+        'dark-surface-dim': '#11131C',
+        'dark-surface-bright': '#373943',
+        'dark-surface-container-lowest': '#0C0E16',
+        'dark-surface-container-low': '#191B24',
+        'dark-surface-container': '#1D1F28',
+        'dark-surface-container-high': '#282933',
+        'dark-surface-container-highest': '#32343E',
+        'dark-on-surface': '#E1E1EF',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C3C6D7',
+        'dark-outline': '#8D90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E1E1EF',
+        'dark-inverse-on-surface': '#2E303A',
+        'dark-inverse-primary': '#0053DB',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+        'dark-neon-mint': '#26E19A',
+        'dark-on-neon-mint': '#003823',
+        'dark-neon-mint-container': '#005234',
+        'dark-on-neon-mint-container': '#53FEB4',
+        'dark-soft-lilac': '#CCBEFF',
+        'dark-on-soft-lilac': '#342074',
+        'dark-soft-lilac-container': '#4A388C',
+        'dark-on-soft-lilac-container': '#E7DEFF',
+        'dark-warning': '#FFB95F',
+        'dark-on-warning': '#472A00',
+        'dark-warning-container': '#653E00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-success': '#4EDEA3',
+        'dark-on-success': '#003824',
+        'dark-success-container': '#005236',
+        'dark-on-success-container': '#6FFBBE',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <main class="min-h-[884px] w-full flex flex-col justify-between px-page-margin py-gutter-lg bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <div class="flex flex-col gap-gutter-md">
+      <header class="flex items-center justify-between pt-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">09:41</span>
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h.01"></path><path d="M2 8.82a15 15 0 0 1 20 0"></path><path d="M5 12.859a10 10 0 0 1 14 0"></path><path d="M8.5 16.429a5 5 0 0 1 7 0"></path>
+          </svg>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="16" height="10" x="2" y="7" rx="2" ry="2"></rect><line x1="22" x2="22" y1="11" y2="13"></line>
+          </svg>
+        </div>
+      </header>
+
+      <div class="flex items-center justify-between">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container text-light-tertiary dark:text-dark-tertiary">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Passo 3 de 3</span>
+        </span>
+        <span class="font-label text-label-sm text-light-neon-mint dark:text-dark-neon-mint" data-design-text-token="label-sm">Pronto para começar</span>
+      </div>
+    </div>
+
+    <!-- Visual Feature Showcase: Supervised Android + Optional Router -->
+    <section class="flex flex-col items-center gap-gutter-xl my-auto py-gutter-lg">
+      <div class="w-full max-w-[320px] rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-gutter-lg flex flex-col items-center gap-gutter-md shadow-sm">
+        <div class="w-20 h-20 rounded-full bg-gradient-to-br from-light-tertiary-container/20 to-light-primary-container/20 dark:from-dark-tertiary-container/40 dark:to-dark-primary-container/40 border border-light-tertiary/40 dark:border-dark-tertiary/40 flex items-center justify-center text-light-tertiary dark:text-dark-tertiary">
+          <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="14" height="20" x="5" y="2" rx="2"></rect><path d="M12 18h.01"></path>
+          </svg>
+        </div>
+
+        <div class="w-full flex flex-col gap-2">
+          <div class="flex items-center justify-between px-3 py-2.5 rounded-md bg-light-surface-container dark:bg-dark-surface-container-high">
+            <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Modo Android (principal)</span>
+            <span class="font-label text-label-sm text-light-neon-mint dark:text-dark-neon-mint" data-design-text-token="label-sm">Configuração guiada</span>
+          </div>
+          <div class="flex items-center justify-between px-3 py-2.5 rounded-md bg-light-surface-container dark:bg-dark-surface-container-high">
+            <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">Modo Roteador (opcional)</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Modelos compatíveis</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-col items-center text-center gap-gutter-sm max-w-[320px]">
+        <h1 class="font-headline text-headline-lg text-balance text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">
+          Configuração guiada no Android
+        </h1>
+        <p class="font-body text-body-lg text-pretty text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-lg">
+          Instale no Android da criança com permissões transparentes. Se quiser, adicione um roteador compatível como apoio em casa.
+        </p>
+      </div>
+    </section>
+
+    <footer class="flex flex-col gap-gutter-lg pb-gutter-sm">
+      <div class="flex items-center justify-center gap-2" aria-label="Progresso do tutorial">
+        <span class="w-2 h-2 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest"></span>
+        <span class="w-2 h-2 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest"></span>
+        <span class="w-7 h-2 rounded-full bg-light-primary-container dark:bg-dark-primary-container"></span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <a href="../03-onboarding-2/Onboarding2.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="min-h-[48px] inline-flex items-center justify-center px-gutter-lg py-3.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Voltar</span>
+        </a>
+        <a href="../05-login/Login.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="flex-1 min-h-[48px] inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container border border-transparent hover:opacity-90 active:scale-[0.98] transition-transform duration-state-change">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Começar agora</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>
+          </svg>
+        </a>
+      </div>
+    </footer>
+  </main>
+
+
+</body></html>

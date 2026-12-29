@@ -1,0 +1,297 @@
+<!DOCTYPE html><html lang="pt-BR" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WiFi Limit — Agendamento</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#EEEFFF',
+        'light-secondary': '#712AE2',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#8A4CFC',
+        'light-on-secondary-container': '#FFFBFF',
+        'light-tertiary': '#005E6E',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#00788C',
+        'light-on-tertiary-container': '#D7F6FF',
+        'light-error': '#B91A24',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#930013',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#191B24',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D9D9E6',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F2FF',
+        'light-surface-container': '#EDEDFA',
+        'light-surface-container-high': '#E7E7F4',
+        'light-surface-container-highest': '#E1E1EF',
+        'light-on-surface': '#191B24',
+        'light-surface-variant': '#DFE1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#737686',
+        'light-outline-variant': '#C3C6D7',
+        'light-inverse-surface': '#2E303A',
+        'light-inverse-on-surface': '#F0F0FD',
+        'light-inverse-primary': '#B4C5FF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'light-neon-mint': '#006C47',
+        'light-on-neon-mint': '#FFFFFF',
+        'light-neon-mint-container': '#53FEB4',
+        'light-on-neon-mint-container': '#002112',
+        'light-soft-lilac': '#6251A6',
+        'light-on-soft-lilac': '#FFFFFF',
+        'light-soft-lilac-container': '#E7DEFF',
+        'light-on-soft-lilac-container': '#1E0160',
+        'light-warning': '#855300',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FFDDB8',
+        'light-on-warning-container': '#2A1700',
+        'light-success': '#006C49',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#6FFBBE',
+        'light-on-success-container': '#002113',
+        'dark-primary': '#B4C5FF',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#EEEFFF',
+        'dark-secondary': '#D2BBFF',
+        'dark-on-secondary': '#3F008E',
+        'dark-secondary-container': '#6001D1',
+        'dark-on-secondary-container': '#C9AEFF',
+        'dark-tertiary': '#4CD7F6',
+        'dark-on-tertiary': '#003640',
+        'dark-tertiary-container': '#00788C',
+        'dark-on-tertiary-container': '#D7F6FF',
+        'dark-error': '#FFB3AD',
+        'dark-on-error': '#68000A',
+        'dark-error-container': '#930013',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-background': '#11131C',
+        'dark-on-background': '#E1E1EF',
+        'dark-surface': '#11131C',
+        'dark-surface-dim': '#11131C',
+        'dark-surface-bright': '#373943',
+        'dark-surface-container-lowest': '#0C0E16',
+        'dark-surface-container-low': '#191B24',
+        'dark-surface-container': '#1D1F28',
+        'dark-surface-container-high': '#282933',
+        'dark-surface-container-highest': '#32343E',
+        'dark-on-surface': '#E1E1EF',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C3C6D7',
+        'dark-outline': '#8D90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E1E1EF',
+        'dark-inverse-on-surface': '#2E303A',
+        'dark-inverse-primary': '#0053DB',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+        'dark-neon-mint': '#26E19A',
+        'dark-on-neon-mint': '#003823',
+        'dark-neon-mint-container': '#005234',
+        'dark-on-neon-mint-container': '#53FEB4',
+        'dark-soft-lilac': '#CCBEFF',
+        'dark-on-soft-lilac': '#342074',
+        'dark-soft-lilac-container': '#4A388C',
+        'dark-on-soft-lilac-container': '#E7DEFF',
+        'dark-warning': '#FFB95F',
+        'dark-on-warning': '#472A00',
+        'dark-warning-container': '#653E00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-success': '#4EDEA3',
+        'dark-on-success': '#003824',
+        'dark-success-container': '#005236',
+        'dark-on-success-container': '#6FFBBE',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full flex flex-col justify-between bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="sticky top-0 z-20 bg-light-surface/95 dark:bg-dark-surface/95 border-b border-light-outline-variant/20 dark:border-dark-outline-variant/20 px-page-margin pt-gutter-sm pb-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">09:41</span>
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h.01"></path><path d="M2 8.82a15 15 0 0 1 20 0"></path><path d="M5 12.859a10 10 0 0 1 14 0"></path><path d="M8.5 16.429a5 5 0 0 1 7 0"></path>
+          </svg>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="16" height="10" x="2" y="7" rx="2" ry="2"></rect><line x1="22" x2="22" y1="11" y2="13"></line>
+          </svg>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a href="../10-limites-tempo/LimitesTempo.html" aria-label="Voltar para Limites" class="w-12 h-12 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container flex items-center justify-center text-light-on-surface dark:text-dark-on-surface shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6"></path>
+          </svg>
+        </a>
+        <div class="flex flex-col">
+          <h1 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface leading-tight" data-design-text-token="title-lg">Agendamento</h1>
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Editar rotina de pausa no Wi-Fi</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-md flex flex-col gap-gutter-md pb-10">
+      <!-- Routine Name -->
+      <label class="flex flex-col gap-1.5 w-full">
+        <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Nome do agendamento</span>
+        <input id="schedule-name" type="text" value="Hora de Dormir" placeholder="Ex.: Hora de Dormir ou Estudos" class="min-h-[48px] w-full rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 text-body-lg text-light-on-surface dark:text-dark-on-surface">
+      </label>
+
+      <!-- Days of Week -->
+      <section class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-gutter-md flex flex-col gap-gutter-sm">
+        <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Dias da semana</span>
+        <div class="grid grid-cols-7 gap-1">
+          <button type="button" aria-pressed="true" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">Seg</button>
+          <button type="button" aria-pressed="true" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">Ter</button>
+          <button type="button" aria-pressed="true" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">Qua</button>
+          <button type="button" aria-pressed="true" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">Qui</button>
+          <button type="button" aria-pressed="true" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">Sex</button>
+          <button type="button" aria-pressed="false" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/40 dark:border-dark-outline-variant/40 font-label text-label-sm">Sáb</button>
+          <button type="button" aria-pressed="false" onclick="toggleDay(this)" class="min-h-[48px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/40 dark:border-dark-outline-variant/40 font-label text-label-sm">Dom</button>
+        </div>
+      </section>
+
+      <!-- Time Interval (supports crossing midnight) -->
+      <section class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-gutter-md flex flex-col gap-gutter-md">
+        <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Intervalo de pausa (24h)</span>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Início</span>
+            <input id="start-time" type="time" value="22:00" onchange="checkMidnight()" class="min-h-[48px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant/50 dark:border-dark-outline-variant/50 px-3 text-body-lg tabular-nums text-light-on-surface dark:text-dark-on-surface">
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Término</span>
+            <input id="end-time" type="time" value="07:00" onchange="checkMidnight()" class="min-h-[48px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant/50 dark:border-dark-outline-variant/50 px-3 text-body-lg tabular-nums text-light-on-surface dark:text-dark-on-surface">
+          </label>
+        </div>
+
+        <div id="midnight-badge" class="rounded-md bg-light-secondary-container/15 dark:bg-dark-secondary-container/30 border border-light-secondary/30 dark:border-dark-secondary/30 px-3 py-2.5 flex items-center gap-2 text-light-secondary dark:text-dark-soft-lilac">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span class="font-body text-body-md" data-design-text-token="body-md">Este intervalo cruza a meia-noite e termina às 07:00 do dia seguinte.</span>
+        </div>
+      </section>
+
+      <!-- Feedback Banner -->
+      <div id="sched-feedback" role="status" aria-live="polite" class="hidden rounded-md bg-light-neon-mint-container/30 dark:bg-dark-neon-mint-container/40 border border-light-neon-mint/40 dark:border-dark-neon-mint/40 px-4 py-3 flex items-center gap-2.5 text-light-neon-mint dark:text-dark-neon-mint">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><path d="m9 11 3 3L22 4"></path>
+        </svg>
+        <span id="sched-feedback-text" class="font-body text-body-md">Agendamento salvo.</span>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm mt-auto">
+        <button type="button" onclick="saveSchedule()" class="w-full min-h-[48px] py-3.5 px-gutter-lg rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Salvar agendamento</span>
+        </button>
+        <a href="../10-limites-tempo/LimitesTempo.html" class="w-full min-h-[48px] inline-flex items-center justify-center py-3 px-gutter-lg rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Cancelar</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function toggleDay(btn) {
+      const active = btn.getAttribute('aria-pressed') === 'true';
+      btn.setAttribute('aria-pressed', !active);
+      btn.className = !active
+        ? 'min-h-[48px] rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm'
+        : 'min-h-[48px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/40 dark:border-dark-outline-variant/40 font-label text-label-sm';
+    }
+
+    function checkMidnight() {
+      const start = document.getElementById('start-time').value;
+      const end = document.getElementById('end-time').value;
+      const badge = document.getElementById('midnight-badge');
+      badge.classList.toggle('hidden', start <= end);
+    }
+
+    function saveSchedule() {
+      const name = document.getElementById('schedule-name').value.trim() || 'Agendamento';
+      const start = document.getElementById('start-time').value;
+      const end = document.getElementById('end-time').value;
+      document.getElementById('sched-feedback-text').textContent = `Agendamento "${name}" salvo (${start} às ${end}).`;
+      document.getElementById('sched-feedback').classList.remove('hidden');
+    }
+  </script>
+
+
+</body></html>
