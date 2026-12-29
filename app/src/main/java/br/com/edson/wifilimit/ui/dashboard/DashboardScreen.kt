@@ -38,6 +38,7 @@ import br.com.edson.wifilimit.domain.Connection
 import br.com.edson.wifilimit.domain.ParentTab
 import br.com.edson.wifilimit.domain.EntrySurface
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
+import br.com.edson.wifilimit.ui.components.PureToggle
 import br.com.edson.wifilimit.domain.RestrictionReason
 import br.com.edson.wifilimit.domain.UsageHistory
 import br.com.edson.wifilimit.domain.TimeNotice
@@ -178,7 +179,7 @@ fun DashboardScreen(
                                             !monitor.protectionArmed -> "Somente medição"
                                             else -> "Ativo"
                                         }, trailing = {
-                                            Switch(checked = monitor.running,
+                                            PureToggle(checked = monitor.running,
                                                 enabled = !monitor.pending,
                                                 onCheckedChange = { checked ->
                                                     if (checked) {
@@ -195,7 +196,7 @@ fun DashboardScreen(
                                             monitor.network.quotaConnection == Connection.WIFI -> "Aplicando…"
                                             else -> "Aguardando Wi-Fi"
                                         }, trailing = {
-                                            Switch(checked = monitor.manualPaused,
+                                            PureToggle(checked = monitor.manualPaused,
                                                 enabled = monitor.running && monitor.protectionArmed && !monitor.pending,
                                                 onCheckedChange = onManualPause,
                                                 modifier = Modifier.testTag("pause_toggle").semantics { contentDescription = "Pausar Wi-Fi" })
@@ -239,7 +240,7 @@ fun DashboardScreen(
                                     PureRow(R.drawable.ic_pure_calendar, "Horário de descanso",
                                         if (schedule.enabled) if (monitor.scheduleActive) "Ativo agora" else "Ativo" else "Desativado",
                                         trailing = {
-                                            Switch(
+                                            PureToggle(
                                                 checked = schedule.enabled,
                                                 onCheckedChange = { enabled ->
                                                     if (!enabled || (schedule.daysMask != 0 && schedule.startMinute != schedule.endMinute)) {
@@ -306,7 +307,7 @@ fun DashboardScreen(
                                     PureRow(
                                         if (state.dark) R.drawable.ic_theme_moon else R.drawable.ic_theme_sun, "Tema escuro",
                                         trailing = {
-                                            Switch(checked = state.dark, onCheckedChange = { toggleTheme() },
+                                            PureToggle(checked = state.dark, onCheckedChange = { toggleTheme() },
                                                 modifier = Modifier.testTag("theme_toggle").semantics { contentDescription = "Tema escuro" })
                                         })
                                     HorizontalDivider(color = colors.outlineVariant)
@@ -315,7 +316,7 @@ fun DashboardScreen(
                                     HorizontalDivider(color = colors.outlineVariant)
                                     PureRow(R.drawable.ic_pure_eye, "Modo supervisionado",
                                         if (state.pinConfigured) "Tela dos filhos" else "Requer PIN", trailing = {
-                                            Switch(checked = state.supervisedMode, enabled = state.pinConfigured,
+                                            PureToggle(checked = state.supervisedMode, enabled = state.pinConfigured,
                                                 onCheckedChange = onSupervisedMode,
                                                 modifier = Modifier.testTag("supervision_toggle").semantics { contentDescription = "Modo supervisionado" })
                                         })
@@ -659,7 +660,8 @@ private fun ScheduleDialog(schedule: WeeklySchedule, onSave: (WeeklySchedule) ->
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Ativar agendamento", modifier = Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    PureToggle(checked = enabled, onCheckedChange = { enabled = it },
+                        modifier = Modifier.testTag("schedule_dialog_toggle").semantics { contentDescription = "Ativar agendamento" })
                 }
                 Text("Dias em que o bloqueio começa")
                 DayOfWeek.values().toList().chunked(3).forEach { row ->

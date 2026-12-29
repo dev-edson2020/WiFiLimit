@@ -1,0 +1,7 @@
+# 0.9.3 — padronização visual e fundação familiar
+
+- Atalhos Limites/Minha rede: ícone, título e subtítulo no mesmo eixo central; cards com altura e largura iguais; texto centralizado, flexível às quebras de linha. Para cards horizontais (configuração e ação), ícone e grupo de texto centralizados verticalmente e texto alinhado à esquerda. Regras consolidadas no Design System Pure Neon.
+- Todos os seis switches (controle, pausa, agenda, agenda no diálogo, tema, supervisão) usam `PureToggle`. A trilha mede 52 × 30 dp; o círculo 22 dp em qualquer estado, e a área acionável 56 × 48 dp. Azul elétrico para ligado, cinza-azulado para desligado e tons atenuados para indisponível. Não usar um switch independente por tela. O componente mantém papel semântico Switch, estado ligado/desligado e indisponibilidade. Anima posição em 150 ms; não inventa estado otimista.
+- O controle e a pausa seguem a confirmação real do monitor. O azul de uma ação ligada não afirma que houve bloqueio; a indicação funcional da rede conserva verde/erro/bloqueio.
+- O cliente Android do contrato familiar, agrupamento por filho e checkpoint de revisão/sequência estão implementados e testáveis, mas ainda não conectados a um serviço remoto. Não adiciona permissão INTERNET, endpoint ou dados pessoais ao APK local.
+- Instalar e testar a atualização sobre a versão anterior; a validação de rede física no Samsung continua necessária.

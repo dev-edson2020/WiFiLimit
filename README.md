@@ -23,7 +23,7 @@ A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor 
 
 ## Instalação de desenvolvimento
 
-[Abrir instalador Android 0.9.2-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/30537dfcce6cb33f3ec2fe5ef4427ff66e295217/downloads/WiFiLimit-v0.9.2-alpha01-dev.apk)
+[Abrir instalador Android 0.9.3-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d51b4c0cd53e77c5a888a27ddf0aebf1969384a8/downloads/WiFiLimit-v0.9.3-alpha01-dev.apk)
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
 
@@ -57,6 +57,8 @@ npm test
 
 0.9.2-alpha01: controle com autorização única explicada, retorno em primeiro plano antes de iniciar serviço, falhas explicitadas e toggle desligado, PIN sem repetição ao alternar aplicativos no modo responsável e cabeçalho sem cadeado. 108 unitários Android, 33 testes de backend, duas provas de interface e duas provas de VPN/cota em emulador aprovadas. Lint sem erros, manifesto e assinatura verificados; confirmar no Samsung.
 
+0.9.3-alpha01: atalhos com ícones/textos alinhados e dimensões iguais; seis toggles padronizados, componente único com papel semântico Switch. Cliente familiar Android, agrupamento e checkpoint local implementados para futura integração. 129 unitários Android, 33 backend e quatro cenários instrumentados aprovados. Lint sem erros, assinatura e manifesto conferidos. Controle familiar remoto ainda não implantado.
+
 ## Privacidade e limites técnicos
 
 A VPN local não inspeciona nem envia tráfego, e o histórico conserva somente o total de minutos por dia no aparelho. Não coleta sites, mensagens, redes, localização ou lista de aplicativos. Não é um gerenciador do dispositivo: Android permite revogar a VPN, limpar dados ou desinstalar. PIN não substitui autorização do sistema. A ativação e a notificação ficam visíveis.
@@ -71,6 +73,7 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Família escalável e roadmap](docs/FAMILIA_ESCALAVEL.md), [arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
 - [Capturas reais Android 0.9.1](design/evidencias/WiFiLimit-091-capturas-reais.png).
 - [Design System Pure Neon aprovado](design/aprovado/pure-neon/DESIGN_SYSTEM.md) — tema claro e escuro, implementado na 0.9.
+- [Padronização de toggles e cards 0.9.3](docs/SPRINT_10_TOGGLES_E_CARDS.md), [cliente familiar Android](docs/SPRINT_9_CLIENTE_FAMILIAR.md).
 - [Correções de confiabilidade 0.9.2](docs/SPRINT_8_CONFIABILIDADE.md).
 - [Sessão do responsável e bônus](docs/SPRINT_5_SESSAO_E_TEMPO_EXTRA.md).
 - [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).
