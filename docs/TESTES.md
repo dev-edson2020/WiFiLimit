@@ -90,3 +90,8 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - A compatibilidade inicial se restringe ao ZTE F670L firmware V9.0.11P3N10 no IP 192.168.1.1. O modo funciona sobre regras existentes; criação/edição manual no painel original. Outros roteadores não possuem adaptador, não afirmar controle universal. Teste físico de login, persistência, blackout real e liberação ainda é gate de comercialização.
 
 - [Atualização real no Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52597974768): APKs local 0.9.3 e laboratório 0.9.4 instalados, atualização `adb install -r` para o APK público 0.9.5 original, versionCode 16 confirmado, abertura e coexistência verificadas. O roteador físico continua pendente de validação.
+
+### 0.9.6 — refinamento do roteador
+- Feedback físico 29/12: testador informou que o controle funcionou e mostrou a lista de regras na versão 0.9.5. Não equivale a uma medição independente de tráfego, nem valida todos os firmwares.
+- Critério: cards com superfície Pure Neon clara/escura, ícone Wi-Fi vetorial, toggle centralizado sem legenda repetida e descrição acessível; margens de segurança, cabeçalho e ações compactos.
+- Instrumentação com quatro nomes fictícios e estados distintos nos dois temas: dimensões iguais, alinhamento horizontal, sem legenda repetida, transição pendente/desabilitada e retorno ao último estado confirmado. Não acessa roteador físico.

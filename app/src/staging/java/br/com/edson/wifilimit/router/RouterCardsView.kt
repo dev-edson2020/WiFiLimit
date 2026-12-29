@@ -1,6 +1,7 @@
 package br.com.edson.wifilimit.router
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.edson.wifilimit.R
@@ -62,7 +65,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             val pure = LocalPureNeon.current
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (rows.isEmpty() && current) {
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
                         Text("Nenhuma regra cadastrada. Use Gerenciar regras para adicionar um aparelho.",
                             Modifier.padding(18.dp), color = colors.onSurfaceVariant)
                     }
@@ -76,8 +80,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !current -> "Último estado consultado"
                             row.kind == "sites" -> "Filtro de sites · somente leitura"
                             !row.editable -> "Somente leitura"
-                            row.state == "ligado" -> "Regra de bloqueio ligada"
-                            row.state == "desligado" -> "Regra de bloqueio desligada"
+                            row.state == "ligado" -> "Regra ativa"
+                            row.state == "desligado" -> "Regra inativa"
                             else -> "Estado não confirmado"
                         }
                         val tint = when {
@@ -85,30 +89,32 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             row.state == "ligado" -> colors.error
                             else -> pure.positive
                         }
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp),
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
+                            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+                            border = BorderStroke(1.dp, colors.outlineVariant)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
                                     .background(colors.primaryContainer), contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_pure_cell), null,
+                                    Icon(painterResource(R.drawable.ic_pure_wifi), null,
                                         tint = colors.secondary, modifier = Modifier.size(27.dp))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
                                 }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    PureToggle(checked = if (editing) desired else row.state == "ligado",
-                                        onCheckedChange = { next -> listener?.request(row.item, next) },
-                                        enabled = current && pendingRef == null && row.editable)
-                                    Text("Bloqueio", style = MaterialTheme.typography.labelSmall)
-                                }
+                                PureToggle(checked = if (editing) desired else row.state == "ligado",
+                                    onCheckedChange = { next -> listener?.request(row.item, next) },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Regra de bloqueio de ${row.name}"
+                                    },
+                                    enabled = current && pendingRef == null && row.editable)
                             }
                         }
                     }
                 }
-                if (rows.isNotEmpty()) Text("As regras seguem os horários configurados no roteador.",
+                if (rows.isNotEmpty()) Text("O bloqueio segue os horários do roteador.",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }

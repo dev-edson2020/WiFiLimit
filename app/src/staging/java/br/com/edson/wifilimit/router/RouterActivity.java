@@ -1,6 +1,10 @@
 package br.com.edson.wifilimit.router;
 
 import androidx.activity.ComponentActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import br.com.edson.wifilimit.R;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -128,15 +132,22 @@ public final class RouterActivity extends ComponentActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setOnApplyWindowInsetsListener((v,i) -> {
-            v.setPadding(dp(14), dp(12)+i.getSystemWindowInsetTop(), dp(14), i.getSystemWindowInsetBottom());
-            return i;
+        // Always retain content margins, including when Android consumes insets.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(!dark);
+        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(!dark);
+        root.setPadding(dp(16), dp(8), dp(16), dp(8));
+        ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            v.setPadding(dp(16)+bars.left, dp(8)+bars.top, dp(16)+bars.right, dp(8)+bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
         LinearLayout header = row();
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_wifilimit);
-        header.addView(icon,dp(35),dp(35));
-        TextView title = label("WiFi Limit",21,INK,true);
+        header.addView(icon,dp(38),dp(38));
+        TextView title = label("WiFi Limit",20,INK,true);
         title.setPadding(dp(8),0,0,0);
         header.addView(title,weight());
         logout = action("Sair",false);
@@ -147,7 +158,7 @@ public final class RouterActivity extends ComponentActivity {
         header.addView(back);
         root.addView(header);
         routerSubtitle = label("Wi-Fi de casa · ZTE F670L",13,TEAL,false);
-        routerSubtitle.setPadding(dp(43),dp(2),0,dp(5));
+        routerSubtitle.setPadding(0,dp(5),0,dp(5));
         routerSubtitle.setVisibility(View.GONE);
         root.addView(routerSubtitle);
         tools = row();
@@ -163,12 +174,17 @@ public final class RouterActivity extends ComponentActivity {
         refreshButton.setCompoundDrawablePadding(dp(7));
         refreshButton.setOnClickListener(v -> refresh());
         tools.addView(refreshButton);
-        tools.setPadding(0,dp(4),0,dp(12));
+        tools.setPadding(0,dp(4),0,dp(4));
         root.addView(tools);
-        manageRules=action("Gerenciar regras",false);
+        manageRules=action("Gerenciar regras",true);
+        manageRules.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x221687ff),
+                neonShape(PANEL,dark?0xff1d2632:0xffdce5f1,14),null));
         manageRules.setOnClickListener(v -> toggleManualPanel());
         manageRules.setVisibility(View.GONE);
-        root.addView(manageRules);
+        LinearLayout.LayoutParams manageLayout = new LinearLayout.LayoutParams(-1,-2);
+        manageLayout.bottomMargin = dp(8);
+        root.addView(manageRules,manageLayout);
         versionName = installedVersion();
         versionLabel = label("v"+versionName,12,MUTED,false);
         versionLabel.setGravity(Gravity.CENTER);
@@ -198,6 +214,8 @@ public final class RouterActivity extends ComponentActivity {
         cards = new RouterCardsView(this,dark);
         cards.setToggleListener((rule,desired) -> onRuleToggle(rule,desired));
         scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(cards);
         stage.addView(scroll);
         loginCredit = label("© Desenvolvido por Edson Meira",12,MUTED,false);
@@ -207,6 +225,7 @@ public final class RouterActivity extends ComponentActivity {
         root.addView(loginCredit);
         root.addView(versionLabel);
         setContentView(root);
+        ViewCompat.requestApplyInsets(root);
         try (InputStream in = getAssets().open("router/zte_f670l.js");
              BufferedReader input = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             reader = input.lines().collect(java.util.stream.Collectors.joining("\n"));
@@ -398,7 +417,7 @@ public final class RouterActivity extends ComponentActivity {
         }
         loginOptions.setVisibility(form ? View.VISIBLE : View.GONE);
         rememberAction.setVisibility(form ? View.VISIBLE : View.GONE);
-        routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "Wi-Fi de casa · acesso ao painel ZTE");
+        routerSubtitle.setText(session.expired ? "Sessão encerrada pelo roteador • entre novamente" : "Wi-Fi de casa · ZTE F670L");
         routerSubtitle.setVisibility(form || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);

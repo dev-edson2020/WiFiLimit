@@ -247,6 +247,59 @@ class RemoteLabTest {
         }
     }
 
+    @Test fun routerCardsKeepCompactAlignedTogglesInBothThemes() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val target = instrument.targetContext
+        val ui = UiDevice.getInstance(instrument)
+        val type = Class.forName("br.com.edson.wifilimit.router.RouterCardsView")
+        val ctor = type.getConstructor(android.content.Context::class.java, Boolean::class.javaPrimitiveType)
+        val setRows = type.getMethod("setRows", org.json.JSONArray::class.java)
+        val interactivity = type.getMethod("setInteractivity", Boolean::class.javaPrimitiveType,
+            String::class.java, Boolean::class.javaPrimitiveType)
+        val rows = org.json.JSONArray()
+        for (i in 1..4) rows.put(JSONObject().put("nome","Aparelho $i").put("tipo","internet")
+            .put("estado",if(i==4) "ligado" else "desligado").put("ref","fixture-$i"))
+        val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+        for (dark in listOf(true, false)) ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            lateinit var cards: android.view.View
+            scenario.onActivity { activity ->
+                cards = ctor.newInstance(activity,dark) as android.view.View
+                val container = android.widget.ScrollView(activity).apply {
+                    setPadding(16,16,16,16)
+                    addView(cards)
+                }
+                activity.setContentView(container)
+                setRows.invoke(cards,rows)
+                interactivity.invoke(cards,true,null,false)
+            }
+            fun toggle(i: Int) = ui.wait(Until.findObject(By.desc("Regra de bloqueio de Aparelho $i")), 10_000)
+                ?: error("Toggle ausente para aparelho $i")
+            assertNotNull(ui.wait(Until.findObject(By.text("Regra inativa")),10_000))
+            assertNotNull(ui.wait(Until.findObject(By.text("Regra ativa")),10_000))
+            assertFalse(ui.hasObject(By.text("Bloqueio")))
+            val switches = (1..4).map { toggle(it) }
+            for (sw in switches) {
+                assertTrue(sw.isEnabled)
+                assertEquals(switches.first().visibleBounds.width(),sw.visibleBounds.width())
+                assertEquals(switches.first().visibleBounds.height(),sw.visibleBounds.height())
+                assertEquals(switches.first().visibleBounds.centerX(),sw.visibleBounds.centerX())
+            }
+            assertFalse(switches.first().isChecked)
+            assertTrue(switches.last().isChecked)
+            scenario.onActivity { interactivity.invoke(cards,true,"fixture-1",true) }
+            assertNotNull(ui.wait(Until.findObject(By.text("Confirmando alteração…")),10_000))
+            assertTrue(toggle(1).isChecked)
+            assertFalse(toggle(1).isEnabled)
+            assertFalse(toggle(4).isEnabled)
+            scenario.onActivity { interactivity.invoke(cards,true,null,false) }
+            await("Estado anterior deve retornar se a leitura não foi confirmada") { !toggle(1).isChecked && toggle(1).isEnabled }
+            scenario.onActivity { interactivity.invoke(cards,false,null,false) }
+            assertNotNull(ui.wait(Until.findObject(By.text("Último estado consultado")),10_000))
+            assertFalse(toggle(1).isEnabled)
+        }
+    }
+
     @Test fun actualServiceReceivesReportsAndReleasesRemotely() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         assertTrue("Disposable emulator required", Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))
