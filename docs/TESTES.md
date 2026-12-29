@@ -126,3 +126,10 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - [Verificação final](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52616506225): Android, backend, DOM do roteador e auditoria do manifesto aprovados.
 - [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52616506251): 7 testes, 0 falhas/erros/skips, incluindo teste real de layout/gradiente/consentimento nos dois temas; nenhum envio de credencial no cenário visual.
 - [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52617326380): APK exato instalado por cima de 0.9.8 e coexistência normal confirmada, versionCode 20. SHA-256 `dc4126542f6b5bd5aa0cedbaba2ad53ee2e752f83196371fd81c06603676e24e`, 9.809.711 bytes; certificado original, alinhamento e 131 entradas de payload verificados.
+
+
+### 0.10.0 — login e navegação simplificados
+- Removidos os controles redundantes Opções de login e Formulário original; renderização automática e fallback limitado mantêm o formulário utilizável. Voltar e Sair preservam sua semântica de navegação e encerramento de sessão, com feedback de toque sem moldura. Ação de lembrar senha usa cores/ícone Pure Neon; remoção deliberada de dados salvos permanece disponível.
+- [Verificação final](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52623396583): 145 testes unitários Android, 34 DOM do ZTE, testes backend e auditoria de manifesto aprovados; lint 0 erros.
+- [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52623396606): 7 testes, 0 falhas, erros ou skips; regressões de WebView, cofre e suspensão de login, navegação no gateway não suportado, botões, acesso familiar e VPN. Não substitui validação visual no roteador físico.
+- [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52624312847): atualização exata sobre 0.9.9 e coexistência com variante normal, versionCode 21. SHA-256 `e53fe820694f5a98a4c77dd2a284f3cfea95fcff57f2e354c25503ce84b1e570`, 9.809.711 bytes. Certificado original, alinhamento e 131 entradas de payload verificados.

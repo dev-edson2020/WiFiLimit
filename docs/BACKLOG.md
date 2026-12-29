@@ -59,3 +59,6 @@
 - [ ] Conferir visual de login no ZTE físico do testador.
 
 - [x] 0.9.9: componente primário reutilizável, acesso familiar padronizado e provas claro/escuro/consentimento aprovadas.
+
+- [x] 0.10.0: simplificar login ZTE, padronizar ação de lembrar senha e retirar molduras de navegação; regressões e atualização Android 12 aprovadas.
+- [ ] Validar aparência do login, Voltar e Sair na rede doméstica, mantendo as regras atuais.

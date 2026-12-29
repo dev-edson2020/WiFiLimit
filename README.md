@@ -107,3 +107,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 ### Laboratório 0.9.9-alpha01 — acesso familiar Pure Neon
 
 [Baixar APK de laboratório 0.9.9](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.9-Laboratorio.apk) — versionCode 20, assinatura original. Botão Entrar com o mesmo componente de ação primária dos modos local e familiar: largura integral, gradiente azul, ícone e estado desabilitado legível. Card, credencial temporária protegida, consentimento e Voltar alinhados, com credencial transitória limpa ao sair. Consentimento continua obrigatório e autenticação não foi substituída. O teste visual e a instalação foram aprovados.
+
+
+### Laboratório 0.10.0-alpha01 — login e navegação simplificados
+
+[Baixar APK de laboratório 0.10.0](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.10.0-Laboratorio.apk) — versionCode 21, assinatura original. Retirados os botões Opções de login e Formulário original. O formulário do roteador continua funcional, com fallback automático se a estilização falhar. Sair e Voltar são ações discretas sem bordas, com ícones e área de toque de 48 dp. Entrar e lembrar senha segue o gradiente Pure Neon, sem mudar o fluxo de autenticação, e Esquecer login salvo aparece somente se há login persistido ou preenchimento previamente habilitado. Testes de regressão e atualização Android 12 aprovados; reteste visual no ZTE físico pendente.
