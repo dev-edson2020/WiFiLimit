@@ -31,6 +31,7 @@ android {
             versionNameSuffix = "-dev"
         }
     }
+    testBuildType = if (providers.gradleProperty("labInstrumentation").orNull == "true") "staging" else "debug"
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

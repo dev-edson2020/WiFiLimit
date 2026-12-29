@@ -32,15 +32,15 @@ class DeviceSyncCoordinator(
     fun poll(): SyncOutcome {
         val links = try { client.links() } catch (_: FamilyApiException) { return SyncOutcome.OFFLINE }
         if (links.any { it.role != FamilyRole.DEVICE }) return SyncOutcome.RETRY
-        val checkpoint = store.read()
-        if (checkpoint != null && checkpoint.linkId != linkId) return SyncOutcome.RETRY
         val link = links.singleOrNull { it.id == linkId }
         if (link == null) {
             // Release even if persistence fails. No more rules can apply from this session.
             control.releaseAfterRevocation()
-            if (checkpoint != null) store.clear(checkpoint)
+            runCatching { store.read()?.takeIf { it.linkId == linkId }?.let(store::clear) }
             return SyncOutcome.REVOKED
         }
+        val checkpoint = store.read()
+        if (checkpoint != null && checkpoint.linkId != linkId) return SyncOutcome.RETRY
         var current = checkpoint ?: DeviceCheckpoint(linkId).also {
             if (!store.save(null, it)) return SyncOutcome.RETRY
         }

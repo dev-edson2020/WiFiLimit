@@ -1,0 +1,54 @@
+// Disposable CI emulator fixture, not a deployable service.
+// Synthetic actors and their test-only labels exist only in this process.
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { createFamilyCommands, createFamilyHandler } from '../family-api.mjs';
+
+const db = new PGlite();
+await db.exec(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create role service_role nologin bypassrls;
+    create role family_backend nologin nobypassrls;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    grant usage on schema auth to anon,authenticated,service_role,family_backend;
+    grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
+`);
+await db.exec(await readFile(new URL('../schema.prototype.sql',import.meta.url),'utf8'));
+let queue = Promise.resolve();
+const query = (sql,params=[]) => {
+    const result = queue.then(async()=>{
+        await db.exec('set role family_backend');
+        try { return await db.query(sql,params); }
+        finally { await db.exec('reset role'); }
+    });
+    queue = result.catch(()=>{});
+    return result;
+};
+const actors = new Map([
+    ['fixture-parent-not-a-credential',{uid:randomUUID(),kind:'parent'}],
+    ['fixture-device-not-a-credential',{uid:randomUUID(),kind:'device'}],
+    ['fixture-other-parent-not-a-credential',{uid:randomUUID(),kind:'parent'}],
+]);
+const handler=createFamilyHandler({authenticate:async token=>actors.get(token),commands:createFamilyCommands(query)});
+const server=createServer({requestTimeout:10_000,headersTimeout:5_000},async(req,res)=>{
+    try {
+        if(req.url==='/health'){res.writeHead(200,{'Content-Length':'2'});res.end('OK');return;}
+        const chunks=[];let length=0;
+        for await(const chunk of req){length+=chunk.length;if(length>8192)throw Error('too big');chunks.push(chunk);}
+        const request=new Request(new URL(req.url,'http://localhost'),{
+            method:req.method,headers:req.headers,
+            ...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})
+        });
+        const response=await handler(request);
+        const data=Buffer.from(await response.arrayBuffer());
+        res.writeHead(response.status,{'Content-Type':'application/json','Content-Length':data.length,'Connection':'close'});
+        res.end(data);
+    } catch { res.writeHead(500,{'Content-Length':'2'});res.end('{}'); }
+});
+server.listen(8766,'127.0.0.1',()=>console.log('Disposable Android test fixture ready'));
+process.on('SIGTERM',()=>server.close(()=>void db.close()));

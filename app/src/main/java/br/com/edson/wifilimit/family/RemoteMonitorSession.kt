@@ -59,7 +59,21 @@ object RemoteMonitorSession {
                 }
             }
         }
-        session.coordinator = DeviceSyncCoordinator(client, store, control, linkId)
+        val scopedStore = object : CheckpointPersistence {
+            override fun read(): DeviceCheckpoint? = synchronized(this@RemoteMonitorSession) {
+                check(current === session)
+                store.read()
+            }
+            override fun save(expected: DeviceCheckpoint?, next: DeviceCheckpoint): Boolean =
+                synchronized(this@RemoteMonitorSession) {
+                    current === session && !session.revoked && store.save(expected, next)
+                }
+            override fun clear(expected: DeviceCheckpoint): Boolean =
+                synchronized(this@RemoteMonitorSession) {
+                    current === session && store.clear(expected)
+                }
+        }
+        session.coordinator = DeviceSyncCoordinator(client, scopedStore, control, linkId)
         current = session
         return session
     }
