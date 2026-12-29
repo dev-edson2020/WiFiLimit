@@ -30,6 +30,7 @@ import br.com.edson.wifilimit.domain.MeasurementPolicy
 import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.ui.dashboard.DashboardScreen
 import br.com.edson.wifilimit.ui.dashboard.DashboardViewModel
+import br.com.edson.wifilimit.ui.dashboard.ParentAction
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
                 if (!protection) { vm.startMonitor(false); return }
                 if (NetworkReader.read(this@MainActivity).vpn) {
                     Toast.makeText(this@MainActivity, "Desconecte a outra VPN antes de iniciar o controle.", Toast.LENGTH_LONG).show()
+                    vm.vpnDenied()
                     return
                 }
                 try {
@@ -64,6 +66,15 @@ class MainActivity : ComponentActivity() {
                     while (isActive) { vm.refresh(); delay(2_000) }
                 }
             }
+            LaunchedEffect(vm) {
+                vm.startRequests.collect { protection ->
+                    requestedProtection = protection
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                            this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else continueStart(protection)
+                }
+            }
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !state.dark
@@ -72,16 +83,18 @@ class MainActivity : ComponentActivity() {
             }
             WiFiLimitTheme(state.dark) {
                 DashboardScreen(
-                    state = state, toggleTheme = vm::toggleTheme, onLimit = vm::setLimit,
-                    onExtra = vm::addExtra, onStop = vm::stopMonitor,
-                    onReset = vm::resetCounter, onOneMinute = vm::prepareOneMinute,
-                    onStart = { protection ->
-                        requestedProtection = protection
-                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
-                                this, Manifest.permission.POST_NOTIFICATIONS
-                            ) != PackageManager.PERMISSION_GRANTED
-                        ) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else continueStart(protection)
-                    },
+                    state = state, toggleTheme = vm::toggleTheme,
+                    onLimit = { vm.request(ParentAction.SetLimit(it)) },
+                    onExtra = { vm.request(ParentAction.AddExtra) },
+                    onStop = { vm.request(ParentAction.Stop) },
+                    onReset = { vm.request(ParentAction.Reset) },
+                    onOneMinute = { vm.request(ParentAction.OneMinute) },
+                    onStart = { vm.request(ParentAction.Start(it)) },
+                    onConfigurePin = { vm.request(ParentAction.ConfigurePin) },
+                    onChangePin = { vm.request(ParentAction.ChangePin) },
+                    onRemovePin = { vm.request(ParentAction.RemovePin) },
+                    onPinSubmit = vm::submitPin,
+                    onPinCancel = vm::cancelPin,
                     onOpenRouter = { ip ->
                         if (MeasurementPolicy.privateRouterIpv4(ip)) {
                             try {

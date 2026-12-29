@@ -11,22 +11,56 @@ import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.monitor.MonitorState
 import br.com.edson.wifilimit.monitor.QuotaRuntime
 import br.com.edson.wifilimit.monitor.WifiUsageService
+import br.com.edson.wifilimit.security.ParentPinStore
+import br.com.edson.wifilimit.security.PinPolicy
+import br.com.edson.wifilimit.security.PinResult
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+sealed class ParentAction(val label: String) {
+    data class SetLimit(val minutes: Int) : ParentAction("Alterar limite diário")
+    data class Start(val protection: Boolean) : ParentAction("Iniciar controle")
+    data object Stop : ParentAction("Parar controle")
+    data object AddExtra : ParentAction("Adicionar tempo")
+    data object Reset : ParentAction("Zerar contador")
+    data object OneMinute : ParentAction("Preparar teste de um minuto")
+    data object ConfigurePin : ParentAction("Configurar PIN")
+    data object ChangePin : ParentAction("Alterar PIN")
+    data object RemovePin : ParentAction("Remover PIN")
+}
+enum class PinPromptMode { VERIFY, CREATE, CHANGE }
+data class PinPrompt(
+    val mode: PinPromptMode,
+    val label: String,
+    val busy: Boolean = false,
+    val error: String? = null,
+)
 data class DashboardUiState(
     val quota: DailyQuota = DailyQuota(LocalDate.now()),
     val dark: Boolean = true,
     val monitor: MonitorState = MonitorState(),
+    val pinConfigured: Boolean = false,
+    val pinPrompt: PinPrompt? = null,
 )
 
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("display", Context.MODE_PRIVATE)
-    private val _ui = MutableStateFlow(DashboardUiState(dark = preferences.getBoolean("dark", true)))
+    private val pins = ParentPinStore(app)
+    private val _ui = MutableStateFlow(DashboardUiState(dark = preferences.getBoolean("dark", true),
+        pinConfigured = pins.configured()))
     val ui: StateFlow<DashboardUiState> = _ui.asStateFlow()
+    private var pendingAction: ParentAction? = null
+    private var expectedChangeRecord: String? = null
+    private val startChannel = Channel<Boolean>(Channel.BUFFERED)
+    val startRequests = startChannel.receiveAsFlow()
+    private var authorizedStart: Boolean? = null
 
     init {
         QuotaRuntime.initialize(app)
@@ -36,45 +70,157 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
     fun toggleTheme() {
         val dark = !_ui.value.dark
         preferences.edit().putBoolean("dark", dark).apply()
         _ui.value = _ui.value.copy(dark = dark)
     }
     fun refresh() { QuotaRuntime.refresh(getApplication(), false) }
-    fun setLimit(minutes: Int) { QuotaRuntime.setLimit(minutes); recheck() }
-    fun addExtra() { QuotaRuntime.addTime(15); recheck() }
-    fun resetCounter() { QuotaRuntime.resetForTest(); recheck() }
-    fun prepareOneMinute() { QuotaRuntime.resetForTest(oneMinute = true); recheck() }
-    fun permissionDenied() { QuotaRuntime.note("Ative as notificações para manter a medição visível.") }
-    fun vpnDenied() { QuotaRuntime.note("O controle não foi iniciado. A autorização de VPN é necessária.") }
-    fun startMonitor(protection: Boolean) {
-        val app = getApplication<Application>()
-        if (!WifiUsageService.notificationsAvailable(app)) {
-            permissionDenied()
+
+    /** Each sensitive change authorizes exactly the requested action, not a reusable unlock. */
+    fun request(action: ParentAction) {
+        if (_ui.value.pinPrompt != null) return
+        val configured = pins.configured()
+        _ui.value = _ui.value.copy(pinConfigured = configured)
+        if (action == ParentAction.ConfigurePin) {
+            if (!configured) _ui.value = _ui.value.copy(pinPrompt = PinPrompt(PinPromptMode.CREATE, action.label))
             return
         }
+        if (!configured) {
+            if (action != ParentAction.ChangePin && action != ParentAction.RemovePin) execute(action)
+            return
+        }
+        pendingAction = action
+        _ui.value = _ui.value.copy(pinPrompt = PinPrompt(PinPromptMode.VERIFY, action.label))
+    }
+
+    fun cancelPin() {
+        if (_ui.value.pinPrompt?.busy == true) return
+        pendingAction = null
+        expectedChangeRecord = null
+        _ui.value = _ui.value.copy(pinPrompt = null)
+    }
+
+    fun submitPin(pin: String, repeated: String) {
+        val prompt = _ui.value.pinPrompt ?: return
+        if (prompt.busy) return
+        if (!PinPolicy.validFormat(pin)) {
+            _ui.value = _ui.value.copy(pinPrompt = prompt.copy(error = "Informe exatamente 6 números."))
+            return
+        }
+        if (prompt.mode != PinPromptMode.VERIFY) {
+            if (!PinPolicy.acceptableNew(pin)) {
+                _ui.value = _ui.value.copy(pinPrompt = prompt.copy(error = "Evite números iguais e sequências óbvias."))
+                return
+            }
+            if (pin != repeated) {
+                _ui.value = _ui.value.copy(pinPrompt = prompt.copy(error = "Os dois PINs precisam ser iguais."))
+                return
+            }
+        }
+        _ui.value = _ui.value.copy(pinPrompt = prompt.copy(busy = true, error = null))
+        viewModelScope.launch {
+            if (prompt.mode == PinPromptMode.VERIFY) {
+                val result = withContext(Dispatchers.IO) { pins.verify(pin) }
+                when (result) {
+                    is PinResult.Success -> {
+                        val action = pendingAction
+                        pendingAction = null
+                        when (action) {
+                            ParentAction.ChangePin -> {
+                                expectedChangeRecord = result.recordId
+                                _ui.value = _ui.value.copy(pinPrompt = PinPrompt(PinPromptMode.CHANGE, "Definir novo PIN"))
+                            }
+                            ParentAction.RemovePin -> {
+                                val removed = withContext(Dispatchers.IO) { pins.remove(result.recordId) }
+                                _ui.value = _ui.value.copy(pinConfigured = pins.configured(), pinPrompt = null)
+                                QuotaRuntime.note(if (removed) "PIN removido." else "Não foi possível confirmar a remoção do PIN.")
+                                recheck()
+                            }
+                            else -> {
+                                _ui.value = _ui.value.copy(pinPrompt = null)
+                                if (action != null) execute(action)
+                            }
+                        }
+                    }
+                    is PinResult.Incorrect -> retry(prompt, "PIN incorreto. Restam " + result.attemptsLeft + " tentativas.")
+                    is PinResult.Locked -> retry(prompt, "Aguarde " + result.seconds + " segundos e tente novamente.")
+                    PinResult.Unavailable -> retry(prompt, "Não foi possível verificar o PIN. A ação não foi executada.")
+                }
+            } else {
+                val expected = if (prompt.mode == PinPromptMode.CHANGE) expectedChangeRecord else null
+                val saved = withContext(Dispatchers.IO) { pins.save(pin, expected) }
+                if (saved) {
+                    pendingAction = null
+                    expectedChangeRecord = null
+                    _ui.value = _ui.value.copy(pinConfigured = true, pinPrompt = null)
+                    QuotaRuntime.note("PIN do responsável protegido neste aparelho.")
+                    recheck()
+                } else retry(prompt, "Não foi possível confirmar a gravação do PIN.")
+            }
+        }
+    }
+
+    private fun retry(prompt: PinPrompt, error: String) {
+        _ui.value = _ui.value.copy(pinPrompt = prompt.copy(busy = false, error = error))
+    }
+
+    private fun execute(action: ParentAction) {
+        when (action) {
+            is ParentAction.SetLimit -> { QuotaRuntime.setLimit(action.minutes); recheck() }
+            ParentAction.AddExtra -> { QuotaRuntime.addTime(15); recheck() }
+            ParentAction.Reset -> { QuotaRuntime.resetForTest(); recheck() }
+            ParentAction.OneMinute -> { QuotaRuntime.resetForTest(oneMinute = true); recheck() }
+            ParentAction.Stop -> stopMonitor()
+            is ParentAction.Start -> {
+                if (authorizedStart == null && !QuotaRuntime.state.value.running && !QuotaRuntime.state.value.pending) {
+                    authorizedStart = action.protection
+                    if (!startChannel.trySend(action.protection).isSuccess) authorizedStart = null
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun permissionDenied() {
+        authorizedStart = null
+        QuotaRuntime.note("Ative as notificações para manter a medição visível.")
+    }
+    fun vpnDenied() {
+        authorizedStart = null
+        QuotaRuntime.note("O controle não foi iniciado. A autorização de VPN é necessária.")
+    }
+    fun startMonitor(protection: Boolean) {
+        // The Android permission result consumes the one explicitly authorized start.
+        if (authorizedStart != protection) return
+        authorizedStart = null
+        val app = getApplication<Application>()
+        if (!WifiUsageService.notificationsAvailable(app)) { permissionDenied(); return }
         if (protection && VpnService.prepare(app) != null) { vpnDenied(); return }
         if (!QuotaRuntime.pendingStart()) return
         try {
-            ContextCompat.startForegroundService(app, Intent(app, WifiUsageService::class.java).setAction(WifiUsageService.ACTION_START).putExtra(WifiUsageService.EXTRA_PROTECTION, protection))
+            ContextCompat.startForegroundService(app, Intent(app, WifiUsageService::class.java)
+                .setAction(WifiUsageService.ACTION_START).putExtra(WifiUsageService.EXTRA_PROTECTION, protection))
         } catch (_: Exception) {
             QuotaRuntime.stopped("O Android não permitiu iniciar a medição.")
         }
     }
+
     private fun recheck() {
         val app = getApplication<Application>()
         if (!QuotaRuntime.state.value.running) return
-        // The running foreground service also reconciles on its one-second watchdog.
         runCatching { app.startService(Intent(app, WifiUsageService::class.java).setAction(WifiUsageService.ACTION_RECHECK)) }
     }
-    fun stopMonitor() {
+
+    private fun stopMonitor() {
         val app = getApplication<Application>()
         try {
-            app.startService(Intent(app, WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP))
+            app.startService(Intent(app, WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP)
+                .putExtra(WifiUsageService.EXTRA_AUTHORIZED_STOP, true))
         } catch (_: Exception) {
             val stopped = runCatching { app.stopService(Intent(app, WifiUsageService::class.java)) }.getOrDefault(false)
-            if (!stopped) QuotaRuntime.note("Use Parar controle na notificação ou desconecte a VPN no Android.")
+            if (!stopped) QuotaRuntime.note("Desconecte a VPN nas configurações do Android.")
         }
     }
 }

@@ -21,6 +21,7 @@ import android.os.SystemClock
 import br.com.edson.wifilimit.MainActivity
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.domain.BlockPolicy
+import br.com.edson.wifilimit.security.ParentPinStore
 
 /**
  * Explicitly user-started quota control. A local VPN interface exists only
@@ -34,6 +35,7 @@ class WifiUsageService : VpnService() {
         const val ACTION_STOP = "br.com.edson.wifilimit.STOP_MONITOR"
         const val ACTION_RECHECK = "br.com.edson.wifilimit.RECHECK_MONITOR"
         const val EXTRA_PROTECTION = "protection"
+        const val EXTRA_AUTHORIZED_STOP = "authorized_stop"
         private const val ID = 410
 
         fun notificationsAvailable(context: Context): Boolean {
@@ -54,6 +56,7 @@ class WifiUsageService : VpnService() {
     private var callbackRegistered = false
     private var lastNotify = 0L
     private var lastText = ""
+    private var lastPinRequired = false
 
     private val loop = object : Runnable {
         override fun run() {
@@ -121,6 +124,11 @@ class WifiUsageService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                if (ParentPinStore.hasPin(this) && intent?.getBooleanExtra(EXTRA_AUTHORIZED_STOP, false) != true) {
+                    QuotaRuntime.note("Abra o WiFi Limit e confirme o PIN para parar.")
+                    if (active) updateNotice()
+                    return START_NOT_STICKY
+                }
                 finishMonitoring("Controle parado. Seu tempo foi preservado.")
                 return START_NOT_STICKY
             }
@@ -287,9 +295,11 @@ class WifiUsageService : VpnService() {
             else -> "Contagem pausada. Wi-Fi ativo e tela desbloqueada são necessários."
         }
         val now = SystemClock.elapsedRealtime()
-        if (text != lastText || now - lastNotify > 30_000) {
+        val pinRequired = ParentPinStore.hasPin(this)
+        if (text != lastText || pinRequired != lastPinRequired || now - lastNotify > 30_000) {
             lastNotify = now
             lastText = text
+            lastPinRequired = pinRequired
             getSystemService(NotificationManager::class.java)?.notify(ID, notification(text))
         }
     }
@@ -308,9 +318,10 @@ class WifiUsageService : VpnService() {
     }
 
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stop = PendingIntent.getService(this, 1,
+        val pinRequired = ParentPinStore.hasPin(this)
+        val stop = if (pinRequired) open else PendingIntent.getService(this, 1,
             Intent(this, WifiUsageService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
@@ -321,7 +332,7 @@ class WifiUsageService : VpnService() {
             .setContentIntent(open)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(Notification.Action.Builder(null, "Parar controle", stop).build())
+            .addAction(Notification.Action.Builder(null, if (pinRequired) "Abrir para parar" else "Parar controle", stop).build())
             .build()
     }
 

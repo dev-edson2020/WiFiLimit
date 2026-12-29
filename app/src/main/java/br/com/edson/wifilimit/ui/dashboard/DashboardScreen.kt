@@ -18,6 +18,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.BuildConfig
@@ -39,6 +42,11 @@ fun DashboardScreen(
     onStop: () -> Unit,
     onReset: () -> Unit,
     onOneMinute: () -> Unit,
+    onConfigurePin: () -> Unit,
+    onChangePin: () -> Unit,
+    onRemovePin: () -> Unit,
+    onPinSubmit: (String, String) -> Unit,
+    onPinCancel: () -> Unit,
     onOpenRouter: (String) -> Unit,
 ) {
     val q = state.quota
@@ -118,7 +126,24 @@ fun DashboardScreen(
                     else if (q.exhausted && monitor.protectionArmed) Text("Cota esgotada. Bloqueio depende de Wi-Fi validado.", color = colors.error, fontSize = 13.sp)
                     else if (q.exhausted) Text("Cota esgotada. O bloqueio está desativado.", color = colors.error, fontSize = 13.sp)
                     if (monitor.running && !q.exhausted) Text(if (monitor.protectionArmed) "Bloqueio automático preparado." else "Somente medição; sem bloqueio.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    Text("Pare pelo aplicativo ou notificação. Se necessário, desconecte a VPN nas configurações do Android.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(if (state.pinConfigured) "Para parar, abra o aplicativo e confirme o PIN. Em emergência, desconecte a VPN nas configurações do Android." else "Pare pelo aplicativo ou notificação. Se necessário, desconecte a VPN nas configurações do Android.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("PIN do responsável", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (state.pinConfigured) "Protegido: as alterações de limite, tempo extra, teste e parada exigem seu PIN."
+                         else "Configure um PIN de 6 números para proteger os ajustes do controle.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    if (state.pinConfigured) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onChangePin, modifier = Modifier.weight(1f)) { Text("Alterar PIN") }
+                            OutlinedButton(onClick = onRemovePin, modifier = Modifier.weight(1f)) { Text("Remover PIN") }
+                        }
+                    } else Button(onClick = onConfigurePin, modifier = Modifier.fillMaxWidth()) { Text("Configurar PIN") }
+                    Text("O PIN protege os controles do aplicativo. O Android ainda permite que a pessoa desative a VPN ou desinstale o app.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Text("Informações da rede", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -152,6 +177,9 @@ fun DashboardScreen(
             dismissButton = { TextButton(onClick = { disclosure = false; onStart(false) }) { Text("Somente medir") } }
         )
     }
+    state.pinPrompt?.let { prompt ->
+        ParentPinDialog(prompt = prompt, onSubmit = onPinSubmit, onCancel = onPinCancel)
+    }
     if (dialog) {
         val valid = proposed.toIntOrNull()?.takeIf { it in 1..1440 }
         AlertDialog(onDismissRequest = { dialog = false }, title = { Text("Limite diário") },
@@ -159,10 +187,52 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = proposed, onValueChange = { proposed = it.filter(Char::isDigit).take(4) },
                         label = { Text("Minutos por dia") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. PIN do responsável será integrado após validação.", style = MaterialTheme.typography.bodySmall)
+                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. O PIN será solicitado ao salvar se estiver configurado.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(onLimit); dialog = false }) { Text("Salvar") } },
             dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancelar") } })
     }
+}
+
+@Composable
+private fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Unit, onCancel: () -> Unit) {
+    var pin by remember(prompt.mode, prompt.label) { mutableStateOf("") }
+    var repeated by remember(prompt.mode, prompt.label) { mutableStateOf("") }
+    val create = prompt.mode != PinPromptMode.VERIFY
+    AlertDialog(
+        onDismissRequest = { if (!prompt.busy) onCancel() },
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        title = { Text(if (create) "Definir PIN do responsável" else "Confirme seu PIN") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (create) "Escolha 6 números e confirme. Guarde o PIN: não há recuperação online nesta versão." else prompt.label)
+                OutlinedTextField(
+                    value = pin, onValueChange = { pin = it.filter { c -> c in '0'..'9' }.take(6) },
+                    label = { Text("PIN de 6 números") }, singleLine = true,
+                    enabled = !prompt.busy, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                if (create) OutlinedTextField(
+                    value = repeated, onValueChange = { repeated = it.filter { c -> c in '0'..'9' }.take(6) },
+                    label = { Text("Confirme o PIN") }, singleLine = true, enabled = !prompt.busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                prompt.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (prompt.busy) Text("Verificando…", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !prompt.busy && pin.length == 6 && (!create || repeated.length == 6),
+                onClick = {
+                    val first = pin
+                    val second = repeated
+                    pin = ""
+                    repeated = ""
+                    onSubmit(first, second)
+                }) { Text(if (create) "Salvar PIN" else "Confirmar") }
+        },
+        dismissButton = { TextButton(enabled = !prompt.busy, onClick = onCancel) { Text("Cancelar") } }
+    )
 }
