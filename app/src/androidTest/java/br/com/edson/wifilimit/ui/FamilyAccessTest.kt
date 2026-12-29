@@ -25,10 +25,21 @@ class FamilyAccessTest {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         val target=InstrumentationRegistry.getInstrumentation().targetContext
         val launcher=requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
-        ActivityScenario.launch<Activity>(launcher).use {
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            fun protected(expected:Boolean) {
+                scenario.onActivity { activity ->
+                    assertEquals(expected,(activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0)
+                }
+            }
+            protected(true)
+            compose.onNodeWithTag("mirror_test_toggle").performScrollTo().performClick()
+            compose.waitForIdle()
+            protected(false)
             fun openAccess() {
-                compose.onNode(hasText("Controle familiar") and hasClickAction()).performClick()
+                compose.onNode(hasText("Controle familiar") and hasClickAction()).performScrollTo().performClick()
                 compose.onNodeWithText("Acesso de teste").assertIsDisplayed()
+                compose.waitForIdle()
+                protected(true)
             }
             fun button()=compose.onNodeWithTag("family_login_primary")
             fun token()=compose.onNodeWithTag("family_login_token")
@@ -50,12 +61,15 @@ class FamilyAccessTest {
                 assertTrue("Primary button must use the approved blue gradient",Color.green(right)>Color.green(left)+5)
                 consent().performScrollTo().performClick()
                 button().assertIsNotEnabled()
-                compose.onNodeWithText("Voltar").performScrollTo().performClick()
-                compose.onNodeWithText("Como deseja usar?").assertIsDisplayed()
+                compose.onNodeWithText("Voltar").assertDoesNotExist()
+                scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                compose.onNodeWithText("Como deseja usar?").performScrollTo().assertIsDisplayed()
+                compose.waitForIdle()
+                protected(false)
             }
             openAccess()
             verify()
-            compose.onNodeWithContentDescription("Ativar tema claro").performClick()
+            compose.onNodeWithContentDescription("Ativar tema claro").performScrollTo().performClick()
             openAccess()
             verify()
             // Re-entry after leaving must require both credential and consent again.

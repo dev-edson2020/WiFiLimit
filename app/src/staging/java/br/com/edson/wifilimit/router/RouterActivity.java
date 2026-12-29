@@ -21,7 +21,7 @@ public final class RouterActivity extends ComponentActivity {
     private static final String HOME = RouterScope.HOME;
     private static final RouterSessionLease COOKIE_LEASE = new RouterSessionLease();
     private int INK=0xfff8fbff, TEAL=0xff28caff, MUTED=0xffaab7c8, BG=0xff030406, PANEL=0xff0d131c;
-    private boolean dark=true, manualPanel;
+    private boolean dark=true, manualPanel, mirrorTest;
     private Button manageRules;
     private volatile Network pinnedNetwork;
     private volatile boolean clearingCookies;
@@ -128,6 +128,7 @@ public final class RouterActivity extends ComponentActivity {
             catch (IllegalStateException ignored) { /* Already initialized in this process. */ }
         }
         dark = getIntent().getBooleanExtra("dark",true);
+        mirrorTest=getIntent().getBooleanExtra("mirror_test",false);
         if (!dark) { INK=0xff10233e; TEAL=0xff0869ee; MUTED=0xff52647b; BG=0xfff8fbff; PANEL=0xffedf3f9; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
@@ -207,6 +208,7 @@ public final class RouterActivity extends ComponentActivity {
         stage.addView(loginLoading,new FrameLayout.LayoutParams(-1,-1));
         loginView=new RouterLoginView(this,dark);
         loginView.setVisibility(View.GONE);
+        loginView.setCaptureLock(()->getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE));
         loginView.enter.setOnClickListener(v -> askToSaveLogin());
         loginView.forget.setOnClickListener(v -> confirmForgetLogin());
         stage.addView(loginView,new FrameLayout.LayoutParams(-1,-1));
@@ -401,6 +403,7 @@ public final class RouterActivity extends ComponentActivity {
             JSONObject request=new JSONObject().put("mode",auto?"submit":"native").put("auto",auto)
                 .put("usuario",credentials.getString("usuario")).put("senha",credentials.getString("senha"));
             loginAttemptAt=SystemClock.elapsedRealtime();
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             autoTried=true;
             loginView.showMessage("",false);
             loginView.setBusy(true);
@@ -513,7 +516,11 @@ public final class RouterActivity extends ComponentActivity {
             pendingVisual && reviewRule != null && "desligado".equals(reviewRule.optString("estado")));
         manageRules.setVisibility(!manualPanel && session.screen==Session.Screen.CARDS && wifi() ? View.VISIBLE : View.GONE);
         manageRules.setEnabled(reviewRule==null && active && wifi());
-        if (!session.secure() && !manualPanel) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        boolean emptyPreview=mirrorTest && visibleForm && nativeLogin && loginAttemptAt==0 &&
+            !loginView.hasPrivateInput();
+        if ((!session.secure() && !manualPanel) || emptyPreview)
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
     private void toggleManualPanel() {

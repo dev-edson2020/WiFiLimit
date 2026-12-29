@@ -91,6 +91,13 @@ class StagingActivity : ComponentActivity() {
         var role by remember { mutableStateOf(LabIdentity.role) }
         var entryMode by remember { mutableStateOf(if (LabIdentity.role == null) EntryMode.CHOOSE else EntryMode.FAMILY) }
         var gateway by remember { mutableStateOf<String?>(null) }
+        // Laboratory-only, deliberate opt-in. Never persist or mirror family secrets.
+        var mirrorTest by remember { mutableStateOf(false) }
+        SideEffect {
+            if (mirrorTest && role==null && entryMode!=EntryMode.FAMILY)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         var claimPending by remember { mutableStateOf(false) }
         var editLink by remember { mutableStateOf<UUID?>(null) }
         var profileDialog by remember { mutableStateOf(false) }
@@ -225,7 +232,19 @@ class StagingActivity : ComponentActivity() {
                 }
                 LabModeCard(R.drawable.ic_pure_wifi_shield, "Qualquer Wi-Fi",
                     "Limite diário e controle familiar dentro ou fora de casa.", "Controle familiar") {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     entryMode = EntryMode.FAMILY
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Espelhar para testes",fontWeight=FontWeight.SemiBold)
+                            Text("Credenciais e convites ficam protegidos.",style=MaterialTheme.typography.bodySmall,
+                                color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        PureToggle(mirrorTest,{mirrorTest=it},Modifier.testTag("mirror_test_toggle"))
+                    }
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {
                 Text("Wi-Fi de casa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -242,7 +261,8 @@ class StagingActivity : ComponentActivity() {
                         PureActionButton("Controlar roteador ZTE",R.drawable.ic_pure_wifi_home,enabled=candidate,onClick = {
                             val current = NetworkReader.read(this@StagingActivity).routerAddress
                             if (current == gateway && RouterScope.supportsCandidate(current)) {
-                                startActivity(Intent(this@StagingActivity, RouterActivity::class.java).putExtra("dark", dark))
+                                startActivity(Intent(this@StagingActivity, RouterActivity::class.java)
+                                    .putExtra("dark", dark).putExtra("mirror_test",mirrorTest))
                             } else { gateway = current; notice = "A rede mudou. Atualize a consulta." }
                         })
                         OutlinedButton(onClick = { gateway = NetworkReader.read(this@StagingActivity).routerAddress },
@@ -257,14 +277,8 @@ class StagingActivity : ComponentActivity() {
                     }
                 }
                 Text(notice, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE }) { Text("Voltar") }
             } else if (role == null) {
                 val colors = MaterialTheme.colorScheme
-                TextButton(enabled = !busy, onClick = { token = ""; consent = false; entryMode = EntryMode.CHOOSE }) {
-                    Icon(painterResource(R.drawable.ic_pure_back),null,Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Voltar")
-                }
                 Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(19.dp),
                     colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer),
                     border=BorderStroke(1.dp,colors.outlineVariant)) {

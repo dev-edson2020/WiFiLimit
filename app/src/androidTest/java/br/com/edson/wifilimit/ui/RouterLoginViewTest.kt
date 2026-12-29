@@ -46,6 +46,16 @@ class RouterLoginViewTest {
                     assertTrue(password.transformationMethod is android.text.method.PasswordTransformationMethod)
                     assertFalse(user.isSaveEnabled)
                     assertFalse(password.isSaveEnabled)
+                    val privateInput=type.getDeclaredMethod("hasPrivateInput").apply {isAccessible=true}
+                    val captureLock=type.getDeclaredMethod("setCaptureLock",Runnable::class.java).apply {isAccessible=true}
+                    var locks=0
+                    captureLock.invoke(view,Runnable {locks++})
+                    assertEquals(false,privateInput.invoke(view))
+                    user.setText("fixture")
+                    assertTrue(locks>0)
+                    assertEquals(true,privateInput.invoke(view))
+                    user.setText("")
+                    assertEquals(false,privateInput.invoke(view))
                     assertTrue(nodes.filterIsInstance<TextView>().none { it.text.toString() in listOf("ZTE","English","Português","Voltar","Entrar e lembrar senha") })
                     val density=activity.resources.displayMetrics.density
                     val width=(360*density).toInt()

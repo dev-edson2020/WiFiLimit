@@ -19,6 +19,7 @@ final class RouterLoginView extends ScrollView {
     final TextView message;
     private final boolean dark;
     private final int ink, muted, accent, panel, bg;
+    private Runnable lockCapture=()->{};
     RouterLoginView(Context context, boolean dark) {
         super(context);
         this.dark=dark;
@@ -131,8 +132,23 @@ final class RouterLoginView extends ScrollView {
         e.setBackgroundTintList(null);e.setPadding(dp(14),dp(12),dp(14),dp(12));
         e.setMinimumHeight(dp(52));
         e.setBackground(shape(bg,12,dark?0xff34455a:0xffc6d5e5));
-        e.setOnFocusChangeListener((v,focused)-> e.setBackground(shape(bg,12,focused?accent:dark?0xff34455a:0xffc6d5e5)));
+        e.setOnFocusChangeListener((v,focused)-> {
+            if (focused) lockCapture.run();
+            e.setBackground(shape(bg,12,focused?accent:dark?0xff34455a:0xffc6d5e5));
+        });
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence text,int start,int count,int after) {
+                if (after>0) lockCapture.run();
+            }
+            public void onTextChanged(CharSequence text,int start,int before,int count) {}
+            public void afterTextChanged(android.text.Editable text) {}
+        });
         return e;
+    }
+    void setCaptureLock(Runnable lock) {lockCapture=lock;}
+    boolean hasPrivateInput() {
+        return user.hasFocus() || password.hasFocus() ||
+            user.getText().length()!=0 || password.getText().length()!=0;
     }
     void setBusy(boolean busy) {
         enter.setEnabled(!busy); user.setEnabled(!busy); password.setEnabled(!busy);
