@@ -22,3 +22,15 @@ Windows: `gradlew.bat :app:testDebugUnitTest :app:assembleDebug`. O APK debug us
 Build inicial aprovado na nuvem: 17 testes, lint sem erros (4 avisos de dependências), APK debug assinado. Veja docs/RELATORIO_SPRINT_0.md.
 
 Leia docs/BACKLOG.md antes de avançar. O próximo gate é a proteção real com liberação verificada no Samsung.
+
+## Painel web
+
+Abra [web/index.html](web/index.html) no navegador para explorar a interface responsiva em temas claro e escuro. Os perfis, os tempos e as ações são dados simulados. O painel ainda não está conectado ao Android.
+
+## Roadmap
+
+- [x] Base Android, arquitetura e design system.
+- [x] Testes unitários do domínio e compilação inicial.
+- [x] Prévia web responsiva.
+- [ ] Medição e bloqueio reais com validação no dispositivo.
+- [ ] Pareamento seguro e sincronização com o painel.
