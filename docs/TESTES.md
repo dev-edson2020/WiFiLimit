@@ -25,3 +25,6 @@ Registrar versão, modelo Android, horário e resultado por caso. Teste lógico 
 
 ### Auditoria automatizada do manifesto
 O script `scripts/verify_debug_manifest.py` confere o APK empacotado (não apenas o XML-fonte): identificador de debug, permissões mínimas, ausência de INTERNET, backup desabilitado, proteção BIND_VPN_SERVICE e opt-out VPN sempre ativa, ausência do helper de testes. Executado e aprovado no APK consolidado 0.7.0 e integrado à CI. Futuro modo remoto deverá revisar explicitamente o contrato antes de incluir permissão INTERNET.
+
+### Prova real da VPN em emulador (29/12/2026)
+[GitHub Actions — conexão de teste isolada](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52457456058) passou: um emulador Android 35 com Wi-Fi físico validado e um servidor HTTP somente no loopback do host. APK de instrumentação independente, com UID distinto e permissão INTERNET **somente no APK de teste**, fez uma requisição antes da pausa, falhou com VPN aplicada, voltou ao retirar a pausa, falhou ao reaplicar e voltou ao parar o controle. Relatório 1 teste, 0 falhas, 0 erros, 0 skips. Nenhum Wi-Fi de terceiros foi usado e o APK do usuário não tem essa Activity ou permissão INTERNET. Este teste melhora evidência do ciclo real da VPN, mas não substitui teste de rede celular ou Samsung.
