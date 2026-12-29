@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="WiFi Limit: roteador e controle de acesso">
 <defs>
-  <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1465FF"/><stop offset=".62" stop-color="#2546DE"/><stop offset="1" stop-color="#4730B8"/></linearGradient>
+  <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0070FF"/><stop offset=".62" stop-color="#0644F5"/><stop offset="1" stop-color="#3821D3"/></linearGradient>
   <linearGradient id="router" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E2ECFF"/></linearGradient>
 </defs>
 <rect x="2" y="2" width="96" height="96" rx="26" fill="url(#tile)"/>
 <path d="M3 32C3 15 15 3 32 3H68C85 3 97 15 97 32" fill="none" stroke="#B3D6FF" stroke-opacity=".30" stroke-width="2"/>
 <path d="M26 61V37M74 61V37" fill="none" stroke="#D9E9FF" stroke-width="5" stroke-linecap="round"/>
 <g fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="round"><path d="M32 31Q50 15 68 31"/><path d="M39 39Q50 29 61 39"/><path d="M46 47Q50 43 54 47"/></g>
-<circle cx="50" cy="53" r="2.8" fill="#8FF6FF"/>
+<circle cx="50" cy="53" r="2.8" fill="#40F5FF"/>
 <rect x="15" y="64" width="70" height="21" rx="8.5" fill="#152C9B" fill-opacity=".4" transform="translate(0 3)"/>
 <rect x="15" y="62" width="70" height="22" rx="8" fill="url(#router)"/>
 <path d="M23 78H66" fill="none" stroke="#A6BEE8" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="28" cy="71" r="2.8" fill="#16AF8A"/><circle cx="38" cy="71" r="2.8" fill="#557CE5"/><circle cx="48" cy="71" r="2.8" fill="#557CE5"/>
-<circle cx="76" cy="75" r="15.5" fill="#FF526B" stroke="#FFF" stroke-width="2.5"/>
+<circle cx="76" cy="75" r="15.5" fill="#FF304C" stroke="#FFF" stroke-width="2.5"/>
 <path d="M72 69.5v11M80 69.5v11" stroke="#FFF" stroke-width="4" stroke-linecap="round"/>
 </svg>

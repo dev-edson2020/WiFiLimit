@@ -19,3 +19,7 @@ A interface terá uma entrada simples para gerenciar a rede doméstica, inspirad
 
 ## Critério para evolução
 Primeiro aprovar a organização da tela inicial e o fluxo de navegação. Depois implementar as interfaces nativas e validar separadamente a integração ZTE e o controle de tempo. Não publicar capturas privadas utilizadas como referência.
+
+## Marca principal aprovada
+
+Simbolo original: roteador branco, sinal Wi-Fi e selo vermelho de pausa. Azul eletrico #0070FF / #0644F5, violeta #3821D3, vermelho #FF304C e ciano #40F5FF. Preservar a geometria e a paleta da marca nas futuras interfaces. Fonte vetorial: web/assets/wifilimit-logo.svg; Android: app/src/main/res/drawable/ic_wifilimit.xml.
