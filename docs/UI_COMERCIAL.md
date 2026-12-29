@@ -31,3 +31,7 @@ Desktop: barra lateral, páginas com cabeçalhos ilustrados e grade de quatro at
 - Conservar o fluxo de quota real do Android como etapa independente; comprovar bloqueio e desbloqueio no dispositivo físico, inclusive após desligar a proteção.
 - Aplicar esta identidade e o mapa de navegação à interface nativa Kotlin/Compose na próxima etapa, sem alegar que a prévia web é o APK.
 - Validar segurança, privacidade, acessibilidade e políticas da loja antes de cobrar ou publicar um produto comercial.
+
+## Finalização visual dos atalhos
+
+Os quatro cards usam pictogramas originais em SVG, com volume, brilho e sombras suaves: radar de dispositivos, roteador, escudo com cadeado e chave, e indicador de rede. Arquivos web/assets/atalho-*.svg, centralizados sobre a paleta vibrante aprovada. Preservar estes recursos no Android e na web.
