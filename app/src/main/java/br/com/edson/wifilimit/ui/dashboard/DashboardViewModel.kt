@@ -34,7 +34,8 @@ sealed class ParentAction(val label: String) {
     data class SetSchedule(val schedule: WeeklySchedule) : ParentAction("Alterar agendamento")
     data class ManualPause(val paused: Boolean) : ParentAction(if (paused) "Pausar Wi-Fi" else "Retirar pausa manual")
     data object Stop : ParentAction("Parar controle")
-    data object AddExtra : ParentAction("Adicionar tempo")
+    data class AddExtra(val minutes: Int) : ParentAction("Adicionar tempo")
+    data object ClearExtra : ParentAction("Retirar tempo extra")
     data object Reset : ParentAction("Zerar contador")
     data object OneMinute : ParentAction("Preparar teste de um minuto")
     data object ConfigurePin : ParentAction("Configurar PIN")
@@ -208,7 +209,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             is ParentAction.SetLimit -> { QuotaRuntime.setLimit(action.minutes); recheck() }
             is ParentAction.SetSchedule -> { QuotaRuntime.setSchedule(action.schedule); recheck() }
             is ParentAction.ManualPause -> { QuotaRuntime.setManualPause(action.paused); recheck() }
-            ParentAction.AddExtra -> { QuotaRuntime.addTime(15); recheck() }
+            is ParentAction.AddExtra -> { QuotaRuntime.addTime(action.minutes); recheck() }
+            ParentAction.ClearExtra -> { QuotaRuntime.clearExtra(); recheck() }
             ParentAction.ClearHistory -> QuotaRuntime.clearHistory()
             ParentAction.Reset -> { QuotaRuntime.resetForTest(); recheck() }
             ParentAction.OneMinute -> { QuotaRuntime.resetForTest(oneMinute = true); recheck() }

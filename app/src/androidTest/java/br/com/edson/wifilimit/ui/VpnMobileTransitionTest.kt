@@ -94,7 +94,8 @@ class VpnMobileTransitionTest {
             assertTrue("Cota não pode ser renovada pela troca de rede",QuotaRuntime.state.value.quota.exhausted)
             probe(false)
 
-            click("+15 min")
+            click("Tempo extra")
+            compose.onNodeWithText("Adicionar").performClick()
             compose.waitUntil(15_000){!QuotaRuntime.state.value.quota.exhausted && !QuotaRuntime.state.value.blocking}
             probe(true)
             click("Parar controle")

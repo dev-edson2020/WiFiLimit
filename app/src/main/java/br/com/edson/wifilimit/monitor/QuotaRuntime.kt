@@ -184,6 +184,13 @@ object QuotaRuntime {
         _state.value = _state.value.copy(quota = engine.quota, message = if (stored) "Tempo adicional salvo neste aparelho." else "Não foi possível confirmar a gravação do tempo.")
     }
 
+    @Synchronized fun clearExtra() {
+        if (!::prefs.isInitialized) return
+        engine = QuotaEngine.clearExtra(engine)
+        val stored = checkpoint(true)
+        _state.value = _state.value.copy(quota = engine.quota, message = if (stored) "Tempo extra retirado. Consumo de hoje preservado." else "Não foi possível confirmar a retirada do tempo.")
+    }
+
     private fun observeInternal(snapshot: NetworkSnapshot, running: Boolean) {
         val before = engine.quota
         val localNow = LocalDateTime.now()

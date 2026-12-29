@@ -90,8 +90,7 @@ class DashboardFlowTest {
         awaitText("22:00 às 06:00", substring = true)
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
 
-        click("Ajustes")
-        click("Ativar modo supervisionado", scroll = true)
+        compose.onNodeWithContentDescription("Bloquear área do responsável").performClick()
         awaitText("Área do responsável")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
         compose.onNodeWithText("Limites").assertDoesNotExist()
@@ -117,6 +116,15 @@ class DashboardFlowTest {
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
         changeLimit("4")
         awaitText("00:04:00 por dia")
+        compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
+
+        click("Tempo extra", scroll = true)
+        replaceField("Minutos extras", "20")
+        click("Adicionar")
+        awaitText("Tempo extra: 20 minutos.", substring = true)
+        click("Tempo extra", scroll = true)
+        click("Retirar tempo extra de hoje")
+        awaitText("Tempo extra: 0 minutos.", substring = true)
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
 
         // Leaving the app for 30 s invalidates the session.

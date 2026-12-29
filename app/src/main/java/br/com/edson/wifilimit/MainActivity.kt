@@ -98,7 +98,8 @@ class MainActivity : ComponentActivity() {
                 DashboardScreen(
                     state = state, toggleTheme = vm::toggleTheme,
                     onLimit = { vm.request(ParentAction.SetLimit(it)) },
-                    onExtra = { vm.request(ParentAction.AddExtra) },
+                    onExtra = { vm.request(ParentAction.AddExtra(it)) },
+                    onClearExtra = { vm.request(ParentAction.ClearExtra) },
                     onClearHistory = { vm.request(ParentAction.ClearHistory) },
                     onSupervisedMode = { vm.request(ParentAction.LocalSupervision(it)) },
                     onSchedule = { vm.request(ParentAction.SetSchedule(it)) },

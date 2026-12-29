@@ -48,7 +48,8 @@ fun DashboardScreen(
     state: DashboardUiState,
     toggleTheme: () -> Unit,
     onLimit: (Int) -> Unit,
-    onExtra: () -> Unit,
+    onExtra: (Int) -> Unit,
+    onClearExtra: () -> Unit,
     onClearHistory: () -> Unit,
     onSupervisedMode: (Boolean) -> Unit,
     onSchedule: (WeeklySchedule) -> Unit,
@@ -75,9 +76,13 @@ fun DashboardScreen(
     val monitor = state.monitor
     var sectionName by rememberSaveable { mutableStateOf(DashboardSection.HOME.name) }
     val section = DashboardSection.valueOf(sectionName)
-    BackHandler(section != DashboardSection.HOME) { sectionName = DashboardSection.HOME.name }
+    BackHandler(section != DashboardSection.HOME || state.pinConfigured) {
+        if (section != DashboardSection.HOME) sectionName = DashboardSection.HOME.name
+        else onSupervisedMode(true)
+    }
     var clearHistoryDialog by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf(false) }
+    var extraDialog by remember { mutableStateOf(false) }
     var disclosure by remember { mutableStateOf(false) }
     var scheduleDialog by remember { mutableStateOf(false) }
     var proposed by remember { mutableStateOf(q.limitMinutes.toString()) }
@@ -120,6 +125,16 @@ fun DashboardScreen(
                     Column(Modifier.weight(1f)) {
                         Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text("Rede e família • " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    if (state.pinConfigured) {
+                        FilledTonalIconButton(
+                            onClick = { onSupervisedMode(true) },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_parent_lock),
+                                contentDescription = "Bloquear área do responsável", modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
                     }
                     FilledTonalIconButton(
                         onClick = toggleTheme,
@@ -179,7 +194,7 @@ fun DashboardScreen(
                                     ) { Text(if (monitor.running) "Parar controle" else if (monitor.pending) "Iniciando..." else "Iniciar controle") }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Limite diário") }
-                                        OutlinedButton(onClick = onExtra, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+15 min") }
+                                        OutlinedButton(onClick = { extraDialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Tempo extra") }
                                     }
                                     OutlinedButton(onClick = { onManualPause(!monitor.manualPaused) },
                                         enabled = monitor.running && monitor.protectionArmed,
@@ -228,7 +243,7 @@ fun DashboardScreen(
                                         style = MaterialTheme.typography.bodySmall)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }, modifier = Modifier.weight(1f)) { Text("Alterar limite") }
-                                        OutlinedButton(onClick = onExtra, modifier = Modifier.weight(1f)) { Text("+15 min") }
+                                        OutlinedButton(onClick = { extraDialog = true }, modifier = Modifier.weight(1f)) { Text("Tempo extra") }
                                     }
                                 }
                             }
@@ -324,6 +339,11 @@ fun DashboardScreen(
             }
         }
     }
+    if (extraDialog) ExtraTimeDialog(q.extraMinutes, onAdd = {
+        extraDialog = false; onExtra(it)
+    }, onRemove = {
+        extraDialog = false; onClearExtra()
+    }, onCancel = { extraDialog = false })
     if (clearHistoryDialog) AlertDialog(
         onDismissRequest = { clearHistoryDialog = false },
         title = { Text("Limpar histórico?") },
@@ -360,12 +380,39 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = proposed, onValueChange = { proposed = it.filter(Char::isDigit).take(4) },
                         label = { Text("Minutos por dia") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado. ", style = MaterialTheme.typography.bodySmall)
+                    Text("De 1 a 1.440 minutos. Alterar o limite preserva o tempo usado.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(onLimit); dialog = false }) { Text("Salvar") } },
             dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancelar") } })
     }
+}
+
+@Composable
+private fun ExtraTimeDialog(currentExtra: Int, onAdd: (Int) -> Unit, onRemove: () -> Unit, onCancel: () -> Unit) {
+    var proposed by remember { mutableStateOf("15") }
+    val valid = proposed.toIntOrNull()?.takeIf { it in 1..1440 }
+    AlertDialog(
+        onDismissRequest = onCancel, title = { Text("Tempo extra") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Quanto tempo deseja acrescentar hoje?")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 15, 30, 60).forEach { minutes ->
+                        FilterChip(selected = valid == minutes, onClick = { proposed = minutes.toString() },
+                            label = { Text("$minutes min") }, modifier = Modifier.weight(1f))
+                    }
+                }
+                OutlinedTextField(value = proposed, onValueChange = { proposed = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Minutos extras") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Text("O limite total do dia não ultrapassa 24 horas. O consumo já registrado não muda.", style = MaterialTheme.typography.bodySmall)
+                if (currentExtra > 0) TextButton(onClick = onRemove) { Text("Retirar tempo extra de hoje") }
+            }
+        },
+        confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(onAdd) }) { Text("Adicionar") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancelar") } },
+    )
 }
 
 @Composable
