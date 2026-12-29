@@ -13,11 +13,11 @@ jobs:
       - name: Baixar exatamente os APKs entregues
         shell: bash
         run: |
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/7213fda271a54e25c301bd7d142cb9c044766d1d/downloads/WiFiLimit-v0.9.4-Laboratorio.apk' -o lab.apk
-          echo '611fb1ab9e430f0cea89f45cca0b2b00d18a7a2a0523d1e92a225a5abc54d771  lab.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/308b12926020acf7706c7a673670b022505a7b05/downloads/WiFiLimit-v0.9.5-Laboratorio.apk' -o lab.apk
+          echo 'a02733fe34471ab8fb0fb39d52e00127bb04d705ee1625d557326f35e5882754  lab.apk' | sha256sum -c -
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d51b4c0cd53e77c5a888a27ddf0aebf1969384a8/downloads/WiFiLimit-v0.9.3-alpha01-dev.apk' -o existing.apk
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/308b12926020acf7706c7a673670b022505a7b05/downloads/WiFiLimit-v0.9.5-Laboratorio.apk' -o update.apk
-          echo 'a02733fe34471ab8fb0fb39d52e00127bb04d705ee1625d557326f35e5882754  update.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/33a50b0c3dba0af805efc0a9f9d8415e80184594/downloads/WiFiLimit-v0.9.6-Laboratorio.apk' -o update.apk
+          echo '4fb3e6614c3c08cc3b582e1e6779c0a2a5e26c27b6856ecf0f2f797c96150d91  update.apk' | sha256sum -c -
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose lab.apk
           "$signer" verify --verbose update.apk
@@ -43,7 +43,7 @@ jobs:
           adb install existing.apk
           adb install lab.apk
           adb install -r update.apk
-          adb shell dumpsys package br.com.edson.wifilimit.staging | grep -q "versionCode=16 "
+          adb shell dumpsys package br.com.edson.wifilimit.staging | grep -q "versionCode=17 "
           adb shell pm path br.com.edson.wifilimit.debug
           adb shell pm path br.com.edson.wifilimit.staging
           adb shell am start -W -n br.com.edson.wifilimit.staging/br.com.edson.wifilimit.staging.StagingActivity | tee /tmp/lab-launch.txt
