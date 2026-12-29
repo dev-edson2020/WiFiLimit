@@ -149,3 +149,10 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - [CI de verificação](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52633274405): Android, backend, DOM do ZTE e manifesto aprovados.
 - [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52633274451): 8 testes, 0 falhas/erros/skips, incluindo uniformidade vertical do gradiente, altura e largura das ações de entrada em ambos os temas, consentimento, privacidade do espelhamento, roteador e VPN.
 - [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52634376006): APK exato 0.10.2 instalado sobre 0.10.1, coexistência com normal confirmada, versionCode 23. SHA-256 `0d87815f259fa822c79a0017a8010067b2e4371acc1cfaecb3aebb44d5219c2c`, 9.826.095 bytes. Certificado original, alinhamento e 131 entradas de payload verificados.
+
+
+### 0.10.3 — títulos, Meu Wi-Fi e espelhamento familiar
+- Acesso ao roteador aprovado preservado; título Controle seu Wi-Fi, card Meu Wi-Fi com ação única primária, ações secundárias discretas e aviso de HTTP local. Estado do gateway não implica compatibilidade. Os campos privados familiares ativam a proteção de captura ao focar ou digitar, e os convites emitidos mantêm proteção.
+- [Verificação final](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52636938765): 145 unitários Android, backend, DOM do ZTE e auditoria do manifesto aprovados.
+- [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52636938853): 8 testes, 0 falhas, erros ou skips, incluindo proteção de janela com credencial, navegação Meu Wi-Fi, WebView, cofre, VPN e regressões visuais.
+- [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52637641475): APK exato atualizado sobre 0.10.2, coexistência da variante normal, versionCode 24. SHA-256 `26d9bb0d21611b97688bda69a5677cd5e254925ccfb282e49620e120dd533bd9`, 9.826.095 bytes, certificado original, alinhamento e 131 entradas de payload verificados.

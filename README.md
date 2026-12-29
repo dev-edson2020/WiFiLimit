@@ -122,3 +122,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 ### Laboratório 0.10.2-alpha01 — consistência visual e tela Meu Wi-Fi
 
 [Baixar APK de laboratório 0.10.2](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.10.2-Laboratorio.apk) — versionCode 23, assinatura original. Ação primária Pure Neon com uma única superfície arredondada e gradiente uniforme, setas à direita nas ações de navegação, card de espelhamento alinhado à identidade dos demais cartões. Modo doméstico nomeado Meu Wi-Fi, sem modificar o login nativo aprovado na 0.10.1 nem alterar as regras de rede. [Design System aprovado](docs/DESIGN_SYSTEM.md) registra as cores, componentes e critérios de validação. Testes Android e atualização exata aprovados; aparência física da nova versão ainda precisa de validação.
+
+
+### Laboratório 0.10.3-alpha01 — entrada, Meu Wi-Fi e espelhamento familiar
+
+[Baixar APK de laboratório 0.10.3](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.10.3-Laboratorio.apk) — versionCode 24. Título Controle seu Wi-Fi, hierarquia de títulos alinhada à tela nativa aprovada, rótulo Versão de teste. Meu Wi-Fi ganhou card no Pure Neon com ícone centralizado, ação Acessar roteador e opções secundárias sem contorno; aviso HTTP e verificação de compatibilidade preservados. Espelhamento de teste abrange telas familiares sem campos privados em uso, mantendo bloqueio antes de digitar credenciais/códigos e enquanto há convite emitido. O login ZTE aprovado permanece intacto. Testes e atualização Android 12 aprovados; validar no Samsung.

@@ -68,3 +68,6 @@
 
 - [x] 0.10.2: padronizar botões e card de espelhamento; seta à direita; Meu Wi-Fi; registrar Design System aprovado.
 - [ ] Validar tela inicial e Meu Wi-Fi no aparelho; depois continuar revisão por tela, preservando o login aprovado.
+
+- [x] 0.10.3: títulos refinados, Meu Wi-Fi minimalista e espelhamento familiar sem expor credenciais; regressões e atualização aprovadas.
+- [ ] Validar telas revisadas e espelhamento familiar no Samsung; confirmar comportamento físico do login ZTE sem mudar regras de terceiros.
