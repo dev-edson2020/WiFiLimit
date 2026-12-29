@@ -16,8 +16,8 @@ jobs:
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/308b12926020acf7706c7a673670b022505a7b05/downloads/WiFiLimit-v0.9.5-Laboratorio.apk' -o lab.apk
           echo 'a02733fe34471ab8fb0fb39d52e00127bb04d705ee1625d557326f35e5882754  lab.apk' | sha256sum -c -
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d51b4c0cd53e77c5a888a27ddf0aebf1969384a8/downloads/WiFiLimit-v0.9.3-alpha01-dev.apk' -o existing.apk
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/33a50b0c3dba0af805efc0a9f9d8415e80184594/downloads/WiFiLimit-v0.9.6-Laboratorio.apk' -o update.apk
-          echo '4fb3e6614c3c08cc3b582e1e6779c0a2a5e26c27b6856ecf0f2f797c96150d91  update.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/194fdd760025cdad31f84dd001f63b2e4128204c/downloads/WiFiLimit-v0.9.6-Laboratorio.apk' -o update.apk
+          echo 'ad959054ea5df96d1baa0bb60268ff99ea2f5d3530a933b0eb32757fae73e0a9  update.apk' | sha256sum -c -
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose lab.apk
           "$signer" verify --verbose update.apk
