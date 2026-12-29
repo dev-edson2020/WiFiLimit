@@ -55,7 +55,7 @@ class VpnLoopbackTest {
         // Never touch a real device or a real network; endpoint is host loopback.
         probe(true)
         try {
-            compose.onNodeWithText("Iniciar controle").performScrollTo().performClick()
+            compose.onNodeWithTag("control_toggle").performScrollTo().performClick()
             val consentNeeded = VpnService.prepare(target) != null
             compose.onNodeWithText("Autorizar e iniciar").performClick()
             if (consentNeeded) {
@@ -64,16 +64,16 @@ class VpnLoopbackTest {
                 ok.click()
             }
             compose.waitUntil(15_000) { QuotaRuntime.state.value.running && QuotaRuntime.state.value.protectionArmed }
-            click("Pausar Wi-Fi agora")
+            compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000) { QuotaRuntime.state.value.blocking }
             probe(false)
-            click("Retirar pausa manual")
+            compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000) { !QuotaRuntime.state.value.blocking }
             probe(true)
-            click("Pausar Wi-Fi agora")
+            compose.onNodeWithTag("pause_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000) { QuotaRuntime.state.value.blocking }
             probe(false)
-            click("Parar controle")
+            compose.onNodeWithTag("control_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000) { !QuotaRuntime.state.value.blocking && !QuotaRuntime.state.value.running }
             probe(true)
         } finally {

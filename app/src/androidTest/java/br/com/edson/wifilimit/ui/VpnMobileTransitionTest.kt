@@ -68,8 +68,10 @@ class VpnMobileTransitionTest {
             device.executeShellCommand("svc wifi enable")
             assumeTrue("Fixture does not expose validated virtual Wi-Fi",waitForNetwork(Connection.WIFI))
             probe(true)
-            click("Teste 1 min")
-            click("Iniciar controle")
+            compose.onNodeWithTag("tab_settings").performClick()
+            click("Ferramentas de teste")
+            compose.onNodeWithText("Teste 1 min").performClick()
+            compose.onNodeWithTag("control_toggle").performScrollTo().performClick()
             val consentNeeded = VpnService.prepare(target) != null
             compose.onNodeWithText("Autorizar e iniciar").performClick()
             if(consentNeeded) {
@@ -98,7 +100,7 @@ class VpnMobileTransitionTest {
             compose.onNodeWithText("Adicionar").performClick()
             compose.waitUntil(15_000){!QuotaRuntime.state.value.quota.exhausted && !QuotaRuntime.state.value.blocking}
             probe(true)
-            click("Parar controle")
+            compose.onNodeWithTag("control_toggle").performScrollTo().performClick()
             compose.waitUntil(15_000){!QuotaRuntime.state.value.running}
         } finally {
             target.stopService(Intent(target,WifiUsageService::class.java))

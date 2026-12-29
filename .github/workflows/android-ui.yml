@@ -2,7 +2,7 @@ name: Testes de interface Android
 
 on:
   push:
-    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session]
+    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,8 @@ jobs:
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
           adb shell input keyevent 82
+          adb shell wm size 720x1600
+          adb shell wm density 320
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
@@ -50,6 +52,18 @@ jobs:
           print(totals)
           assert totals["tests"] >= 1 and totals["failures"] == totals["errors"] == totals["skipped"] == 0
           PYTEST
+      - name: Capturar evidência visual nativa
+        run: |
+          mkdir -p pure-neon-screens
+          for name in dark-home light-home dark-settings light-settings dark-network dark-limits supervised; do
+            adb exec-out run-as br.com.edson.wifilimit.debug cat "cache/pure-${name}.png" > "pure-neon-screens/${name}.png"
+            test -s "pure-neon-screens/${name}.png"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pure-neon-screens
+          path: pure-neon-screens/*.png
+          retention-days: 3
       - name: Diagnóstico em caso de falha
         if: failure()
         run: |

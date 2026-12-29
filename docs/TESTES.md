@@ -38,3 +38,7 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - Adicionar bônus personalizado, retirar o bônus sem zerar a cota, e verificar que a restrição é reaplicada quando o limite já foi consumido.
 
 **Resultado 0.8:** 95 testes unitários aprovados; APK, teste instrumentado e lint compilados (0 erros, 14 avisos e 1 hint). [Interface e sessão](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52489861919) e [VPN/cota/transição de rede](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52489862047) passaram, cada um com 1 teste e nenhum erro, falha ou skip. Manifesto e assinatura original conferidos. Validação física da versão 0.8 pendente.
+
+### Regressão Pure Neon (0.9)
+- Verificar quatro abas em tela 360x800 dp do emulador, alternância claro/escuro, controles principais visíveis sem rolagem em tamanho padrão, toggles acionados por estado confirmado, agenda, PIN de sessão e bônus.
+- Histórico, IP/gateway, ajuda/privacidade e ferramentas debug abrem sob demanda; modo supervisionado não exibe controles privilegiados. Manter testes de VPN independente e cota/transição de rede.

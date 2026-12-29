@@ -31,7 +31,8 @@
 - [ ] Decidir suporte iOS e modo básico roteador de acordo com permissões/modelos, sem prometer bloqueio universal.
 
 ## Sprint 4 — Comercialização
-- [ ] Refinamento visual baseado no design aprovado (somente após validar funcionamento).
+- [x] Pure Neon aprovado por Edson: contraste, duas paletas e interface compacta.
+- [ ] Confirmar visual e fluxo no Samsung após implementar.
 - [ ] Testar acessibilidade, segurança, energia, transições e recuperação no mundo real.
 - [ ] Revisar políticas da Google Play para VPN e controle parental, consentimento, política de dados, requisitos de teste, nome e compra única PRO planejada.
 - [ ] Definir hospedagem de uso comercial, chaves de produção, suporte, testes fechados e autorização de publicação.
