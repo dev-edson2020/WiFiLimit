@@ -22,3 +22,6 @@ Registrar versão, modelo Android, horário e resultado por caso. Teste lógico 
 - Emulador Android 35: cenário instrumentado aprovado para navegação, tema, limite, agendamento válido/inválido, PIN incorreto/correto, modo supervisionado e reabertura. [Run](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52457092534). Sem VPN neste cenário.
 - CI de Android/backend: jobs de [validação](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52456522572) aprovados.
 - Teste de tráfego local e VPN com UID separado em andamento no emulador; não considerar aprovado antes de evidência. Testes em Samsung da versão consolidada, transição real de rede e situação de Wi-Fi calling permanecem gate.
+
+### Auditoria automatizada do manifesto
+O script `scripts/verify_debug_manifest.py` confere o APK empacotado (não apenas o XML-fonte): identificador de debug, permissões mínimas, ausência de INTERNET, backup desabilitado, proteção BIND_VPN_SERVICE e opt-out VPN sempre ativa, ausência do helper de testes. Executado e aprovado no APK consolidado 0.7.0 e integrado à CI. Futuro modo remoto deverá revisar explicitamente o contrato antes de incluir permissão INTERNET.
