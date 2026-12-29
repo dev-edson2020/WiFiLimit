@@ -102,3 +102,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 ### Laboratório 0.9.8-alpha01 — autenticação no tema Pure Neon
 
 [Baixar APK de laboratório 0.9.8](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.8-Laboratorio.apk) — versionCode 19, assinatura original. Fundo do login, WebView e janela harmonizados nos temas escuro e claro, tratamento das faixas e wrappers legados, campos e ações refinados. Formulário e envio originais mantidos; alertas permanecem visíveis e o modo Formulário original está disponível. Testes DOM e WebView com fixture aprovados; confirmação visual no roteador real pendente.
+
+
+### Laboratório 0.9.9-alpha01 — acesso familiar Pure Neon
+
+[Baixar APK de laboratório 0.9.9](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.9-Laboratorio.apk) — versionCode 20, assinatura original. Botão Entrar com o mesmo componente de ação primária dos modos local e familiar: largura integral, gradiente azul, ícone e estado desabilitado legível. Card, credencial temporária protegida, consentimento e Voltar alinhados, com credencial transitória limpa ao sair. Consentimento continua obrigatório e autenticação não foi substituída. O teste visual e a instalação foram aprovados.

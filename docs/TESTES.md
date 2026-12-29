@@ -122,3 +122,7 @@ Emulador Android 35: cenário adicional confirmou cota real de 1 minuto, bloquei
 - Botão primário reutilizável para os modos local e familiar: gradiente aprovado, ícone em linha, largura integral, altura mínima 48dp, estado desabilitado legível e sem gradiente.
 - Tela de credencial temporária com card de mesma superfície, entrada protegida, consentimento alinhado e ação Voltar; credencial transitória apagada ao sair. Consentimento e credencial continuam obrigatórios.
 - Instrumentação verifica largura e alinhamento botão/campo, gradiente e habilitação condicionada nos dois temas, sem submeter dados reais nem contactar servidor para o login do teste.
+
+- [Verificação final](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52616506225): Android, backend, DOM do roteador e auditoria do manifesto aprovados.
+- [Emulador Android 15](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52616506251): 7 testes, 0 falhas/erros/skips, incluindo teste real de layout/gradiente/consentimento nos dois temas; nenhum envio de credencial no cenário visual.
+- [Atualização Android 12](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52617326380): APK exato instalado por cima de 0.9.8 e coexistência normal confirmada, versionCode 20. SHA-256 `dc4126542f6b5bd5aa0cedbaba2ad53ee2e752f83196371fd81c06603676e24e`, 9.809.711 bytes; certificado original, alinhamento e 131 entradas de payload verificados.

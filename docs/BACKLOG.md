@@ -57,3 +57,5 @@
 
 - [x] 0.9.8: login com tema Pure Neon completo e faixas decorativas tratadas, sem alterar autenticação; testes aprovados.
 - [ ] Conferir visual de login no ZTE físico do testador.
+
+- [x] 0.9.9: componente primário reutilizável, acesso familiar padronizado e provas claro/escuro/consentimento aprovadas.
