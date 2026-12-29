@@ -60,8 +60,8 @@ class DashboardFlowTest {
             org.junit.Assert.assertEquals(label, first, second, 1f)
         val limits = bounds("card", "limits")
         val network = bounds("card", "network")
-        checkEqual("Equal card widths", limits.width.value, network.width.value)
-        checkEqual("Equal card heights", limits.height.value, network.height.value)
+        checkEqual("Equal card widths", limits.right.value - limits.left.value, network.right.value - network.left.value)
+        checkEqual("Equal card heights", limits.bottom.value - limits.top.value, network.bottom.value - network.top.value)
         for (kind in listOf("icon", "title", "subtitle")) {
             for (name in listOf("limits", "network")) {
                 val card = bounds("card", name)
