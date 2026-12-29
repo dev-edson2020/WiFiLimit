@@ -13,8 +13,6 @@ jobs:
     name: Android - teste visual e PIN no emulador
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env:
-      ANDROID_AVD_HOME: ${{ runner.temp }}/wifilimit-avd
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -28,6 +26,8 @@ jobs:
         run: |
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
           sdkmanager --install "system-images;android-35;default;x86_64" emulator platform-tools
           echo no | avdmanager create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
