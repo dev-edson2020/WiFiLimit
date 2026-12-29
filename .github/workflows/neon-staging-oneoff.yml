@@ -1,4 +1,4 @@
-name: WiFi Limit - implantação Neon de teste isolada
+name: WiFi Limit - rotação de identidades de laboratório
 on:
   push:
     branches: [qa/neon-deploy-oneoff]
@@ -26,13 +26,13 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
           npm install --prefix "$RUNNER_TEMP/wifi-neon-cli" --ignore-scripts --no-audit --no-fund neon@9.25.2
-          "$RUNNER_TEMP/wifi-neon-cli/node_modules/.bin/neon" --version
-      - name: Provisionar banco isolado e verificar HTTPS com dados fictícios
+      - name: Atualizar apenas identidades temporárias; verificar HTTPS
         working-directory: backend/family
         env:
-          NEON_STAGING_API_KEY: ${{ secrets.WIFILIMIT_NEON_ONEOFF }}
-          FAMILY_STAGING_DEPLOY_CONFIRM: DEPLOY_ISOLATED_FREE_NEON_TEST_ONLY
+          NEON_STAGING_API_KEY: ${{ secrets.WIFILIMIT_NEON_ROTATE }}
+          WIFILIMIT_LAB_VERIFIERS: ${{ secrets.WIFILIMIT_LAB_VERIFIERS }}
+          FAMILY_STAGING_ROTATE_CONFIRM: ROTATE_TEST_IDENTITIES_ONLY
         run: |
-          test -n "$NEON_STAGING_API_KEY"
+          test -n "$NEON_STAGING_API_KEY" && test -n "$WIFILIMIT_LAB_VERIFIERS"
           export NEON_CLI_BIN="$RUNNER_TEMP/wifi-neon-cli/node_modules/.bin/neon"
-          node deploy-neon-staging.mjs
+          node rotate-identities.mjs
