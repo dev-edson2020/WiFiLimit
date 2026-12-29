@@ -1,0 +1,47 @@
+name: Testes de interface Android
+
+on:
+  push:
+    branches: [qa/android-ui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-ui:
+    name: Android - teste visual e PIN no emulador
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ runner.temp }}/wifilimit-avd
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar Android 35 no emulador
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdkmanager --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | avdmanager create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Testar navegação e PIN (sem VPN)
+        run: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+      - name: Diagnóstico em caso de falha
+        if: failure()
+        run: |
+          tail -n 100 "$RUNNER_TEMP/emulator.log" || true
+          find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -exec cat {} \; || true
