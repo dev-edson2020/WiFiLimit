@@ -1,4 +1,4 @@
-name: Compatibilidade do instalador Android 12
+name: Atualização do instalador Android 12
 on:
   push:
     branches: [qa/samsung-package-install]
@@ -16,6 +16,8 @@ jobs:
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/ec40c1a4022c1024cce44e1b557bea7f458d4809/downloads/WiFiLimit-v0.9.3-Laboratorio.apk' -o lab.apk
           echo 'ed833f88b9983aa56e8f215e3003d4a31d2037c5f5145787dace75163f8ad891  lab.apk' | sha256sum -c -
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/d51b4c0cd53e77c5a888a27ddf0aebf1969384a8/downloads/WiFiLimit-v0.9.3-alpha01-dev.apk' -o existing.apk
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/7213fda271a54e25c301bd7d142cb9c044766d1d/downloads/WiFiLimit-v0.9.4-Laboratorio.apk' -o update.apk
+          echo '611fb1ab9e430f0cea89f45cca0b2b00d18a7a2a0523d1e92a225a5abc54d771  update.apk' | sha256sum -c -
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --verbose lab.apk
       - name: Instalar Android 12
@@ -39,6 +41,8 @@ jobs:
         run: |
           adb install existing.apk
           adb install lab.apk
+          adb install -r update.apk
+          adb shell dumpsys package br.com.edson.wifilimit.staging | grep -q "versionCode=15 "
           adb shell pm path br.com.edson.wifilimit.debug
           adb shell pm path br.com.edson.wifilimit.staging
           adb shell am start -W -n br.com.edson.wifilimit.staging/br.com.edson.wifilimit.staging.StagingActivity | tee /tmp/lab-launch.txt
