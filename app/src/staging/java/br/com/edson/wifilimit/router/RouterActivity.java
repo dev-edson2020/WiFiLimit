@@ -134,8 +134,6 @@ public final class RouterActivity extends ComponentActivity {
         root.setBackgroundColor(BG);
         // Always retain content margins, including when Android consumes insets.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(!dark);
-        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(!dark);
         root.setPadding(dp(16), dp(8), dp(16), dp(8));
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -225,6 +223,8 @@ public final class RouterActivity extends ComponentActivity {
         root.addView(loginCredit);
         root.addView(versionLabel);
         setContentView(root);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(!dark);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(!dark);
         ViewCompat.requestApplyInsets(root);
         try (InputStream in = getAssets().open("router/zte_f670l.js");
              BufferedReader input = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {

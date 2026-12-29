@@ -20,6 +20,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import org.junit.Rule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,6 +48,7 @@ import java.util.regex.Pattern
  * Production staging always uses HttpsFamilyTransport and rejects cleartext. */
 @RunWith(AndroidJUnit4::class)
 class RemoteLabTest {
+    @get:Rule val compose = createEmptyComposeRule()
     private fun fixtureTransport() = FamilyTransport { path, token, body ->
         require(path.startsWith("/v1/"))
         Socket().use { socket ->
@@ -285,18 +289,18 @@ class RemoteLabTest {
                 assertEquals(switches.first().visibleBounds.height(),sw.visibleBounds.height())
                 assertEquals(switches.first().visibleBounds.centerX(),sw.visibleBounds.centerX())
             }
-            assertFalse(switches.first().isChecked)
-            assertTrue(switches.last().isChecked)
+            fun semanticToggle(i: Int) = compose.onNodeWithContentDescription("Regra de bloqueio de Aparelho $i")
+            semanticToggle(1).assertIsOff().assertIsEnabled()
+            semanticToggle(4).assertIsOn().assertIsEnabled()
             scenario.onActivity { interactivity.invoke(cards,true,"fixture-1",true) }
             assertNotNull(ui.wait(Until.findObject(By.text("Confirmando alteração…")),10_000))
-            assertTrue(toggle(1).isChecked)
-            assertFalse(toggle(1).isEnabled)
-            assertFalse(toggle(4).isEnabled)
+            semanticToggle(1).assertIsOn().assertIsNotEnabled()
+            semanticToggle(4).assertIsNotEnabled()
             scenario.onActivity { interactivity.invoke(cards,true,null,false) }
-            await("Estado anterior deve retornar se a leitura não foi confirmada") { !toggle(1).isChecked && toggle(1).isEnabled }
+            semanticToggle(1).assertIsOff().assertIsEnabled()
             scenario.onActivity { interactivity.invoke(cards,false,null,false) }
             assertNotNull(ui.wait(Until.findObject(By.text("Último estado consultado")),10_000))
-            assertFalse(toggle(1).isEnabled)
+            semanticToggle(1).assertIsNotEnabled()
         }
     }
 
