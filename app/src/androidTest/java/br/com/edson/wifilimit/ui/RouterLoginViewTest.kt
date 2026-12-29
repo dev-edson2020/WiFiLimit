@@ -70,12 +70,6 @@ class RouterLoginViewTest {
                     val png=if(dark)"router-login-dark.png" else "router-login-light.png"
                     File(target.filesDir,png).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
                     bmp.recycle()
-                    // Export only this empty, synthetic native view. Never capture real authentication.
-                    android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-                            "run-as ${target.packageName} cat files/$png > /data/local/tmp/$png"
-                        )
-                    ).use { it.readBytes() }
                     val original=enter.text.toString()
                     val setBusy=type.getDeclaredMethod("setBusy",Boolean::class.javaPrimitiveType!!).apply {isAccessible=true}
                     setBusy.invoke(view,true)

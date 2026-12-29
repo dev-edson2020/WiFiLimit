@@ -1,0 +1,63 @@
+name: Prévia visual nativa do login
+on:
+  push:
+    branches: [qa/router-login-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar e iniciar emulador descartável
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-preview-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-preview --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ./gradlew --no-daemon :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+      - name: Testar e exportar somente formulário fictício
+        shell: bash
+        run: |
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          adb shell pm list instrumentation
+          component=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=br.com.edson.wifilimit.staging)$/\1/p')
+          test -n "$component"
+          adb shell am instrument -w -e class br.com.edson.wifilimit.ui.RouterLoginViewTest "$component" | tee /tmp/preview-test.txt
+          grep -Fq 'OK (1 test)' /tmp/preview-test.txt
+          mkdir -p router-login-preview
+          adb exec-out run-as br.com.edson.wifilimit.staging cat files/router-login-dark.png > router-login-preview/dark.png
+          adb exec-out run-as br.com.edson.wifilimit.staging cat files/router-login-light.png > router-login-preview/light.png
+          python3 - <<'PY'
+          from pathlib import Path
+          for f in Path('router-login-preview').glob('*.png'):
+            assert f.read_bytes()[:8]==b'\x89PNG\r\n\x1a\n', f
+          assert len(list(Path('router-login-preview').glob('*.png')))==2
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: router-login-preview
+          path: router-login-preview/
+          retention-days: 2
+          if-no-files-found: error
+      - name: Diagnóstico
+        if: failure()
+        run: tail -n 50 "$RUNNER_TEMP/emulator.log" || true
