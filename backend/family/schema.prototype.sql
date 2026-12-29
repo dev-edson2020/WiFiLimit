@@ -25,6 +25,18 @@ create table family_private.parents (
   issue_count integer not null default 0 check (issue_count between 0 and 5),
   foreign key(uid,kind) references family_private.account_roles(uid,kind)
 );
+-- Profiles belong to the verified responsible adult. Names never reach a
+-- child device directly; this table is private, with no authenticated grant.
+create table family_private.child_profiles (
+  id uuid primary key default gen_random_uuid(),
+  parent_uid uuid not null references family_private.parents(uid),
+  display_name text not null check (char_length(display_name) between 1 and 48
+    and display_name = btrim(display_name) and display_name !~ '[[:cntrl:]]'),
+  created_at timestamptz not null default clock_timestamp(),
+  unique(id,parent_uid)
+);
+create index child_profiles_parent_created on family_private.child_profiles(parent_uid,created_at);
+
 create table family_private.devices (
   uid uuid primary key,
   kind text not null default 'device' check (kind='device'),
@@ -52,6 +64,8 @@ create table public.family_links (
   id uuid primary key default gen_random_uuid(),
   parent_uid uuid not null references family_private.parents(uid),
   device_uid uuid not null references family_private.devices(uid),
+  child_id uuid,
+  foreign key(child_id,parent_uid) references family_private.child_profiles(id,parent_uid),
   active boolean not null default true,
   created_at timestamptz not null default clock_timestamp(),
   revoked_at timestamptz,
@@ -60,6 +74,7 @@ create table public.family_links (
 );
 create unique index family_links_one_active_device on public.family_links(device_uid) where active;
 create index family_links_active_parent on public.family_links(parent_uid) where active;
+create index family_links_active_child on public.family_links(parent_uid,child_id) where active;
 
 create table public.family_policies (
   link_id uuid primary key references public.family_links(id) on delete cascade,
@@ -86,6 +101,7 @@ create table public.family_device_status (
 
 alter table family_private.account_roles enable row level security;
 alter table family_private.parents enable row level security;
+alter table family_private.child_profiles enable row level security;
 alter table family_private.devices enable row level security;
 alter table family_private.invites enable row level security;
 alter table public.family_links enable row level security;
@@ -93,14 +109,15 @@ alter table public.family_policies enable row level security;
 alter table public.family_device_status enable row level security;
 
 -- Explicit deny-by-default, independent of Data API defaults.
-revoke all on family_private.account_roles, family_private.parents, family_private.devices, family_private.invites from public, anon, authenticated;
+revoke all on family_private.account_roles, family_private.parents, family_private.child_profiles, family_private.devices, family_private.invites from public, anon, authenticated;
 revoke all on public.family_links, public.family_policies, public.family_device_status from public, anon, authenticated;
-grant select,insert,update,delete on family_private.account_roles, family_private.parents, family_private.devices, family_private.invites to service_role, family_backend;
+grant select,insert,update,delete on family_private.account_roles, family_private.parents, family_private.child_profiles, family_private.devices, family_private.invites to service_role, family_backend;
 grant select,insert,update,delete on public.family_links, public.family_policies, public.family_device_status to service_role, family_backend;
 grant select on public.family_links, public.family_policies, public.family_device_status to authenticated;
 
 -- Dedicated server role has access ONLY to this application's tables, not
 -- broad BYPASSRLS. Production login uses SET LOCAL ROLE family_backend.
+create policy backend_child_rows on family_private.child_profiles for all to family_backend using (true) with check (true);
 create policy backend_parent_rows on family_private.parents for all to family_backend using (true) with check (true);
 create policy backend_device_rows on family_private.devices for all to family_backend using (true) with check (true);
 create policy backend_role_rows on family_private.account_roles for all to family_backend using (true) with check (true);
@@ -148,6 +165,50 @@ begin
     insert into family_private.devices(uid) values(p_uid) on conflict(uid) do nothing;
   end if;
   return true;
+end $$;
+
+create function family_private.create_child(p_parent uuid,p_name text)
+returns uuid
+language plpgsql security invoker set search_path = '' as $$
+declare v_id uuid; v_count integer;
+begin
+  if p_name is null or char_length(p_name) not between 1 and 48 or
+     p_name <> btrim(p_name) or p_name ~ '[[:cntrl:]]' then return null; end if;
+  -- Serialize creation per parent so parallel requests cannot bypass the cap.
+  perform uid from family_private.parents where uid=p_parent for update;
+  if not found then return null; end if;
+  select count(*) into v_count from family_private.child_profiles where parent_uid=p_parent;
+  if v_count >= 50 then return null; end if;
+  insert into family_private.child_profiles(parent_uid,display_name)
+  values(p_parent,p_name) returning id into v_id;
+  return v_id;
+end $$;
+
+create function family_private.rename_child(p_parent uuid,p_child uuid,p_name text)
+returns boolean
+language plpgsql security invoker set search_path = '' as $$
+declare v_id uuid;
+begin
+  if p_name is null or char_length(p_name) not between 1 and 48 or
+     p_name <> btrim(p_name) or p_name ~ '[[:cntrl:]]' then return false; end if;
+  update family_private.child_profiles set display_name=p_name
+    where id=p_child and parent_uid=p_parent returning id into v_id;
+  return v_id is not null;
+end $$;
+
+create function family_private.assign_child(p_parent uuid,p_child uuid,p_link uuid)
+returns boolean
+language plpgsql security invoker set search_path = '' as $$
+declare v_id uuid;
+begin
+  -- An assignment organizes an already-consented active link. It does not
+  -- alter device ID, policy, status, pairing permission or quota.
+  update public.family_links l set child_id=p_child
+    where l.id=p_link and l.parent_uid=p_parent and l.active
+      and exists(select 1 from family_private.child_profiles c
+        where c.id=p_child and c.parent_uid=p_parent)
+    returning l.id into v_id;
+  return v_id is not null;
 end $$;
 
 create function family_private.issue_invite(p_parent uuid, p_digest bytea)
@@ -281,6 +342,9 @@ begin
 end $$;
 
 revoke all on function family_private.register_actor(uuid,text,text,boolean),
+ family_private.create_child(uuid,text),
+ family_private.rename_child(uuid,uuid,text),
+ family_private.assign_child(uuid,uuid,uuid),
  family_private.issue_invite(uuid,bytea),
  family_private.claim_invite(uuid,uuid,bytea,boolean),
  family_private.approve_invite(uuid,uuid),
@@ -290,6 +354,9 @@ revoke all on function family_private.register_actor(uuid,text,text,boolean),
  family_private.report_status(uuid,uuid,bigint,bigint,integer,text)
  from public,anon,authenticated;
 grant execute on function family_private.register_actor(uuid,text,text,boolean),
+ family_private.create_child(uuid,text),
+ family_private.rename_child(uuid,uuid,text),
+ family_private.assign_child(uuid,uuid,uuid),
  family_private.issue_invite(uuid,bytea),
  family_private.claim_invite(uuid,uuid,bytea,boolean),
  family_private.approve_invite(uuid,uuid),

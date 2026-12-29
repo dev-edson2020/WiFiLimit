@@ -37,6 +37,14 @@ export class FamilyClient {
     return data;
   }
   register(noticeVersion,consent) { return this.#request('/v1/register',{noticeVersion,consent}); }
+  createChild(displayName) { return this.#request('/v1/children/create',{displayName}); }
+  renameChild(childId,displayName) { return this.#request('/v1/children/rename',{childId,displayName}); }
+  assignChild(childId,linkId) { return this.#request('/v1/children/assign',{childId,linkId}); }
+  async children() {
+    const data=await this.#request('/v1/children');
+    if(!Array.isArray(data.children))throw new FamilyApiError(0,'invalid_response');
+    return data.children;
+  }
   issueInvite() { return this.#request('/v1/pairing/invite',{}); }
   claimInvite(inviteId,token,consent) { return this.#request('/v1/pairing/claim',{inviteId,token,consent}); }
   approveInvite(inviteId) { return this.#request('/v1/pairing/approve',{inviteId}); }
@@ -62,4 +70,30 @@ export function confirmationState(link,nowMs=Date.now()) {
   if(!Number.isFinite(age)||age<0||age>120_000||!allowedStates.has(link.status))
     return {label:'stale',status:null};
   return {label:'device_confirmed',status:link.status};
+}
+
+/** Summarize a family without conflating pending/offline reports with success.
+ * A child may own several independently enforced links. This is not a shared budget. */
+export function familyOverview(children, links, nowMs=Date.now()) {
+  if(!Array.isArray(children)||!Array.isArray(links))throw new TypeError('Expected child and link arrays');
+  const byId=new Map();
+  for(const child of children){
+    if(typeof child?.child_id!=='string'||typeof child?.display_name!=='string'||byId.has(child.child_id))
+      throw new TypeError('Invalid child profile');
+    byId.set(child.child_id,{childId:child.child_id,displayName:child.display_name,devices:[]});
+  }
+  const unassigned=[];
+  for(const link of links){
+    const device={linkId:link.link_id,limitMinutes:link.limit_minutes??null,
+      usedSeconds:link.used_seconds??null,confirmation:confirmationState(link,nowMs)};
+    const child=byId.get(link.child_id);
+    if(child)child.devices.push(device);else unassigned.push(device);
+  }
+  const profiles=[...byId.values()].map(child=>({
+    ...child,
+    confirmedBlocked:child.devices.filter(d=>d.confirmation.label==='device_confirmed'&&d.confirmation.status==='blocked').length,
+    confirmedDevices:child.devices.filter(d=>d.confirmation.label==='device_confirmed').length,
+    pendingOrUnknown:child.devices.filter(d=>d.confirmation.label!=='device_confirmed').length
+  }));
+  return {profiles,unassigned};
 }

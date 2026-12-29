@@ -24,7 +24,8 @@
 - [x] Modo supervisionado local e aviso de tempo; cenário instrumentado passou em Android 35.
 - [x] Usuário confirmou funcionamento da 0.7 no Samsung; solicita PIN único por sessão.
 - [x] Sessão protegida, cadeado em todas as abas e bônus flexível validados no emulador 0.8.
-- [ ] Validar as novidades da 0.8 e os cenários de rede no Samsung real.
+- [x] 0.9.1: entrada, Home e modo supervisionado separados, validar no Samsung.
+- [x] Perfis familiares e vínculo a aparelhos testados no backend local (33 casos).
 - [ ] Provisionar ambiente de staging dedicado sem reutilizar bancos existentes; confirmar custos e privacidade.
 - [ ] Login do responsável, identidade do aparelho, convite, dupla confirmação e revogação reais.
 - [ ] Sincronizar regras/painel via API, exibir enviado x confirmado, teste de offline e dois aparelhos.

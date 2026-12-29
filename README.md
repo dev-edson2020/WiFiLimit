@@ -17,13 +17,13 @@ Aplicativo Android em desenvolvimento para controle do tempo de internet na fam�
 - Pausa manual e agendamento semanal, inclusive intervalos que atravessam a meia-noite.
 - Navegação nativa: Início, Limites, Rede e Ajustes; temas claro/escuro e histórico local de sete dias.
 - Modo supervisionado local com cadeado rápido em qualquer aba e tela simples de tempo e retorno à área responsável por PIN (uma vez por sessão, bloqueio manual e após 30 s fora do app); aviso quando restam até cinco minutos.
-- Modo familiar: contrato, API, banco e cliente preparados e testados localmente. **O pareamento remoto não está em produção**.
+- Modo familiar: API/banco local permite criar perfis e organizar vários aparelhos vinculados por filho; testes reais em banco local. **O pareamento remoto não está em produção**.
 
 A validação de bloqueio e retorno da conexão foi relatada pelo desenvolvedor em uma alfa anterior em Samsung. A troca para dados móveis, os horários e as demais funções da versão atual ainda exigem testes físicos. Não use este APK em aparelhos de filhos/clientes antes de confirmar esses fluxos.
 
 ## Instalação de desenvolvimento
 
-[Abrir instalador Android 0.9.0-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/b7ebc2de40eae5d7c578de57936337f17feaa2cc/downloads/WiFiLimit-v0.9.0-alpha01-dev.apk)
+[Abrir instalador Android 0.9.1-alpha01](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/deab7ca5ee1278e89c89906b104a1151e100ffb7/downloads/WiFiLimit-v0.9.1-alpha01-dev.apk)
 
 O pacote de desenvolvimento usa o sufixo `.debug`. **Não é distribuição comercial ou publicação na Google Play.** Teste no próprio telefone primeiro. Não ative VPN sempre ativa; se necessário, desconecte WiFi Limit nas configurações de VPN do Android.
 
@@ -53,7 +53,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 ```
 
-0.9.0-alpha01: Pure Neon claro/escuro, interface compacta, toggles de controle/pausa/agenda e detalhes sob demanda. 95 testes unitários, lint sem erros, APK e instrumentação compilados. Três cenários em emulador Android 35 passaram: UI/PIN/limites/tema, VPN independente com bloqueio e liberações sucessivas, cota/transição Wi-Fi/celular. Exportação das capturas não concluída; teste físico Samsung da nova versão é independente. Backend local inalterado. Assinatura e manifesto conferidos. Os builds de CI não distribuem APK ou chave privada.
+0.9.1-alpha01: navegação inicial corrigida, PIN em tela de acesso separada do modo supervisionado, Início de controle rápido sem contador, Limites com contador próprio. 108 unitários Android, lint sem erros, APK e instrumentação compilados; duas provas de UI e abertura fria e dois cenários de VPN/cota aprovados em emulador. Capturas nativas verificadas. Backend local evoluiu para múltiplos perfis: 33 testes aprovados, incluindo três filhos e quatro aparelhos. Sem implantação remota. Assinatura e manifesto conferidos; teste físico Samsung pendente.
 
 ## Privacidade e limites técnicos
 
@@ -66,7 +66,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Prévia visual responsiva](https://wifilimit-web.vercel.app/) — dados simulados, não controla dispositivos.
 - [Requisitos](docs/REQUISITOS.md) e [roadmap](docs/BACKLOG.md).
 - [Medição](docs/SPRINT_1A_MEDICAO.md), [bloqueio](docs/SPRINT_1B_BLOQUEIO.md), [PIN](docs/SPRINT_1C_PIN.md), [agendamento](docs/SPRINT_2_HORARIOS.md), [navegação e histórico](docs/SPRINT_3_NAVEGACAO_HISTORICO.md), [modo supervisionado](docs/SPRINT_4_MODO_SUPERVISIONADO.md).
-- [Modo familiar — arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
+- [Família escalável e roadmap](docs/FAMILIA_ESCALAVEL.md), [arquitetura](docs/MODO_FAMILIAR_ARQUITETURA.md) e [backend de teste](backend/family/README.md).
+- [Capturas reais Android 0.9.1](design/evidencias/WiFiLimit-091-capturas-reais.png).
 - [Design System Pure Neon aprovado](design/aprovado/pure-neon/DESIGN_SYSTEM.md) — tema claro e escuro, implementado na 0.9.
 - [Sessão do responsável e bônus](docs/SPRINT_5_SESSAO_E_TEMPO_EXTRA.md).
 - [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).

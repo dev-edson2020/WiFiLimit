@@ -2,7 +2,7 @@ name: Testes de interface Android
 
 on:
   push:
-    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon, qa/pure-visual-retry]
+    branches: [qa/android-ui, qa/supervised-ui, qa/pin-session, qa/pure-neon, qa/pure-visual-retry, qa/entry-and-home, qa/entry-ui-retry, qa/entry-ui-final]
   workflow_dispatch:
 
 permissions:
@@ -42,16 +42,46 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-      - name: Testar navegação e PIN (sem VPN)
+      - name: Testar navegação, autenticação e abertura fria
+        shell: bash
         run: |
-          ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.DashboardFlowTest
-          python3 - <<'PYTEST'
-          import pathlib, xml.etree.ElementTree as ET
-          reports=[ET.parse(p).getroot() for p in pathlib.Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")]
-          totals={key:sum(int(r.get(key,0)) for r in reports) for key in ("tests","failures","errors","skipped")}
-          print(totals)
-          assert totals["tests"] >= 1 and totals["failures"] == totals["errors"] == totals["skipped"] == 0
-          PYTEST
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          mkdir -p pure-neon-screens
+          run_case() {
+            adb shell am instrument -w -r -e class "$1" br.com.edson.wifilimit.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$2"
+            grep -F 'OK (1 test)' "$2"
+            if grep -E '^INSTRUMENTATION_STATUS_CODE: -[1-4]$|FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$2"; then exit 1; fi
+          }
+          run_case br.com.edson.wifilimit.ui.DashboardFlowTest dashboard.log
+          for name in dark-home light-home dark-settings light-settings dark-network dark-limits parent-entry; do
+            adb exec-out run-as br.com.edson.wifilimit.debug cat "cache/pure-${name}.png" > "pure-neon-screens/${name}.png"
+          done
+          # Use a clean fixture for the separate cold-start scenario, only on this disposable emulator.
+          adb shell pm clear br.com.edson.wifilimit.debug
+          run_case br.com.edson.wifilimit.ui.EntryStartupTest entry.log
+          adb exec-out run-as br.com.edson.wifilimit.debug cat "cache/pure-supervised.png" > "pure-neon-screens/supervised.png"
+      - name: Conferir capturas reais da aplicação
+        run: |
+          set -euo pipefail
+          python3 - <<'PYPNG'
+          import pathlib, struct
+          paths=list(pathlib.Path("pure-neon-screens").glob("*.png"))
+          assert len(paths)==8
+          for p in paths:
+              data=p.read_bytes()
+              assert data[:8] == b"\x89PNG\r\n\x1a\n", (p, data[:100])
+              w,h=struct.unpack(">II",data[16:24])
+              assert w>=360 and h>=600, (p,w,h)
+              print(p.name,w,h,len(data))
+          PYPNG
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pure-neon-screens-091
+          path: pure-neon-screens/*.png
+          retention-days: 3
       - name: Diagnóstico em caso de falha
         if: failure()
         run: |

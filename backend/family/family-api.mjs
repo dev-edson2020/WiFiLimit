@@ -6,6 +6,7 @@ const int = (value, min, max) => Number.isInteger(value) && value >= min && valu
 const decimal = (value, minimum = 0n) => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) &&
   BigInt(value) >= minimum && BigInt(value) <= 9223372036854775807n;
 const bool = value => typeof value === 'boolean';
+const childName = value => typeof value === 'string' && value === value.trim() && value.length >= 1 && value.length <= 48 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
 const hash = token => createHash('sha256').update(token, 'ascii').digest();
 const statusValues = new Set(['inactive','counting','blocked','paused','error']);
 const MAX_BODY = 8192;
@@ -70,6 +71,10 @@ export function createFamilyHandler({ authenticate, commands }) {
       if (request.method === 'GET' && path === '/v1/links') {
         return reply(200,{links:await commands.listLinks(actor.uid)});
       }
+      if (request.method === 'GET' && path === '/v1/children') {
+        authorize(actor,'parent');
+        return reply(200,{children:await commands.listChildren(actor.uid)});
+      }
       if (request.method !== 'POST') return reply(405,{error:'method_not_allowed'});
       switch(path) {
         case '/v1/register': {
@@ -77,6 +82,25 @@ export function createFamilyHandler({ authenticate, commands }) {
           requireInput(b.consent===true&&b.noticeVersion===NOTICE_VERSION);
           const registered=await commands.register(actor.uid,actor.kind,NOTICE_VERSION,true);
           return registered?reply(200,{registered:true,role:actor.kind}):reply(409,{error:'registration_not_completed'});
+        }
+        case '/v1/children/create': {
+          authorize(actor,'parent');
+          const b=await jsonBody(request,['displayName']);
+          requireInput(childName(b.displayName));
+          const childId=await commands.createChild(actor.uid,b.displayName);
+          return childId?reply(201,{childId,displayName:b.displayName}):reply(409,{error:'child_not_created'});
+        }
+        case '/v1/children/rename': {
+          authorize(actor,'parent');
+          const b=await jsonBody(request,['childId','displayName']);
+          requireInput(isUuid(b.childId)&&childName(b.displayName));
+          return await commands.renameChild(actor.uid,b.childId,b.displayName)?reply(200,{updated:true}):reply(404,{error:'not_found'});
+        }
+        case '/v1/children/assign': {
+          authorize(actor,'parent');
+          const b=await jsonBody(request,['childId','linkId']);
+          requireInput(isUuid(b.childId)&&isUuid(b.linkId));
+          return await commands.assignChild(actor.uid,b.childId,b.linkId)?reply(200,{assigned:true}):reply(404,{error:'not_found'});
         }
         case '/v1/pairing/invite': {
           authorize(actor,'parent');
@@ -141,6 +165,19 @@ export function createFamilyCommands(query) {
   const value=async(sql,params)=>(await query(sql,params)).rows[0]?.result??null;
   return {
     register:(uid,kind,notice,consent)=>value('select family_private.register_actor($1,$2,$3,$4) as result',[uid,kind,notice,consent]),
+    createChild:(uid,name)=>value('select family_private.create_child($1,$2) as result',[uid,name]),
+    renameChild:(uid,id,name)=>value('select family_private.rename_child($1,$2,$3) as result',[uid,id,name]),
+    assignChild:(uid,id,link)=>value('select family_private.assign_child($1,$2,$3) as result',[uid,id,link]),
+    listChildren:async uid => (await query(`
+      select c.id as child_id,c.display_name,c.created_at,
+        count(l.id)::integer as linked_devices
+      from family_private.child_profiles c
+      left join public.family_links l on l.child_id=c.id and l.parent_uid=c.parent_uid and l.active
+      where c.parent_uid=$1
+      group by c.id,c.display_name,c.created_at
+      order by c.created_at,c.id
+      limit 50
+    `,[uid])).rows,
     issueInvite:(uid,digest)=>value('select family_private.issue_invite($1,$2) as result',[uid,digest]),
     claimInvite:(id,uid,digest,consent)=>value('select family_private.claim_invite($1,$2,$3,$4) as result',[id,uid,digest,consent]),
     approveInvite:(id,uid)=>value('select family_private.approve_invite($1,$2) as result',[id,uid]),
@@ -153,6 +190,7 @@ export function createFamilyCommands(query) {
     listLinks:async uid => (await query(`
       select l.id as link_id,
         case when l.parent_uid=$1 then 'parent' else 'device' end as role,
+        case when l.parent_uid=$1 then l.child_id else null end as child_id,
         l.created_at, p.revision::text as revision, p.limit_minutes,
         p.schedule_enabled,p.day_mask,p.start_minute,p.end_minute,p.manual_pause,
         s.applied_revision::text as applied_revision,s.used_seconds,s.status,s.reported_at
