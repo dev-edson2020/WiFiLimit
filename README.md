@@ -4,7 +4,7 @@
 
 **Limite de internet via Wi-Fi, sem bloquear o celular inteiro.**
 
-Aplicativo Android em desenvolvimento para controle do tempo de internet na família. Mede o uso ativo em redes Wi-Fi, inclusive fora de casa, e pode pausar as conexões do aparelho onde está instalado. O modo familiar não exige senha de administração do roteador. A segunda modalidade, controle do Wi-Fi doméstico por roteadores compatíveis sem instalação nos outros aparelhos, tem um primeiro adaptador ZTE no laboratório 0.9.5; validação física pendente. Não é compatibilidade universal.
+Aplicativo Android em desenvolvimento para controle do tempo de internet na família. Mede o uso ativo em redes Wi-Fi, inclusive fora de casa, e pode pausar as conexões do aparelho onde está instalado. O modo familiar não exige senha de administração do roteador. A segunda modalidade, controle do Wi-Fi doméstico por roteadores compatíveis sem instalação nos outros aparelhos, tem um primeiro adaptador ZTE, cujo funcionamento inicial foi relatado pelo testador na versão 0.9.5; medições físicas independentes ainda pendentes. Não é compatibilidade universal.
 
 [![Verificação do WiFi Limit](https://github.com/dev-edson2020/WiFiLimit/actions/workflows/verify.yml/badge.svg)](https://github.com/dev-edson2020/WiFiLimit/actions/workflows/verify.yml)
 
@@ -87,3 +87,8 @@ O modo familiar remoto depende de backend dedicado, consentimento, autenticaçã
 - [Checklist de preparação Google Play e viabilidade da compra única](docs/GOOGLE_PLAY_CHECKLIST.md).
 
 **Desenvolvido por Edson Meira.**
+
+
+### Laboratório 0.9.6-alpha01 — refinamento visual do roteador
+
+[Baixar APK de laboratório 0.9.6](https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/main/downloads/WiFiLimit-v0.9.6-Laboratorio.apk) — atualização do laboratório (versionCode 17), assinatura original. Cards Pure Neon nos dois temas, ícones Wi-Fi, toggles centralizados sem legenda repetida, margens seguras e botão de gerenciamento compacto. Após a releitura confirmar a alteração, a tela informa “Bloqueio ativado” ou “Bloqueio desativado”; isso indica estado da regra, não prova de tráfego bloqueado naquele instante. O aplicativo local anterior permanece independente. Verificação e atualização Android 12 aprovadas.

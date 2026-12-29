@@ -36,7 +36,9 @@
 - [x] Laboratório 0.9.4: escolha dos modos, convite validado com Colar, espera após aceite, cards remotos por aparelho e aro de cota supervisionado; controles de roteador ainda em preparação.
 - [ ] Validar visual e usabilidade do laboratório 0.9.4 em Samsung, com responsável e supervisionado; integração comercial em APK único.
 - [x] Integrar primeiro adaptador local ZTE F670L no laboratório 0.9.5: gateway candidato, identificação de firmware, login criptografado por Wi-Fi, ciclo de leitura/aplicação/releitura de regra, cards Pure Neon e painel original para criar regras manualmente. Testes DOM e WebView Android aprovados.
-- [ ] Validar 0.9.5 no roteador físico autorizado, com regra de teste isolada, login salvo, troca de rede, confirmação de bloqueio/liberação em aparelho próprio e restauração dos estados. Não afirmar compatibilidade comercial antes dessa prova.
+- [x] Receber confirmação inicial do testador de funcionamento do ZTE físico na 0.9.5.
+- [x] Refinar 0.9.6 com cards Pure Neon, ícone Wi-Fi, toggles padronizados sem legenda duplicada e feedback explícito após confirmação da regra; testes Android 15 e atualização Android 12 aprovados.
+- [ ] Completar validação no roteador físico autorizado, com regra de teste isolada, login salvo, troca de rede, confirmação de bloqueio/liberação em aparelho próprio e restauração dos estados. Não afirmar compatibilidade comercial antes dessa prova.
 - [ ] Criar e validar adaptadores adicionais por fabricante/modelo/firmware, sem prometer compatibilidade universal nem cota cumulativa do roteador.
 
 ## Sprint 4 — Comercialização
