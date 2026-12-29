@@ -14,7 +14,7 @@ Uma instalação no Android de cada criança efetua a proteção local. O mesmo 
 
 ## Evolução recomendada
 1. Estabilizar entrada no Início, separar modo responsável e supervisionado, preservar PIN e validar VPN local (0.9.1).
-2. Evoluir o contrato familiar para perfis e vínculo aparelho→perfil; testes de isolamento e revogação, armazenamento e filas offline no Android.
+2. **Contrato de perfis concluído localmente:** criação, edição, associação de aparelho consentido a perfil, listagem por responsável e resumo sem falsos estados. 33 testes do backend, incluindo três filhos/quatro aparelhos, isolamento familiar e revogação. Próximo: integrar armazenamento e filas offline no Android.
 3. Provisionar ambiente dedicado **aprovado**, autenticação e pareamento em dois aparelhos; nenhum uso dos bancos existentes de outros aplicativos nem custos sem autorização.
 4. Implementar painel de lista familiar, estados reais e ações individuais; adicionar prova de três perfis, múltiplos dispositivos por perfil e desconexão/reconexão.
 5. Somente depois, quota compartilhada entre aparelhos se escolhida e viável; política de loja, testes fechados e compra única PRO planejada.

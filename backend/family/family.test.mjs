@@ -358,3 +358,86 @@ test('future client requires HTTPS, will not leak bearer via redirect or silentl
   await assert.rejects(()=>client.links(),error=>error.code==='connection_unavailable');
   assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');assert.equal(options.cache,'no-store');
 });
+
+test('three children and four devices are grouped under one parent with separate budgets', async()=>{
+  const f=await fixture(),api=apiFor(f);
+  const children=[];
+  for(const displayName of ['Ana','Lucas','Sofia']){
+    const out=await call(api,'/v1/children/create','parent-session',{displayName});
+    assert.equal(out.status,201); children.push(out.body.childId);
+  }
+  assert.equal(new Set(children).size,3);
+  const links=[];
+  for(let i=0;i<4;i++){
+    const device=i===0?f.device:uuid();
+    if(i>0)await service(null,()=>val('select family_private.register_actor($1,$2,$3,$4) as result',[device,'device','family-alpha-v1',true]));
+    const {link}=await pair({...f,device,token:digest()});
+    const childId=children[i===3?1:i];
+    assert.equal((await call(api,'/v1/children/assign','parent-session',{childId,linkId:link})).status,200);
+    assert.equal(Number(await publish(link,f.parent,0,60+30*i)),1);
+    assert.equal(await report(link,device,1,1,60+i*60,'counting'),true);
+    links.push({link,device,childId});
+  }
+  const group=await call(api,'/v1/children','parent-session',null,'GET');
+  assert.equal(group.status,200);
+  assert.deepEqual(group.body.children.map(c=>c.display_name).sort(),['Ana','Lucas','Sofia']);
+  assert.deepEqual(group.body.children.map(c=>c.linked_devices).sort(),[1,1,2]);
+  const listed=await call(api,'/v1/links','parent-session',null,'GET');
+  assert.deepEqual(listed.body.links.map(l=>l.limit_minutes).sort((a,b)=>a-b),[60,90,120,150]);
+  assert.equal(listed.body.links.every(l=>links.some(x=>x.link===l.link_id&&x.childId===l.child_id)),true);
+  assert.equal((await call(api,'/v1/children','stranger-session',null,'GET')).body.children.length,0);
+  assert.equal((await call(api,'/v1/children','device-session',null,'GET')).status,403);
+  const childView=await call(api,'/v1/links','device-session',null,'GET');
+  assert.equal(childView.body.links.length,1);
+  assert.equal(childView.body.links[0].child_id,null);
+  await service(null,()=>val('select family_private.revoke_link($1,$2) as result',[links[3].link,f.parent]));
+  const updated=await call(api,'/v1/children','parent-session',null,'GET');
+  assert.deepEqual(updated.body.children.map(c=>c.linked_devices).sort(),[1,1,1]);
+});
+
+test('profile creation, relabel and assignment are parent-scoped and cannot expose siblings',async()=>{
+  const f=await fixture(),api=apiFor(f);
+  const child=(await call(api,'/v1/children/create','parent-session',{displayName:'Perfil A'})).body.childId;
+  const other=(await call(api,'/v1/children/create','stranger-session',{displayName:'Outro'})).body.childId;
+  const link=await linkViaApi(api);
+  assert.equal((await call(api,'/v1/children/create','device-session',{displayName:'X'})).status,403);
+  assert.equal((await call(api,'/v1/children/create','parent-session',{displayName:'  '})).status,400);
+  assert.equal((await call(api,'/v1/children/create','parent-session',{displayName:'A',parentUid:f.other})).status,400);
+  assert.equal((await call(api,'/v1/children/assign','parent-session',{childId:other,linkId:link})).status,404);
+  assert.equal((await call(api,'/v1/children/assign','stranger-session',{childId:other,linkId:link})).status,404);
+  assert.equal((await call(api,'/v1/children/assign','device-session',{childId:child,linkId:link})).status,403);
+  assert.equal((await call(api,'/v1/children/assign','parent-session',{childId:child,linkId:link})).status,200);
+  assert.equal((await call(api,'/v1/children/rename','stranger-session',{childId:child,displayName:'Não permitido'})).status,404);
+  assert.equal((await call(api,'/v1/children/rename','parent-session',{childId:child,displayName:'Perfil B'})).status,200);
+  assert.equal((await call(api,'/v1/children','parent-session',null,'GET')).body.children[0].display_name,'Perfil B');
+  await as('authenticated',f.parent,async()=>{
+    await assert.rejects(()=>db.query('select * from family_private.child_profiles'));
+    await assert.rejects(()=>db.query('update public.family_links set child_id=$1 where id=$2',[other,link]));
+  });
+  await service(null,async()=>{
+    await assert.rejects(()=>db.query('update public.family_links set child_id=$1 where id=$2',[other,link]));
+  });
+});
+
+test('family client groups children and distinguishes a confirmed block from stale or unlinked devices',async()=>{
+  const f=await fixture(),api=apiFor(f);
+  const client=new FamilyClient({apiOrigin:'https://local-contract.invalid',getAccessToken:async()=>'parent-session',
+    fetchImpl:(url,options)=>api(new Request(url,options))});
+  const {childId}=await client.createChild('Perfil novo');
+  await client.renameChild(childId,'Perfil atualizado');
+  const linkId=await linkViaApi(api);
+  await client.assignChild(childId,linkId);
+  const profiles=await client.children();
+  assert.equal(profiles[0].display_name,'Perfil atualizado');
+  const links=await client.links();
+  const {familyOverview}=await import('./family-client.mjs');
+  assert.equal(familyOverview(profiles,links).profiles[0].pendingOrUnknown,1);
+  await client.publishPolicy(apiPolicy(linkId));
+  await report(linkId,f.device,1,1,60,'blocked');
+  const reported=await client.links();
+  const fresh=familyOverview(profiles,reported,Date.parse(reported[0].reported_at)+1000);
+  assert.equal(fresh.profiles[0].confirmedBlocked,1);
+  const stale=familyOverview(profiles,reported,Date.parse(reported[0].reported_at)+130000);
+  assert.equal(stale.profiles[0].confirmedBlocked,0);
+  assert.equal(stale.profiles[0].pendingOrUnknown,1);
+});
