@@ -17,6 +17,14 @@
 - Android: cliente HTTP HTTPS sem redirecionamento para as rotas comerciais, wrapper de Google Credential Manager, cofre de sessão opaca com AES-GCM Android Keystore, gate local reutilizando verificador/throttle do PIN e biometria Android compatível. O formulário comercial só é ativado por configuração explícita das propriedades Gradle públicas `wifiCommercialOrigin` e `wifiGoogleClientId`; sem elas, a entrada do Laboratório continua no fluxo antigo, sem falsas opções de login. A área comercial utiliza cofre e gate de responsável, sem misturar sessões de teste. A próxima validação deve ocorrer com backend dedicado e OAuth real.
 - Os testes locais verificam autorização, nonce não reutilizável, isolamento, QR sem cadastro livre, aprovação, expiração e revogação. Nenhum token Google real ou dado infantil usado.
 
+## Google Auth Platform — teste fechado (29/12/2026)
+
+- Projeto dedicado: [WiFi Limit](https://console.cloud.google.com/auth/overview?project=wifi-limit), ID `wifi-limit`. Configuração de identidade e termos autorizados pelo proprietário; modo **Testando**, um único testador adulto cadastrado. Nenhum plano pago ativado.
+- Cliente Android de teste: pacote `br.com.edson.wifilimit.staging`, SHA-1 `21:BA:61:80:02:CB:35:B6:B0:CD:70:E1:1D:DE:CF:BC:A2:36:4D:B5`. ID público `718676310166-hnvn5hk44rg7lehm351h6p0m5mnte5of.apps.googleusercontent.com`.
+- Cliente Web para audiência do token: ID público `718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com`. Sem origens JS nem redirecionamentos; o servidor verifica ID token, não solicita código de autorização nem usa segredo OAuth.
+- A conta de teste, o e-mail de suporte e eventual segredo permanecem fora do repositório. O projeto não está publicado; novo cliente Android e assinatura definitiva serão necessários antes da Play Store.
+- Código da etapa validado no commit `f1148aca925cfd75bdd93148ad7e983be26fff60`: 148 testes Android, 50 API e 9 em emulador (sem falhas), lint sem erros. QR em emulador validado; login real, scanner físico, API HTTPS com banco separado e limitador distribuído ainda pendentes. Não publicar APK até pedido explícito do proprietário.
+
 ## Configuração e gates externos
 
 - Criar/identificar projeto Google Cloud dedicado (não reaproveitar conta/OAuth de outro aplicativo), declarar tela de consentimento, escopos mínimos de identidade, público/testadores adultos. Registrar cliente Android com pacote e impressão digital SHA-1 do certificado apropriado; registrar cliente Web OAuth para audiência do ID token. IDs públicos podem ser configurados no build; segredo OAuth jamais no APK/repo.
