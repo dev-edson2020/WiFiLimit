@@ -3,10 +3,10 @@ import { createCommercialAuthHandler,createCommercialAuthStore,createGoogleIdVer
 
 /** Deploy only behind HTTPS, in a separate commercial environment/database,
  * with an explicit distributed abuse limiter. Existing laboratory never imports this. */
-export function createCommercialWebHandler({query,webClientId,allowAttempt}) {
+export function createCommercialWebHandler({query,webClientId,allowAttempt,allowedTesterEmail=null}) {
     if(typeof allowAttempt!=='function')throw new TypeError('A trusted rate limiter is required');
     const store=createCommercialAuthStore(query);
-    const authentication=createCommercialAuthHandler({verifyGoogle:createGoogleIdVerifier(webClientId),store,allowAttempt});
+    const authentication=createCommercialAuthHandler({verifyGoogle:createGoogleIdVerifier(webClientId,{allowedTesterEmail}),store,allowAttempt});
     const family=createFamilyHandler({authenticate:store.authenticate,commands:createFamilyCommands(query)});
     return async request=>{
         if(request.headers.has('Origin'))

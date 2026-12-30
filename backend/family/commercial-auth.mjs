@@ -41,7 +41,9 @@ async function body(request,keys) {
   }catch{return null;}finally{reader.releaseLock();}
 }
 
-export function createGoogleIdVerifier(webClientId) {
+export function createGoogleIdVerifier(webClientId,{allowedTesterEmail=null}={}) {
+  if(allowedTesterEmail!==null&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(allowedTesterEmail))
+    throw new TypeError('Expected one closed-test Google account');
   if(typeof webClientId!=='string'||!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(webClientId))
     throw new TypeError('Configure the exact Google Web OAuth client ID');
   const client=new OAuth2Client(webClientId);
@@ -50,12 +52,19 @@ export function createGoogleIdVerifier(webClientId) {
       const ticket=await client.verifyIdToken({idToken,audience:webClientId});
       const claims=ticket.getPayload();
       // Only Google's immutable subject identifies the account, never email.
-      if(!claims||claims.aud!==webClientId||!['accounts.google.com','https://accounts.google.com'].includes(claims.iss)||
-        typeof claims.sub!=='string'||!claims.sub.length||claims.sub.length>255||
-        typeof claims.nonce!=='string'||!OPAQUE.test(claims.nonce))return null;
-      return {sub:claims.sub,nonce:claims.nonce};
+      return validateVerifiedGoogleClaims(claims,webClientId,allowedTesterEmail);
     }catch{return null;}
   };
+}
+
+/** Called only after successful cryptographic verification; never trust raw decoded JWTs. */
+export function validateVerifiedGoogleClaims(claims,webClientId,allowedTesterEmail=null) {
+  if(!claims||claims.aud!==webClientId||!['accounts.google.com','https://accounts.google.com'].includes(claims.iss)||
+    typeof claims.sub!=='string'||!claims.sub.length||claims.sub.length>255||
+    typeof claims.nonce!=='string'||!OPAQUE.test(claims.nonce))return null;
+  if(allowedTesterEmail!==null&&(claims.email_verified!==true||typeof claims.email!=='string'||
+    claims.email.toLowerCase()!==allowedTesterEmail.toLowerCase()))return null;
+  return {sub:claims.sub,nonce:claims.nonce};
 }
 
 export function createCommercialAuthStore(query) {
