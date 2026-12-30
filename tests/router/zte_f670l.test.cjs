@@ -451,3 +451,30 @@ test('fachada nativa recusa desafios, campos extras e origem ambígua sem enviar
     assert.equal(hits,0);
   }
 });
+
+test('classifica horário sem fingir bloqueio atual ou revelar horários brutos',()=>{
+  function plan(startHour,startMin,endHour,endMin,allDays=true){
+    const f=editorPage(form(1,'Aparelho','01',true));
+    for(const [id,value] of Object.entries({StartHour:startHour,StartMin:startMin,EndHour:endHour,EndMin:endMin})){
+      const select=f.doc.getElementById(id+':1');
+      select.replaceChildren();
+      const option=f.doc.createElement('option');
+      option.textContent=String(value).padStart(2,'0');
+      select.append(option);
+    }
+    if(!allDays){
+      f.doc.getElementById('EveryDay:1').checked=false;
+      f.doc.getElementById('Time_Day_M:1').checked=false;
+    }
+    return f.read(0).regras[0];
+  }
+  const integral=plan(0,0,24,0);
+  assert.equal(integral.periodo,'integral');
+  assert.equal(plan(0,0,23,59).periodo,'agendado');
+  assert.equal(plan(22,0,7,0).periodo,'agendado');
+  assert.equal(plan(0,0,24,0,false).periodo,'agendado');
+  assert.equal(plan(1,1,1,1).periodo,'incerto');
+  assert.equal(plan(8,0,24,1).periodo,'incerto');
+  assert.equal(plan(8,0,8,'invalid').periodo,'incerto');
+  assert.ok(!Object.keys(integral).some(k=>/dia|hora|mac|start|end|vinculo/i.test(k)));
+});

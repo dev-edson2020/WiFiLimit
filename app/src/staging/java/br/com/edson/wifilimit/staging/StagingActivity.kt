@@ -50,7 +50,6 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import br.com.edson.wifilimit.router.RouterActivity
 import br.com.edson.wifilimit.router.RouterScope
 import br.com.edson.wifilimit.domain.WeeklySchedule
-import br.com.edson.wifilimit.ui.dashboard.QuotaRing
 import br.com.edson.wifilimit.family.*
 import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.monitor.QuotaRuntime
@@ -121,6 +120,7 @@ class StagingActivity : ComponentActivity() {
         var claimPending by remember { mutableStateOf(false) }
         var editLink by remember { mutableStateOf<UUID?>(null) }
         var profileDialog by remember { mutableStateOf(false) }
+        var manageFamilyDialog by remember { mutableStateOf(false) }
         var token by remember { mutableStateOf("") }
         var tokenFocused by remember { mutableStateOf(false) }
         var consent by remember { mutableStateOf(false) }
@@ -167,7 +167,7 @@ class StagingActivity : ComponentActivity() {
                     LabIdentity.clear()
                     token="";tokenFocused=false;ticket=null;code="";codeFocused=false
                     children=emptyList();links=emptyList()
-                    profileDialog=false;editLink=null;selectedLink=null;selectedChild=null
+                    profileDialog=false;manageFamilyDialog=false;editLink=null;selectedLink=null;selectedChild=null
                     role=null;entryMode=EntryMode.FAMILY
                 }
             }
@@ -268,13 +268,38 @@ class StagingActivity : ComponentActivity() {
             while (true) { now = Instant.now(); delay(5_000) }
         }
 
+        val canExit = !monitor.running && !monitor.pending && startLink == null && !busy
+        fun logout() {
+            if (!canExit) return
+            val commercial=LabIdentity.commercialSession
+            if(commercial!=null) {
+                commercialGate.lock()
+                commercialVault?.clear()
+                scope.launch {
+                    try { withContext(Dispatchers.IO){requireNotNull(commercialApi).logout(commercial)} }
+                    catch(_:Exception){notice="Acesso local removido; revogação não confirmada."}
+                    runCatching { commercialGoogle?.clearProvider(this@StagingActivity) }
+                }
+            }
+            LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
+            selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
+            claimPending = false; editLink = null; profileDialog = false; manageFamilyDialog = false; entryMode = EntryMode.CHOOSE
+            lastRefresh = null; notice = "Sessão encerrada."
+        }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            LabHeader(dark, toggleTheme)
-            Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium)
+            when {
+                role == FamilyRole.PARENT && entryMode == EntryMode.FAMILY ->
+                    LabHeader(dark, toggleTheme, actionLabel = "Sair", actionEnabled = canExit, action = { logout() })
+                role == FamilyRole.DEVICE ->
+                    LabHeader(dark, toggleTheme, actionLabel = "Tema", action = toggleTheme)
+                else -> LabHeader(dark, toggleTheme)
+            }
+            if (role == null || entryMode != EntryMode.FAMILY)
+                Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium)
             if (role == null && entryMode == EntryMode.CHOOSE) {
                 Text("Controle seu Wi-Fi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 LabModeCard(R.drawable.ic_pure_wifi_home, "Meu Wi-Fi",
@@ -446,48 +471,43 @@ class StagingActivity : ComponentActivity() {
                     }
                 }
             } else {
-                Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val fresh = freshFor(lastRefresh, now)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (role == FamilyRole.PARENT) "Minha família" else "Modo supervisionado",
-                        style = MaterialTheme.typography.titleLarge)
-                    TextButton(enabled = !monitor.running && !monitor.pending && startLink == null && !busy, onClick = {
-                        val commercial=LabIdentity.commercialSession
-                        if(commercial!=null) {
-                            commercialGate.lock()
-                            commercialVault?.clear()
-                            scope.launch {
-                                try { withContext(Dispatchers.IO){requireNotNull(commercialApi).logout(commercial)} }
-                                catch(_:Exception){notice="Acesso local removido; revogação não confirmada."}
-                                runCatching { commercialGoogle?.clearProvider(this@StagingActivity) }
-                            }
-                        }
-                        LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
-                        selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
-                        claimPending = false; editLink = null; profileDialog = false; entryMode = EntryMode.CHOOSE
-                        lastRefresh = null; notice = "Sessão encerrada."
-                    }) { Text("Sair") }
-                }
-                OutlinedButton(enabled = !busy, onClick = { api { refresh(); notice = "Dados consultados." } }) { Text("Atualizar") }
-                if (!fresh) Text("Aguardando consulta atualizada.")
+                val colors = MaterialTheme.colorScheme
+                Text(if (role == FamilyRole.PARENT) "Minha família" else "Meu tempo de Wi-Fi",
+                    style = MaterialTheme.typography.bodyLarge, color = colors.secondary)
+                // Keep operational feedback visible. Repeated successful reads do
+                // not introduce a status banner where the approved layout is quiet.
+                if (notice !in listOf("Acesso confirmado.", "Dados consultados.",
+                        "Ambiente fechado: use apenas dados fictícios."))
+                    Text(notice, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (role == FamilyRole.PARENT) {
-                    Text("${links.size} aparelho(s) vinculado(s)", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
-                        gateway = NetworkReader.read(this@StagingActivity).routerAddress
-                        entryMode = EntryMode.ROUTER
-                    }) { Text("Meu Wi-Fi") }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = fresh && !busy && children.size < 10, modifier = Modifier.weight(1f),
-                            onClick = { profileDialog = true }) { Text("+ Perfil") }
-                        Button(enabled = fresh && !busy && ticket == null, modifier = Modifier.weight(1f), onClick = {
-                            api {
-                                val issued=withContext(Dispatchers.IO) { requireNotNull(LabIdentity.client).issueInvite() }
-                                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                                ticket=issued
-                                notice = "Convite gerado. Válido por cinco minutos."
-                            }
-                        }) { Text("Vincular aparelho") }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(when {
+                            !fresh && links.isEmpty() -> "Aparelhos vinculados"
+                            links.size == 1 -> "1 aparelho vinculado"
+                            else -> "${links.size} aparelhos vinculados"
+                        },
+                            modifier = Modifier.weight(1f), color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyLarge)
+                        FilledTonalButton(enabled = !busy,
+                            modifier = Modifier.heightIn(min = 52.dp).testTag("family_refresh"),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.primaryContainer, contentColor = colors.secondary),
+                            border = BorderStroke(1.dp, colors.outlineVariant),
+                            onClick = { api { refresh(); notice = "Dados consultados." } }) {
+                            Icon(painterResource(R.drawable.ic_pure_refresh), null, Modifier.size(24.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Atualizar", style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
+                    if (!fresh) Text("Aguardando consulta atualizada.", color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(4.dp))
+                    FamilySurfaceAction("Gerenciar família", onClick = { manageFamilyDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("family_manage"))
                     ticket?.let { t ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -517,23 +537,33 @@ class StagingActivity : ComponentActivity() {
                         }
                     }
                     val overview = FamilyOverview.parent(children, links, now)
-                    overview.children.filter { it.devices.isEmpty() }.forEach { profile ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(profile.profile.name, fontWeight = FontWeight.SemiBold)
-                                    Text("Nenhum aparelho associado", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
+                    val entries = overview.children.flatMap { it.devices } + overview.unassigned
+                    val nameOf: (LinkedDevice) -> String = { device ->
+                        children.firstOrNull { it.id == device.childId }?.name ?: "Aparelho sem perfil"
+                    }
+                    val copiesByName = entries.groupingBy { nameOf(it.device) }.eachCount()
+                    if (entries.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.End) {
+                            Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+                                Text("Pausa", style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
                             }
                         }
                     }
-                    (overview.children.flatMap { it.devices } + overview.unassigned).forEach { entry ->
+                    overview.children.filter { it.devices.isEmpty() }.forEach { profile ->
+                        key(profile.profile.id) { FamilyUnlinkedCard(profile.profile.name) }
+                    }
+                    entries.forEach { entry ->
                         val device = entry.device
+                        val deviceName = nameOf(device)
                         key(device.id) {
                             FamilyDeviceCard(
-                                name = children.firstOrNull { it.id == device.childId }?.name ?: "Aparelho sem perfil",
-                                suffix = device.id.toString().takeLast(6),
+                                name = deviceName,
+                                // Disambiguate devices sharing a name/profile and
+                                // unassigned devices without repeating IDs on every row.
+                                suffix = if ((copiesByName[deviceName] ?: 0) > 1 || device.childId == null)
+                                    device.id.toString().takeLast(6) else null,
                                 state = FamilyPresentation.card(device, now, fresh),
                                 desiredPause = device.policy?.manualPause ?: false,
                                 enabled = fresh && !busy,
@@ -555,7 +585,27 @@ class StagingActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (entries.isNotEmpty()) Text("Toque em um perfil para ajustar o limite.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.secondary), onClick = {
+                            gateway = NetworkReader.read(this@StagingActivity).routerAddress
+                            routerNotice = null
+                            entryMode = EntryMode.ROUTER
+                        }) {
+                        Text("Meu Wi-Fi", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Text("Versão de teste", color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.align(Alignment.CenterHorizontally))
                 } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(enabled = !busy, onClick = {
+                            api { refresh(); notice = "Dados consultados." }
+                        }) { Text("Atualizar") }
+                    }
+                    if (!fresh) Text("Aguardando consulta atualizada.", color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
                     if (!monitor.running && !monitor.pending && links.isEmpty()) {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -648,29 +698,42 @@ class StagingActivity : ComponentActivity() {
                                 else -> StateTone.NEUTRAL
                             })
                         }
-                        if (links.any { it.policy != null } && monitor.running) {
-                            QuotaRing(monitor.quota, 210.dp)
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text("${monitor.quota.usedMs / 60_000} min usados · ${monitor.quota.limitMinutes} min de limite",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Do not display the old local quota while waiting
+                        // for the linked device policy to be applied. Verify
+                        // the active link's policy against the actual monitor.
+                        val activeLinkId = RemoteMonitorSession.get()?.linkId
+                        val localPolicy = links.firstOrNull { it.id == activeLinkId }?.policy
+                        val applied = localPolicy != null && RemoteMonitorSession.mayEnforce() &&
+                            RemoteReading.from(localPolicy, monitor) != null
+                        if (applied) {
+                            FamilyQuotaCard(monitor.quota)
+                            if (monitor.schedule.enabled) FamilySectionCard {
+                                Text("Horário de descanso", style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium)
+                                Text(WeeklySchedule.formatTime(monitor.schedule.startMinute) + " – " +
+                                    WeeklySchedule.formatTime(monitor.schedule.endMinute),
+                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             }
-                        } else Text("Aguardando regra do responsável.")
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(painterResource(R.drawable.ic_pure_cell), null, tint = MaterialTheme.colorScheme.secondary)
-                                Text("Dados móveis livres")
-                            }
-                        }
+                        } else Text("Aguardando regra do responsável.", color = colors.onSurfaceVariant)
+                        monitor.blockError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                        Text("Dados móveis livres.", color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
                     } else Text("Controle desligado", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (monitor.running || monitor.pending) {
-                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                        FamilySurfaceAction("Parar controle e liberar Wi-Fi", modifier = Modifier.fillMaxWidth(), onClick = {
                             RemoteMonitorSession.end()
                             startService(Intent(this@StagingActivity, WifiUsageService::class.java)
                                 .setAction(WifiUsageService.ACTION_STOP)
                                 .putExtra(WifiUsageService.EXTRA_AUTHORIZED_STOP, true))
-                        }) { Text("Parar controle e liberar Wi-Fi") }
+                        })
                     }
+                    TextButton(enabled = canExit, modifier = Modifier.fillMaxWidth(), onClick = { logout() }) {
+                        Text("Sair", color = if (canExit) colors.secondary else colors.onSurfaceVariant)
+                    }
+                    Text("Versão de teste", color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }
             }
@@ -679,6 +742,33 @@ class StagingActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={testDataDialog=false},title={Text("Dados do teste")},
                 text={Text("Use somente perfis fictícios. Apenas regras, consumo e estado serão enviados.")},
                 confirmButton={TextButton(onClick={testDataDialog=false}) { Text("Entendi") }})
+        }
+        if (manageFamilyDialog && role == FamilyRole.PARENT && entryMode == EntryMode.FAMILY) {
+            val canManage = freshFor(lastRefresh, now) && !busy
+            AlertDialog(onDismissRequest = { manageFamilyDialog = false }, title = { Text("Gerenciar família") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FamilySurfaceAction("Criar perfil", enabled = canManage && children.size < 10,
+                            modifier = Modifier.fillMaxWidth().testTag("family_create_profile"),
+                            onClick = { manageFamilyDialog = false; profileDialog = true })
+                        FamilySurfaceAction("Vincular aparelho", enabled = canManage && ticket == null,
+                            modifier = Modifier.fillMaxWidth().testTag("family_link_device"), onClick = {
+                                manageFamilyDialog = false
+                                api {
+                                    val issued = withContext(Dispatchers.IO) {
+                                        requireNotNull(LabIdentity.client).issueInvite()
+                                    }
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                    ticket = issued
+                                    notice = "Convite gerado. Válido por cinco minutos."
+                                }
+                            })
+                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                            toggleTheme()
+                            manageFamilyDialog = false
+                        }) { Text(if (dark) "Ativar tema claro" else "Ativar tema escuro") }
+                    }
+                }, confirmButton = { TextButton(onClick = { manageFamilyDialog = false }) { Text("Fechar") } })
         }
         if (profileDialog && role == FamilyRole.PARENT) {
             var name by remember { mutableStateOf("") }

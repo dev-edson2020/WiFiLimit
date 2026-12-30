@@ -33,7 +33,7 @@ class RouterCardsTest {
             String::class.java, Boolean::class.javaPrimitiveType)
         val rows = JSONArray()
         for (i in 1..4) rows.put(JSONObject().put("nome","Aparelho $i").put("tipo","internet")
-            .put("estado",if(i==4) "ligado" else "desligado").put("ref","fixture-$i"))
+            .put("estado",if(i==4) "ligado" else "desligado").put("ref","fixture-$i").put("periodo","integral"))
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
         for (dark in listOf(true, false)) ActivityScenario.launch<Activity>(launcher).use { scenario ->
@@ -46,11 +46,11 @@ class RouterCardsTest {
                 interactivity.invoke(cards,true,null,false)
             }
             compose.waitUntil(15_000) {
-                runCatching { compose.onAllNodesWithText("Regra inativa").fetchSemanticsNodes().size == 3 }
+                runCatching { compose.onAllNodesWithText("Desbloqueado").fetchSemanticsNodes().size == 3 }
                     .getOrDefault(false)
             }
-            compose.onAllNodesWithText("Regra inativa").assertCountEquals(3)
-            compose.onNodeWithText("Regra ativa").assertIsDisplayed()
+            compose.onAllNodesWithText("Desbloqueado").assertCountEquals(3)
+            compose.onNodeWithText("Bloqueado").assertIsDisplayed()
             compose.onNodeWithText("Bloqueio").assertDoesNotExist()
             fun toggle(i: Int) = compose.onNodeWithContentDescription("Regra de bloqueio de Aparelho $i")
             val bounds = (1..4).map { toggle(it).assertIsDisplayed().assertIsEnabled().getUnclippedBoundsInRoot() }
@@ -66,9 +66,26 @@ class RouterCardsTest {
                     .captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888,false))
                 return image.getPixel(4,image.height/2)
             }
-            assertEquals(if (dark) 0xff0a2720.toInt() else 0xffdff8e9.toInt(), iconColor(0))
-            assertEquals(if (dark) 0xff34141d.toInt() else 0xfffbe6eb.toInt(), iconColor(3))
-            scenario.onActivity { interactivity.invoke(cards,true,"fixture-1",true) }
+            assertEquals(if (dark) 0xff19352b.toInt() else 0xffe2f0e8.toInt(), iconColor(0))
+            assertEquals(if (dark) 0xff35242c.toInt() else 0xfff2e4e7.toInt(), iconColor(3))
+            scenario.onActivity {
+                val scheduled = JSONArray(rows.toString())
+                scheduled.getJSONObject(3).put("periodo","agendado")
+                setRows.invoke(cards,scheduled)
+            }
+            compose.onNodeWithText("Agendado").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueado").assertDoesNotExist()
+            scenario.onActivity {
+                val uncertain = JSONArray(rows.toString())
+                uncertain.getJSONObject(3).put("periodo","incerto")
+                setRows.invoke(cards,uncertain)
+            }
+            compose.onNodeWithText("Bloqueio ativo").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueado").assertDoesNotExist()
+            scenario.onActivity {
+                setRows.invoke(cards,rows)
+                interactivity.invoke(cards,true,"fixture-1",true)
+            }
             compose.onNodeWithText("Confirmando alteração…").assertIsDisplayed()
             toggle(1).assertIsOn().assertIsNotEnabled()
             toggle(4).assertIsNotEnabled()

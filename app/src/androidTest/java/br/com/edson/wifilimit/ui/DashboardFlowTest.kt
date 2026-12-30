@@ -63,10 +63,10 @@ class DashboardFlowTest {
         val track = parts("track")
         val thumb = parts("thumb")
         fun eq(expected: Float, actual: Float) = org.junit.Assert.assertEquals(expected, actual, 1f)
-        eq(56f, root.right.value - root.left.value)
+        eq(58f, root.right.value - root.left.value)
         eq(48f, root.bottom.value - root.top.value)
-        eq(52f, track.right.value - track.left.value)
-        eq(30f, track.bottom.value - track.top.value)
+        eq(58f, track.right.value - track.left.value)
+        eq(32f, track.bottom.value - track.top.value)
         eq(22f, thumb.right.value - thumb.left.value)
         eq(22f, thumb.bottom.value - thumb.top.value)
         eq((track.top.value + track.bottom.value)/2f, (thumb.top.value + thumb.bottom.value)/2f)
@@ -82,24 +82,35 @@ class DashboardFlowTest {
         val network = bounds("card", "network")
         checkEqual("Equal card widths", limits.right.value - limits.left.value, network.right.value - network.left.value)
         checkEqual("Equal card heights", limits.bottom.value - limits.top.value, network.bottom.value - network.top.value)
-        for (kind in listOf("icon", "title", "subtitle")) {
+        checkEqual("Equal card left alignment", limits.left.value, network.left.value)
+        org.junit.Assert.assertTrue("Cards stack vertically", network.top.value > limits.bottom.value)
+        for (kind in listOf("title", "subtitle")) {
+            checkEqual("$kind shares left alignment", bounds(kind, "limits").left.value, bounds(kind, "network").left.value)
             for (name in listOf("limits", "network")) {
                 val card = bounds("card", name)
                 val element = bounds(kind, name)
-                checkEqual("$kind centered in $name", (card.left.value + card.right.value) / 2f,
-                    (element.left.value + element.right.value) / 2f)
+                org.junit.Assert.assertTrue("$kind is contained in $name", element.left.value > card.left.value &&
+                    element.right.value < card.right.value && element.top.value >= card.top.value &&
+                    element.bottom.value <= card.bottom.value)
             }
-            checkEqual("$kind aligned across cards", bounds(kind, "limits").top.value, bounds(kind, "network").top.value)
         }
+        for (name in listOf("limits", "network")) {
+            val card = bounds("card", name)
+            val icon = bounds("icon", name)
+            checkEqual("Navigation arrow centered vertically in $name", (card.top.value + card.bottom.value) / 2f,
+                (icon.top.value + icon.bottom.value) / 2f)
+        }
+        checkEqual("Arrows aligned at right", bounds("icon", "limits").right.value, bounds("icon", "network").right.value)
+
     }
 
     @Test fun nativeNavigationDailyLimitAndPinAuthorization() {
-        compose.onNodeWithText("Controle da internet").assertIsDisplayed()
+        compose.onNodeWithText("Controle local").assertIsDisplayed()
         switch("control_toggle").assertIsDisplayed().assertIsOff()
         switch("pause_toggle").assertIsNotEnabled()
         assertToggleGeometry("control_toggle")
         assertToggleGeometry("pause_toggle")
-        compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
+        compose.onNodeWithTag("quota_ring").assertDoesNotExist()
         assertAlignedShortcutCards()
         screenshot("dark-home")
         tab("limits")
@@ -113,11 +124,11 @@ class DashboardFlowTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.onNodeWithTag("tab_home").assertIsSelected()
         compose.onNodeWithText("Minutos por dia").assertDoesNotExist()
-        compose.onNodeWithText("Controle da internet").assertIsDisplayed()
-        compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
+        compose.onNodeWithText("Controle local").assertIsDisplayed()
+        compose.onNodeWithTag("quota_ring").assertDoesNotExist()
         tab("network")
         compose.onNodeWithTag("tab_network").assertIsSelected()
-        compose.onNodeWithText("Detalhes da rede").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Detalhes da rede").assertIsDisplayed()
         androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
         compose.onNodeWithTag("tab_home").assertIsSelected()
 
@@ -140,28 +151,28 @@ class DashboardFlowTest {
         screenshot("dark-settings")
 
         tab("network")
-        compose.onNodeWithText("Detalhes da rede").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Detalhes da rede").assertIsDisplayed()
         screenshot("dark-network")
-        click("Detalhes da rede")
+        compose.onNodeWithContentDescription("Detalhes da rede").performClick()
         compose.onNodeWithText("IP local:", substring = true).assertExists()
         click("Fechar")
         tab("limits")
-        compose.onNodeWithText("RESTANTE HOJE").assertIsDisplayed()
-        compose.onNodeWithText("Histórico").assertIsDisplayed()
+        compose.onNodeWithTag("quota_ring").assertIsDisplayed()
+        compose.onNodeWithText("Histórico de Wi-Fi").performScrollTo().assertIsDisplayed()
         screenshot("dark-limits")
-        click("Histórico")
+        click("Histórico de Wi-Fi", scroll = true)
         compose.onAllNodesWithText("Sem registro").assertCountEquals(6)
         compose.onNodeWithText("Limpar dias anteriores").performScrollTo().assertIsNotEnabled()
         click("Fechar")
 
         // Main toggle applies the real local schedule directly.
-        switch("schedule_toggle").assertIsOff()
+        switch("schedule_toggle").performScrollTo().assertIsOff()
         assertToggleGeometry("schedule_toggle")
         switch("schedule_toggle").performClick()
         switch("schedule_toggle").assertIsOn()
         assertToggleGeometry("schedule_toggle")
         awaitText("22:00 – 07:00", substring = true)
-        compose.onNodeWithContentDescription("Configurar horários").performClick()
+        compose.onNodeWithContentDescription("Configurar horários").performScrollTo().performClick()
         switch("schedule_dialog_toggle").assertIsOn()
         assertToggleGeometry("schedule_dialog_toggle")
         switch("schedule_dialog_toggle").performClick()
@@ -177,7 +188,7 @@ class DashboardFlowTest {
 
         // Basic one-minute configuration remains valid, no VPN started.
         changeLimit("1")
-        awaitText("1 min")
+        awaitText("1 min por dia")
 
         tab("settings")
         click("Configurar PIN", scroll = true)
@@ -189,9 +200,9 @@ class DashboardFlowTest {
         // The session permits multiple changes without repeated authentication.
         tab("limits")
         changeLimit("2")
-        awaitText("2 min")
+        awaitText("2 min por dia")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Configurar horários").performClick()
+        compose.onNodeWithContentDescription("Configurar horários").performScrollTo().performClick()
         replaceField("Fim (HH:mm)", "06:00")
         click("Salvar")
         awaitText("22:00 – 06:00", substring = true)
@@ -203,7 +214,7 @@ class DashboardFlowTest {
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
         compose.onNodeWithTag("tab_limits").assertDoesNotExist()
         compose.onNodeWithTag("control_toggle").assertDoesNotExist()
-        compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
+        compose.onNodeWithTag("quota_ring").assertDoesNotExist()
         screenshot("parent-entry")
         compose.activityRule.scenario.recreate()
         awaitText("Área do responsável")
@@ -218,13 +229,13 @@ class DashboardFlowTest {
         awaitText("Entre com seu PIN")
         replaceField("PIN de 6 números", "492815")
         click("Entrar")
-        awaitText("Controle da internet")
+        awaitText("Controle local")
         compose.onNodeWithTag("tab_home").assertIsSelected()
         tab("limits")
         changeLimit("3")
-        awaitText("3 min")
+        awaitText("3 min por dia")
         changeLimit("4")
-        awaitText("4 min")
+        awaitText("4 min por dia")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
         compose.onNodeWithTag("extra_button").performScrollTo().performClick()
         replaceField("Minutos extras", "20")
@@ -238,7 +249,7 @@ class DashboardFlowTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         Thread.sleep(31_000)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        awaitText("Controle da internet")
+        awaitText("Controle local")
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
         compose.onNodeWithTag("tab_home").assertIsSelected()
         tab("settings")
@@ -250,6 +261,6 @@ class DashboardFlowTest {
         compose.onNodeWithText("Como funciona").assertExists()
         click("Fechar")
         tab("home")
-        compose.onNodeWithText("Controle da internet").assertIsDisplayed()
+        compose.onNodeWithText("Controle local").assertIsDisplayed()
     }
 }

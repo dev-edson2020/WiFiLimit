@@ -26,7 +26,7 @@ import org.json.JSONObject
 
 private data class RuleCard(
     val item: JSONObject, val name: String, val kind: String, val state: String,
-    val ref: String, val editable: Boolean,
+    val ref: String, val editable: Boolean, val period: String,
 )
 
 /** Compose bridge: the same controlled PureToggle and palette as family mode.
@@ -51,7 +51,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             val ref = item.optString("ref")
             RuleCard(item, name, kind, state, ref,
                 kind == "internet" && ref.isNotEmpty() && !item.optBoolean("duplicada") &&
-                    state in listOf("ligado", "desligado") && raw == name)
+                    state in listOf("ligado", "desligado") && raw == name, item.optString("periodo", "incerto"))
         }
         rows = converted
     }
@@ -64,11 +64,11 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         WiFiLimitTheme(dark) {
             val colors = MaterialTheme.colorScheme
             val pure = LocalPureNeon.current
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (rows.isEmpty() && current) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-                        Text("Nenhuma regra cadastrada. Use Gerenciar regras para adicionar um aparelho.",
+                        Text("Nenhuma regra cadastrada. Use Gerenciar bloqueios para adicionar um aparelho.",
                             Modifier.padding(18.dp), color = colors.onSurfaceVariant)
                     }
                 }
@@ -81,36 +81,40 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !current -> "Último estado consultado"
                             row.kind == "sites" -> "Filtro de sites · somente leitura"
                             !row.editable -> "Somente leitura"
-                            row.state == "ligado" -> "Regra ativa"
-                            row.state == "desligado" -> "Regra inativa"
+                            row.state == "desligado" -> "Desbloqueado"
+                            row.state == "ligado" && row.period == "integral" -> "Bloqueado"
+                            row.state == "ligado" && row.period == "agendado" -> "Agendado"
+                            row.state == "ligado" -> "Bloqueio ativo"
                             else -> "Estado não confirmado"
                         }
                         val tint = when {
                             !known || editing || row.kind != "internet" -> colors.onSurfaceVariant
-                            row.state == "ligado" -> colors.error
+                            row.state == "ligado" && row.period == "integral" -> colors.error
+                            row.state == "ligado" -> colors.onSurfaceVariant
                             else -> pure.positive
                         }
                         val iconConfirmed = known && !editing && row.kind == "internet" && row.editable
                         val iconTint = if (iconConfirmed) tint else colors.secondary
                         val iconBackground = when {
                             !iconConfirmed -> colors.primaryContainer
-                            row.state == "ligado" -> pure.negativeContainer
+                            row.state == "ligado" && row.period == "integral" -> pure.negativeContainer
+                            row.state == "ligado" -> colors.secondaryContainer
                             else -> pure.positiveContainer
                         }
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
                             border = BorderStroke(1.dp, colors.outlineVariant)) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(44.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
+                                Box(Modifier.size(48.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
                                     .background(iconBackground), contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_pure_wifi), null,
-                                        tint = iconTint, modifier = Modifier.size(27.dp))
+                                    Icon(painterResource(if (iconConfirmed && row.state == "ligado" && row.period == "integral") R.drawable.ic_pure_wifi_blocked else R.drawable.ic_pure_wifi), null,
+                                        tint = iconTint, modifier = Modifier.size(30.dp))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
+                                    Text(label, color = tint, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal)
                                 }
                                 PureToggle(checked = if (editing) desired else row.state == "ligado",
                                     onCheckedChange = { next -> listener?.request(row.item, next) },

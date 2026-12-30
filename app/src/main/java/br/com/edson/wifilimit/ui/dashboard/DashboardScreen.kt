@@ -2,13 +2,15 @@ package br.com.edson.wifilimit.ui.dashboard
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -106,82 +109,78 @@ fun DashboardScreen(
     var disclosure by remember(state.entryRevision) { mutableStateOf(false) }
     var scheduleDialog by remember(state.entryRevision) { mutableStateOf(false) }
     var proposed by remember(state.entryRevision) { mutableStateOf(q.limitMinutes.toString()) }
-    val headline = if (section == DashboardSection.HOME) "WiFi Limit" else section.label
     Scaffold(
         containerColor = colors.background,
         bottomBar = {
-            Surface(color = pure.nav) {
-                NavigationBar(
-                    containerColor = pure.nav,
-                    modifier = Modifier.navigationBarsPadding().height(64.dp),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    tonalElevation = 0.dp,
+            Surface(color = colors.background) {
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceContainer)
+                        .selectableGroup()
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DashboardSection.entries.forEach { page ->
-                        NavigationBarItem(
-                            modifier = Modifier.testTag("tab_" + page.name.lowercase()),
-                            selected = section == page,
-                            onClick = { onNavigate(ParentTab.valueOf(page.name)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = colors.secondary, selectedTextColor = colors.secondary,
-                                indicatorColor = colors.primaryContainer,
-                                unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant,
-                            ),
-                            icon = { Icon(painterResource(page.icon), contentDescription = null, modifier = Modifier.size(23.dp)) },
-                            label = { Text(page.label, maxLines = 1, fontSize = 11.sp) }
-                        )
+                        val selected = section == page
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 48.dp)
+                                .testTag("tab_" + page.name.lowercase())
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) colors.primaryContainer else Color.Transparent)
+                                .selectable(selected = selected, role = Role.Tab,
+                                    onClick = { onNavigate(ParentTab.valueOf(page.name)) })
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(page.label, fontSize = 12.sp, textAlign = TextAlign.Center,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                color = if (selected) colors.secondary else colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
-            ScreenHeading(headline, section == DashboardSection.HOME)
+        Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 18.dp)) {
+            DashboardHeading(section.label, if (section == DashboardSection.SETTINGS) null else "Ajustes",
+                onAction = { onNavigate(ParentTab.SETTINGS) })
             // Keep failure feedback visible without overlaying the toggles.
             val alert = monitor.blockError ?: monitor.message?.takeIf { message ->
                 listOf("não foi possível", "não permitiu", "não foi iniciado", "desconecte", "ative as notificações", "necessária", "inicie o controle", "não configurado", "controle interrompido", "rede mudou", "permissão de vpn", "vpn desativada").any { message.contains(it, ignoreCase = true) }
             }
             if (alert != null) Text(alert, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                // On regular phones everything primary fits. Smaller screens or large
-                // accessibility fonts may scroll rather than clip controls.
-                val ringSize = (maxHeight - 340.dp).coerceIn(138.dp, 176.dp)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                // All primary controls scroll when content, font scale, or insets require it.
                 key(section) {
                     Column(
-                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         when (section) {
                             DashboardSection.HOME -> {
-                                Text("Controle da internet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                // This beta controls the current Android only. The future family
-                                // list must show verified linked devices, never simulated statuses.
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                                    .background(Brush.horizontalGradient(listOf(pure.limitStart, pure.limitEnd)))
-                                    .padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(painterResource(R.drawable.ic_pure_shield), null, tint = colors.secondary, modifier = Modifier.size(31.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Controle local", fontWeight = FontWeight.Bold)
-                                        Text(when {
-                                            monitor.pending -> "Aguardando autorização"
+                                DashboardCard {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 112.dp)
+                                        .padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        DashboardIcon(R.drawable.ic_pure_router)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text("Controle local", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                            NetworkStatusText(monitor)
+                                        }
+                                    }
+                                }
+                                DashboardCard {
+                                    DashboardRow("Controle de Wi-Fi",
+                                        when {
+                                            monitor.pending -> "Aguardando autorização…"
                                             !monitor.running -> "Proteção desativada"
                                             !monitor.protectionArmed -> "Somente medição"
                                             else -> "Proteção ativa"
-                                        }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                    }
-                                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { NetworkStatus(monitor) }
-                                }
-                                PureCard {
-                                    PureRow(R.drawable.ic_pure_shield, "Controle de Wi-Fi",
-                                        when {
-                                            monitor.pending -> "Aguardando autorização…"
-                                            !monitor.running -> "Desativado"
-                                            !monitor.protectionArmed -> "Somente medição"
-                                            else -> "Ativo"
                                         }, trailing = {
-                                            PureToggle(checked = monitor.running,
-                                                enabled = !monitor.pending,
+                                            PureToggle(checked = monitor.running, enabled = !monitor.pending,
                                                 onCheckedChange = { checked ->
                                                     if (checked) {
                                                         if (state.vpnDisclosureAccepted) onStart(true) else disclosure = true
@@ -189,10 +188,11 @@ fun DashboardScreen(
                                                 },
                                                 modifier = Modifier.testTag("control_toggle").semantics { contentDescription = "Controle de Wi-Fi" })
                                         })
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    PureRow(R.drawable.ic_pure_pause, "Pausar Wi-Fi",
+                                }
+                                DashboardCard {
+                                    DashboardRow("Pausar Wi-Fi",
                                         when {
-                                            !monitor.manualPaused -> "Desativado"
+                                            !monitor.manualPaused -> null
                                             monitor.blocking -> "Bloqueado"
                                             monitor.network.quotaConnection == Connection.WIFI -> "Aplicando…"
                                             else -> "Aguardando Wi-Fi"
@@ -203,144 +203,160 @@ fun DashboardScreen(
                                                 modifier = Modifier.testTag("pause_toggle").semantics { contentDescription = "Pausar Wi-Fi" })
                                         })
                                 }
-                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HomeShortcut("limits", "Limites", "Tempo e horários", R.drawable.ic_nav_limits, Modifier.weight(1f).fillMaxHeight()) { onNavigate(ParentTab.LIMITS) }
-                                    HomeShortcut("network", "Minha rede", "Conexão e roteador", R.drawable.ic_nav_network, Modifier.weight(1f).fillMaxHeight()) { onNavigate(ParentTab.NETWORK) }
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(painterResource(R.drawable.ic_pure_info), null, modifier = Modifier.size(14.dp), tint = colors.secondary)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Dados móveis livres.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
+                                HomeShortcut("limits", "Limites", "Tempo e horários") { onNavigate(ParentTab.LIMITS) }
+                                HomeShortcut("network", "Minha rede", "Conexão e roteador") { onNavigate(ParentTab.NETWORK) }
+                                DashboardFootnote("Dados móveis livres.")
                             }
                             DashboardSection.LIMITS -> {
                                 val schedule = monitor.schedule
-                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    QuotaRing(q, ringSize)
-                                    if (TimeNotice.lowTime(monitor.running, monitor.blocking, q.remainingMs))
-                                        Text("Pouco tempo restante", color = colors.error, style = MaterialTheme.typography.labelMedium)
-                                }
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                    .background(colors.surfaceContainer).padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Limite diário", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                        Text(compactMinutes(q.limitMinutes.toLong()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                DashboardCard {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 118.dp).padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        PercentageRing(q, 92.dp)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(remainingLabel(q) + " restantes", fontSize = 17.sp,
+                                                fontWeight = FontWeight.SemiBold)
+                                            Text(compactMinutes(q.usedMs / 60_000) + " usados hoje", color = colors.onSurfaceVariant,
+                                                style = MaterialTheme.typography.bodySmall)
+                                            Text("Limite: " + compactMinutes(q.limitMinutes.toLong()), color = colors.onSurfaceVariant,
+                                                style = MaterialTheme.typography.bodySmall)
+                                            if (TimeNotice.lowTime(monitor.running, monitor.blocking, q.remainingMs))
+                                                Text("Pouco tempo restante", color = colors.error, style = MaterialTheme.typography.bodySmall)
+                                        }
                                     }
-                                    FilledTonalButton(onClick = { proposed = q.limitMinutes.toString(); dialog = true }) {
-                                        Text("Alterar", modifier = Modifier.semantics { contentDescription = "Alterar limite" })
-                                    }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    Metric(compactMinutes(q.usedMs / 60_000), "Usado hoje")
-                                    Metric(compactMinutes(q.extraMinutes.toLong()), "Tempo extra")
+                                DashboardCard {
+                                    DashboardRow("Limite diário", compactMinutes(q.limitMinutes.toLong()) + " por dia", trailing = {
+                                        DashboardAction("Alterar",
+                                            modifier = Modifier.widthIn(min = 98.dp).semantics { contentDescription = "Alterar limite" },
+                                            onClick = { proposed = q.limitMinutes.toString(); dialog = true })
+                                    })
                                 }
-                                PureCard {
-                                    PureRow(R.drawable.ic_pure_calendar, "Horário de descanso",
-                                        if (schedule.enabled) if (monitor.scheduleActive) "Ativo agora" else "Ativo" else "Desativado",
-                                        trailing = {
-                                            PureToggle(
-                                                checked = schedule.enabled,
+                                DashboardCard {
+                                    DashboardRow("Tempo extra", compactMinutes(q.extraMinutes.toLong()), trailing = {
+                                        DashboardAction("Adicionar", modifier = Modifier.widthIn(min = 98.dp).testTag("extra_button"),
+                                            onClick = { extraDialog = true })
+                                    })
+                                }
+                                DashboardCard {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text("Horário de descanso", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                                if (schedule.enabled && monitor.scheduleActive) {
+                                                    Text("Ativo agora", color = colors.onSurfaceVariant,
+                                                        style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                            PureToggle(checked = schedule.enabled,
                                                 onCheckedChange = { enabled ->
-                                                    if (!enabled || (schedule.daysMask != 0 && schedule.startMinute != schedule.endMinute)) {
+                                                    if (!enabled || (schedule.daysMask != 0 && schedule.startMinute != schedule.endMinute))
                                                         onSchedule(schedule.copy(enabled = enabled))
-                                                    } else scheduleDialog = true
+                                                    else scheduleDialog = true
                                                 },
                                                 modifier = Modifier.testTag("schedule_toggle").semantics { contentDescription = "Horário de descanso" })
-                                        })
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    PureRow(R.drawable.ic_nav_limits,
-                                        WeeklySchedule.formatTime(schedule.startMinute) + " – " + WeeklySchedule.formatTime(schedule.endMinute),
-                                        scheduleDays(schedule),
-                                        onClick = { scheduleDialog = true },
-                                        semanticsLabel = "Configurar horários")
+                                        }
+                                        Row(Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(onClick = { scheduleDialog = true })
+                                            .semantics { contentDescription = "Configurar horários" }
+                                            .heightIn(min = 48.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(WeeklySchedule.formatTime(schedule.startMinute) + " – " + WeeklySchedule.formatTime(schedule.endMinute),
+                                                    fontSize = 16.sp)
+                                                Text(scheduleDays(schedule), color = colors.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text("Editar", fontSize = 14.sp, color = colors.secondary)
+                                        }
+                                    }
                                 }
-                                PureCard {
-                                    PureRow(R.drawable.ic_pure_chart, "Histórico", "Últimos 7 dias",
-                                        onClick = { historyDialog = true })
-                                }
-                                PureAction("Tempo extra", R.drawable.ic_pure_plus) { extraDialog = true }
+                                DashboardAction("Histórico de Wi-Fi", Modifier.fillMaxWidth(), onClick = { historyDialog = true })
+                                DashboardFootnote("O limite conta apenas o uso ativo no Wi-Fi.")
                             }
                             DashboardSection.NETWORK -> {
-                                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Box(Modifier.size(132.dp).clip(CircleShape)
-                                        .background(Brush.radialGradient(listOf(colors.primaryContainer, colors.background))), contentAlignment = Alignment.Center) {
-                                        Icon(painterResource(if (monitor.network.connection == Connection.CELLULAR) R.drawable.ic_pure_cell else R.drawable.ic_nav_network),
-                                            null, modifier = Modifier.size(72.dp), tint = colors.secondary)
+                                DashboardCard {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        DashboardIcon(if (monitor.network.connection == Connection.CELLULAR) R.drawable.ic_pure_cell else R.drawable.ic_nav_network)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            val title = when {
+                                                monitor.network.vpn -> "Outra VPN ativa"
+                                                monitor.network.connection == Connection.WIFI -> "Wi-Fi conectado"
+                                                monitor.network.connection == Connection.CELLULAR -> "Dados móveis"
+                                                monitor.network.connection == Connection.NONE -> "Sem conexão"
+                                                else -> "Rede não identificada"
+                                            }
+                                            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                            val status = dashboardStatus(monitor)
+                                            if (status.label != title) NetworkStatusText(monitor)
+                                            else if (monitor.network.quotaConnection == Connection.WIFI)
+                                                Text("Internet validada", color = pure.positive, fontSize = 13.sp)
+                                        }
                                     }
-                                    Text(when {
-                                        monitor.network.vpn -> "Outra VPN ativa"
-                                        monitor.network.connection == Connection.WIFI -> "Wi-Fi conectado"
-                                        monitor.network.connection == Connection.CELLULAR -> "Dados móveis"
-                                        monitor.network.connection == Connection.NONE -> "Sem conexão"
-                                        else -> "Rede não identificada"
-                                    }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                    NetworkStatus(monitor)
                                 }
-                                PureCard {
-                                    PureRow(R.drawable.ic_pure_cell, "Dados móveis", "Não limitados", trailing = {
-                                        Text("Livres", color = pure.positive, fontWeight = FontWeight.SemiBold)
-                                    })
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    PureRow(R.drawable.ic_pure_router, "Detalhes da rede", "IP e gateway", onClick = { detailsDialog = true })
+                                DashboardCard {
+                                    DashboardRow("Endereço local", monitor.network.localIp ?: "Indisponível",
+                                        onClick = { detailsDialog = true }, semanticsLabel = "Detalhes da rede")
                                 }
                                 val gateway = monitor.network.routerAddress
-                                PureAction("Abrir roteador", R.drawable.ic_pure_router, enabled = gateway != null) { gateway?.let(onOpenRouter) }
-                                Text("Controle local, sem acesso ao roteador.", Modifier.align(Alignment.CenterHorizontally),
-                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                DashboardCard {
+                                    DashboardRow("IP do roteador", gateway ?: "Indisponível")
+                                }
+                                DashboardCard {
+                                    Column(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("Dados móveis", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        Text("Livres", fontSize = 14.sp, color = pure.positive)
+                                    }
+                                }
+                                DashboardAction("Meu Wi-Fi", Modifier.fillMaxWidth(), enabled = gateway != null,
+                                    onClick = { gateway?.let(onOpenRouter) })
+                                DashboardFootnote("Abra o roteador para gerenciar bloqueios.")
                             }
                             DashboardSection.SETTINGS -> {
-                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(painterResource(R.drawable.ic_pure_shield), null, tint = colors.secondary, modifier = Modifier.size(36.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Área do responsável", fontWeight = FontWeight.Bold)
-                                        Text(if (state.pinConfigured) "PIN configurado" else "Configure um PIN", color = colors.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodySmall)
+                                DashboardCard {
+                                    Column(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("Área do responsável", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        Text(if (state.pinConfigured) "PIN configurado" else "Configure um PIN",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (state.pinConfigured) pure.positive else colors.onSurfaceVariant)
                                     }
-                                    if (state.pinConfigured) StatusPill("Protegido", StatusKind.POSITIVE)
                                 }
-                                PureCard {
-                                    PureRow(
-                                        if (state.dark) R.drawable.ic_theme_moon else R.drawable.ic_theme_sun, "Tema escuro",
-                                        trailing = {
-                                            PureToggle(checked = state.dark, onCheckedChange = { toggleTheme() },
-                                                modifier = Modifier.testTag("theme_toggle").semantics { contentDescription = "Tema escuro" })
-                                        })
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    PureRow(R.drawable.ic_pure_key, if (state.pinConfigured) "Alterar PIN" else "Configurar PIN",
+                                DashboardCard {
+                                    DashboardRow("Tema escuro", trailing = {
+                                        PureToggle(checked = state.dark, onCheckedChange = { toggleTheme() },
+                                            modifier = Modifier.testTag("theme_toggle").semantics { contentDescription = "Tema escuro" })
+                                    })
+                                }
+                                DashboardCard {
+                                    DashboardRow(if (state.pinConfigured) "Alterar PIN" else "Configurar PIN",
                                         onClick = { if (state.pinConfigured) pinSettings = true else onConfigurePin() })
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    PureRow(R.drawable.ic_pure_eye, "Modo supervisionado",
-                                        if (state.pinConfigured) "Tela dos filhos" else "Requer PIN", trailing = {
-                                            PureToggle(checked = state.supervisedMode, enabled = state.pinConfigured,
-                                                onCheckedChange = onSupervisedMode,
-                                                modifier = Modifier.testTag("supervision_toggle").semantics { contentDescription = "Modo supervisionado" })
-                                        })
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    PureRow(R.drawable.ic_pure_info, "Ajuda e privacidade", onClick = { helpDialog = true })
-                                    if (state.pinConfigured) {
-                                        HorizontalDivider(color = colors.outlineVariant)
-                                        PureRow(R.drawable.ic_parent_lock, "Bloquear área do responsável", onClick = onLockParent)
-                                    }
                                 }
-                                Card(colors = CardDefaults.cardColors(containerColor = colors.primaryContainer), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(painterResource(R.drawable.ic_pure_crown), null, tint = colors.secondary, modifier = Modifier.size(24.dp))
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text("WiFi Limit PRO", fontWeight = FontWeight.Bold)
+                                DashboardCard {
+                                    DashboardRow("Modo supervisionado", if (state.pinConfigured) "Tela dos filhos" else "Requer PIN", trailing = {
+                                        PureToggle(checked = state.supervisedMode, enabled = state.pinConfigured, onCheckedChange = onSupervisedMode,
+                                            modifier = Modifier.testTag("supervision_toggle").semantics { contentDescription = "Modo supervisionado" })
+                                    })
+                                }
+                                DashboardCard { DashboardRow("Ajuda e privacidade", onClick = { helpDialog = true }) }
+                                if (state.pinConfigured) DashboardCard {
+                                    DashboardRow("Bloquear área do responsável", onClick = onLockParent)
+                                }
+                                DashboardCard {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("WiFi Limit PRO", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                             Text("Em planejamento", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                         }
-                                        Text("R$ 19,90", color = colors.secondary, fontWeight = FontWeight.Bold)
+                                        Text("R$ 19,90", fontSize = 15.sp, color = colors.secondary)
                                     }
                                 }
-                                Text("Desenvolvido por Edson Meira", Modifier.align(Alignment.CenterHorizontally),
-                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                DashboardFootnote("Desenvolvido por Edson Meira")
                                 if (BuildConfig.DEBUG) {
                                     TextButton(onClick = { debugDialog = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                                         Text("Ferramentas de teste", style = MaterialTheme.typography.labelSmall)
@@ -427,8 +443,11 @@ fun DashboardScreen(
     }
 }
 
-private fun compactMinutes(minutes: Long): String =
-    if (minutes < 60) "$minutes min" else String.format(Locale.ROOT, "%dh %02dm", minutes / 60, minutes % 60)
+private fun compactMinutes(minutes: Long): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0L -> "${minutes / 60}h"
+    else -> "${minutes / 60}h ${minutes % 60}min"
+}
 
 private fun scheduleDays(schedule: WeeklySchedule): String = when (schedule.daysMask) {
     127 -> "Todos os dias"
@@ -438,117 +457,156 @@ private fun scheduleDays(schedule: WeeklySchedule): String = when (schedule.days
     else -> DayOfWeek.values().filter(schedule::selected).joinToString(", ") { shortDay(it) }
 }
 
-@Composable
-private fun ScreenHeading(title: String, showLogo: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (showLogo) {
-            Image(painterResource(R.drawable.ic_wifilimit), null, modifier = Modifier.size(36.dp))
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-    }
-}
-
-private enum class StatusKind { POSITIVE, NEGATIVE, NEUTRAL }
-
-@Composable
-private fun StatusPill(label: String, kind: StatusKind = StatusKind.NEUTRAL) {
-    val colors = MaterialTheme.colorScheme
-    val pure = LocalPureNeon.current
-    val foreground = when (kind) {
-        StatusKind.POSITIVE -> pure.positive
-        StatusKind.NEGATIVE -> colors.error
-        StatusKind.NEUTRAL -> colors.secondary
-    }
-    val background = when (kind) {
-        StatusKind.POSITIVE -> pure.positiveContainer
-        StatusKind.NEGATIVE -> pure.negativeContainer
-        StatusKind.NEUTRAL -> colors.secondaryContainer
-    }
-    Row(Modifier.clip(RoundedCornerShape(30.dp)).background(background).padding(horizontal = 11.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(foreground))
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = foreground)
-    }
-}
-
-@Composable
-private fun NetworkStatus(monitor: MonitorState) {
+/** Shared presentation of local state: a label is evidence-based, never a guessed network status. */
+private data class DashboardNetworkStatus(val label: String, val tone: Int = 0)
+private fun dashboardStatus(monitor: MonitorState): DashboardNetworkStatus {
     val network = monitor.network
-    when {
-        monitor.pending -> StatusPill("Iniciando controle")
-        monitor.blocking -> StatusPill(when (monitor.restriction) {
+    return when {
+        monitor.pending -> DashboardNetworkStatus("Iniciando controle")
+        monitor.blocking -> DashboardNetworkStatus(when (monitor.restriction) {
             RestrictionReason.MANUAL -> "Wi-Fi pausado"
             RestrictionReason.SCHEDULE -> "Horário de descanso"
             RestrictionReason.QUOTA -> "Limite atingido"
             null -> "Confirmando liberação"
-        }, StatusKind.NEGATIVE)
-        monitor.blockError != null -> StatusPill("Proteção indisponível", StatusKind.NEGATIVE)
-        network.vpn -> StatusPill("Outra VPN ativa")
+        }, -1)
+        monitor.blockError != null -> DashboardNetworkStatus("Proteção indisponível", -1)
+        network.vpn -> DashboardNetworkStatus("Outra VPN ativa")
         monitor.running && monitor.protectionArmed && monitor.restriction != null && network.quotaConnection == Connection.WIFI ->
-            StatusPill("Bloqueio solicitado")
-        network.quotaConnection == Connection.WIFI -> StatusPill("Wi-Fi livre", StatusKind.POSITIVE)
-        network.connection == Connection.CELLULAR -> StatusPill("Dados móveis livres", StatusKind.POSITIVE)
-        network.connection == Connection.WIFI -> StatusPill("Wi-Fi sem internet validada")
-        network.connection == Connection.NONE -> StatusPill("Sem conexão")
-        else -> StatusPill("Rede não identificada")
+            DashboardNetworkStatus("Bloqueio solicitado")
+        network.quotaConnection == Connection.WIFI -> DashboardNetworkStatus("Wi-Fi conectado", 1)
+        network.connection == Connection.CELLULAR -> DashboardNetworkStatus("Dados móveis livres", 1)
+        network.connection == Connection.WIFI -> DashboardNetworkStatus("Wi-Fi sem internet validada")
+        network.connection == Connection.NONE -> DashboardNetworkStatus("Sem conexão")
+        else -> DashboardNetworkStatus("Rede não identificada")
     }
 }
 
 @Composable
-private fun PureCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(19.dp), modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(horizontal = 16.dp), content = content)
-    }
-}
-
-@Composable
-private fun PureRow(icon: Int, title: String, subtitle: String? = null,
-                    onClick: (() -> Unit)? = null, semanticsLabel: String? = null,
-                    trailing: @Composable (() -> Unit)? = null) {
+private fun NetworkStatusText(monitor: MonitorState) {
     val colors = MaterialTheme.colorScheme
-    val click = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    Row(Modifier.fillMaxWidth().then(click).then(if (semanticsLabel != null) Modifier.semantics { contentDescription = semanticsLabel } else Modifier)
-        .heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(icon), null, tint = colors.secondary, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) Text(subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        if (trailing != null) trailing() else if (onClick != null) Icon(painterResource(R.drawable.ic_pure_chevron), null,
-            tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-    }
+    val status = dashboardStatus(monitor)
+    Text(status.label, fontSize = 13.sp, color = when (status.tone) {
+        1 -> LocalPureNeon.current.positive
+        -1 -> colors.error
+        else -> colors.onSurfaceVariant
+    })
 }
 
 @Composable
-private fun HomeShortcut(tag: String, title: String, subtitle: String, icon: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun DashboardHeading(section: String, action: String? = null,
+                             onAction: () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
-    Card(onClick = onClick, shape = RoundedCornerShape(19.dp), modifier = modifier.testTag("shortcut_card_$tag"),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-        Column(
-            Modifier.fillMaxWidth().padding(15.dp).heightIn(min = 92.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(painterResource(icon), null, tint = colors.secondary,
-                modifier = Modifier.size(31.dp).testTag("shortcut_icon_$tag"))
-            Text(title, modifier = Modifier.testTag("shortcut_title_$tag"),
-                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center)
-            Text(subtitle, modifier = Modifier.testTag("shortcut_subtitle_$tag"),
-                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.ic_wifilimit), null, modifier = Modifier.size(42.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("WiFi Limit", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (action != null) TextButton(onClick = onAction) {
+                Text(action, fontSize = 15.sp, color = colors.secondary, fontWeight = FontWeight.Normal)
+            }
+        }
+        Text(section, color = colors.secondary, fontSize = 15.sp, modifier = Modifier.padding(bottom = 4.dp))
+    }
+}
+
+@Composable
+private fun DashboardCard(modifier: Modifier = Modifier.fillMaxWidth(), content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Card(shape = RoundedCornerShape(20.dp), modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        border = BorderStroke(1.dp, colors.outlineVariant), content = content)
+}
+
+@Composable
+private fun DashboardIcon(icon: Int) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(colors.primaryContainer),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, modifier = Modifier.size(26.dp), tint = colors.secondary)
+    }
+}
+
+@Composable
+private fun DashboardRow(title: String, subtitle: String? = null,
+                         onClick: (() -> Unit)? = null, semanticsLabel: String? = null,
+                         trailing: @Composable (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth()
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (semanticsLabel != null) Modifier.semantics { contentDescription = semanticsLabel } else Modifier)
+        .heightIn(min = 76.dp).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) Text(subtitle, color = colors.onSurfaceVariant, fontSize = 13.sp)
+        }
+        if (trailing != null) trailing() else if (onClick != null && semanticsLabel == null)
+            Icon(painterResource(R.drawable.ic_pure_chevron), null,
+                tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun DashboardAction(label: String, modifier: Modifier = Modifier, enabled: Boolean = true,
+                            onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(15.dp)
+    Surface(onClick = onClick, enabled = enabled, shape = shape, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant), modifier = modifier.heightIn(min = 48.dp)) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 15.sp,
+                color = if (enabled) colors.secondary else colors.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun Metric(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun DashboardFootnote(label: String) {
+    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun HomeShortcut(tag: String, title: String, subtitle: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    DashboardCard(Modifier.fillMaxWidth().testTag("shortcut_card_$tag")) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 94.dp)
+            .clickable(onClick = onClick).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, modifier = Modifier.testTag("shortcut_title_$tag"), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text(subtitle, modifier = Modifier.testTag("shortcut_subtitle_$tag"), color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(painterResource(R.drawable.ic_pure_chevron), null, tint = colors.secondary,
+                modifier = Modifier.size(20.dp).testTag("shortcut_icon_$tag"))
+        }
+    }
+}
+
+private fun remainingLabel(quota: DailyQuota): String =
+    if (quota.remainingMs <= 300_000L) duration(quota.remainingMs, true).drop(3)
+    else compactMinutes((quota.remainingMs + 59_999L) / 60_000L)
+
+@Composable
+private fun PercentageRing(quota: DailyQuota, size: Dp) {
+    val colors = MaterialTheme.colorScheme
+    val proportion = (quota.remainingMs.toDouble() / quota.budgetMs).toFloat().coerceIn(0f, 1f)
+    val percent = kotlin.math.round(proportion * 100).toInt()
+    val stroke = if (size < 120.dp) 10.dp else 18.dp
+    val ringColor = LocalPureNeon.current.ringEnd
+    Box(Modifier.size(size).testTag("quota_ring")
+        .semantics { contentDescription = "Tempo restante " + duration(quota.remainingMs, true) },
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().padding(stroke / 2)) {
+            val style = Stroke(width = stroke.toPx(), cap = StrokeCap.Butt)
+            drawArc(colors.surfaceVariant, -90f, 360f, false, style = style)
+            if (proportion > 0f)
+                drawArc(ringColor, -90f, 360f * proportion, false, style = style)
+        }
+        Text("$percent%", fontSize = if (size < 120.dp) 18.sp else 30.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -685,7 +743,7 @@ private fun ScheduleDialog(schedule: WeeklySchedule, onSave: (WeeklySchedule) ->
 private enum class DashboardSection(val label: String, val icon: Int) {
     HOME("Início", R.drawable.ic_nav_home),
     LIMITS("Limites", R.drawable.ic_nav_limits),
-    NETWORK("Rede", R.drawable.ic_nav_network),
+    NETWORK("Minha rede", R.drawable.ic_nav_network),
     SETTINGS("Ajustes", R.drawable.ic_nav_settings),
 }
 
@@ -779,36 +837,33 @@ private fun SupervisedHome(state: DashboardUiState, toggleTheme: () -> Unit, onP
     val q = state.quota
     val monitor = state.monitor
     Scaffold(containerColor = colors.background) { padding ->
-        BoxWithConstraints(Modifier.padding(padding).fillMaxSize().padding(horizontal = 20.dp)) {
-            val ringSize = (maxHeight - 285.dp).coerceIn(150.dp, 224.dp)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.ic_wifilimit), null, modifier = Modifier.size(38.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("WiFi Limit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("Modo supervisionado", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    FilledTonalIconButton(onClick = toggleTheme, modifier = Modifier.size(48.dp)) {
-                        Icon(painterResource(if (state.dark) R.drawable.ic_theme_sun else R.drawable.ic_theme_moon),
-                            contentDescription = if (state.dark) "Ativar tema claro" else "Ativar tema escuro")
+        Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 18.dp)) {
+            DashboardHeading("Meu tempo de Wi-Fi", "Tema", onAction = toggleTheme)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                DashboardCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PercentageRing(q, 180.dp)
+                        Text(remainingLabel(q) + " restantes", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center)
+                        Text(compactMinutes(q.usedMs / 60_000) + " usados de " + compactMinutes(q.budgetMs / 60_000),
+                            fontSize = 14.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        if (!monitor.running) Text("Controle desativado", style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
+                        if (monitor.pending || monitor.blocking || monitor.restriction != null || monitor.network.vpn)
+                            NetworkStatusText(monitor)
+                        if (TimeNotice.lowTime(monitor.running, monitor.blocking, q.remainingMs))
+                            Text(TimeNotice.remainingText(q.remainingMs), color = colors.error, fontWeight = FontWeight.Medium)
+                        monitor.blockError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
-                NetworkStatus(monitor)
-                QuotaRing(q, ringSize)
-                Text(compactMinutes(q.usedMs / 60_000) + " usados · " + compactMinutes(q.budgetMs / 60_000) + " de limite",
-                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                if (!monitor.running) Text("Controle desativado", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                if (TimeNotice.lowTime(monitor.running, monitor.blocking, q.remainingMs))
-                    Text(TimeNotice.remainingText(q.remainingMs), color = colors.error, fontWeight = FontWeight.SemiBold)
-                if (monitor.schedule.enabled) PureCard {
-                    PureRow(R.drawable.ic_pure_calendar, "Horário de descanso",
+                if (monitor.schedule.enabled) DashboardCard {
+                    DashboardRow("Horário de descanso",
                         WeeklySchedule.formatTime(monitor.schedule.startMinute) + " – " + WeeklySchedule.formatTime(monitor.schedule.endMinute))
                 }
-                monitor.blockError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
-                PureAction("Área do responsável", R.drawable.ic_parent_lock, onClick = onParentPanel)
-                Text("Dados móveis livres.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                DashboardAction("Área do responsável", Modifier.fillMaxWidth(), onClick = onParentPanel)
+                DashboardFootnote("Dados móveis livres.")
             }
         }
     }

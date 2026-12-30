@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 public final class RouterActivity extends ComponentActivity {
     private static final String HOME = RouterScope.HOME;
     private static final RouterSessionLease COOKIE_LEASE = new RouterSessionLease();
-    private int INK=0xfff8fbff, TEAL=0xff28caff, MUTED=0xffaab7c8, BG=0xff030406, PANEL=0xff0d131c;
+    private int INK=0xffe6ecf4, TEAL=0xff83bcd9, MUTED=0xffa5b2c2, BG=0xff030406, PANEL=0xff101720;
     private boolean dark=true, manualPanel, mirrorTest;
     private Button manageRules;
     private volatile Network pinnedNetwork;
@@ -59,7 +59,7 @@ public final class RouterActivity extends ComponentActivity {
     private JSONArray lastConfirmedRows;
     private boolean pendingVisual;
     private LinearLayout tools;
-    private TextView routerSubtitle, versionLabel, loginCredit, loginLoading;
+    private TextView routerSubtitle, routerIp, versionLabel, loginCredit, loginLoading;
     private String versionName;
     private Button refreshButton, logout;
     private ConnectivityManager network;
@@ -129,7 +129,7 @@ public final class RouterActivity extends ComponentActivity {
         }
         dark = getIntent().getBooleanExtra("dark",true);
         mirrorTest=getIntent().getBooleanExtra("mirror_test",false);
-        if (!dark) { INK=0xff10233e; TEAL=0xff0869ee; MUTED=0xff52647b; BG=0xfff8fbff; PANEL=0xffedf3f9; }
+        if (!dark) { INK=0xff182b43; TEAL=0xff286cb6; MUTED=0xff596a7e; BG=0xfff8f9fc; PANEL=0xffedf1f5; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         LinearLayout root = new LinearLayout(this);
@@ -147,8 +147,8 @@ public final class RouterActivity extends ComponentActivity {
         LinearLayout header = row();
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_wifilimit);
-        header.addView(icon,dp(38),dp(38));
-        TextView title = label("WiFi Limit",19,INK,true);
+        header.addView(icon,dp(42),dp(42));
+        TextView title = label("WiFi Limit",21,INK,true);
         title.setPadding(dp(8),0,0,0);
         header.addView(title,weight());
         logout = headerAction("Sair",R.drawable.ic_pure_logout);
@@ -157,10 +157,13 @@ public final class RouterActivity extends ComponentActivity {
         logoutParams.rightMargin=dp(2);
         header.addView(logout,logoutParams);
         root.addView(header);
-        routerSubtitle = label("Meu Wi-Fi · ZTE F670L",13,TEAL,false);
+        routerSubtitle = label("Meu Wi-Fi · ZTE F670L",15,TEAL,false);
         routerSubtitle.setPadding(0,dp(5),0,dp(5));
         routerSubtitle.setVisibility(View.GONE);
         root.addView(routerSubtitle);
+        routerIp = label("",12,MUTED,false);
+        routerIp.setVisibility(View.GONE);
+        root.addView(routerIp);
         tools = row();
         status = label("Preparando…",14,MUTED,false);
         status.setPadding(0,dp(8),dp(6),dp(8));
@@ -169,18 +172,18 @@ public final class RouterActivity extends ComponentActivity {
         refreshButton = action("Atualizar",true);
         refreshButton.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x331687ff),
-                neonShape(dark?0xff0c2b58:0xffdceaff,dark?0xff24619b:0xffb7d6ff,14),null));
+                neonShape(dark?0xff142c43:0xffdce9f9,dark?0xff304052:0xffd7dfea,15),null));
 
         attachIcon(refreshButton,R.drawable.ic_pure_refresh,TEAL,18);
-        refreshButton.setTypeface(Typeface.DEFAULT_BOLD);
+        refreshButton.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
         refreshButton.setOnClickListener(v -> refresh());
         tools.addView(refreshButton);
         tools.setPadding(0,dp(5),0,dp(14));
         root.addView(tools);
-        manageRules=action("Gerenciar regras",true);
+        manageRules=action("Gerenciar bloqueios",true);
         manageRules.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x221687ff),
-                neonShape(PANEL,dark?0xff1d2632:0xffdce5f1,14),null));
+                neonShape(PANEL,dark?0xff304052:0xffd7dfea,15),null));
         manageRules.setOnClickListener(v -> toggleManualPanel());
         manageRules.setVisibility(View.GONE);
         LinearLayout.LayoutParams manageLayout = new LinearLayout.LayoutParams(-1,-2);
@@ -275,7 +278,7 @@ public final class RouterActivity extends ComponentActivity {
         Button button=action(title,false);
         button.setTextSize(13);
         button.setTextColor(TEAL);
-        button.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        button.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
         button.setPadding(dp(8),0,dp(8),0);
         // Ações secundárias: texto e ícone, sem moldura, com feedback de toque.
         button.setBackgroundTintList(null);
@@ -510,6 +513,10 @@ public final class RouterActivity extends ComponentActivity {
         logout.setEnabled(!exiting);
         scroll.setVisibility(session.showSnapshot() && !manualPanel ? View.VISIBLE : View.GONE);
         boolean current = active && session.screen == Session.Screen.CARDS && wifi();
+        // Only show the scoped IP when the current Wi-Fi route is verified;
+        // RouterScope is the allowlist, supportedNetwork() verified actual route.
+        routerIp.setText(current ? "IP: " + RouterScope.GATEWAY : "IP indisponível");
+        routerIp.setVisibility(!manualPanel && session.showSnapshot() ? View.VISIBLE : View.GONE);
         scroll.setAlpha(current ? 1f : 0.65f);
         cards.setInteractivity(current && !manualPanel,
             pendingVisual && reviewRule != null ? reviewRule.optString("ref") : null,
@@ -1100,7 +1107,6 @@ public final class RouterActivity extends ComponentActivity {
         cards.setRows(rows);
         scroll.scrollTo(0,0);
         int count = rows.length();
-        status.setText(count == 0 ? "Nenhuma regra cadastrada" :
-            count + (count == 1 ? " regra do roteador" : " regras do roteador"));
+        status.setText(count == 0 ? "Nenhum dispositivo gerenciado" : "Dispositivos");
     }
 }

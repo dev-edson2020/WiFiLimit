@@ -294,7 +294,7 @@ class RemoteLabTest {
             scenario.onActivity { it.startActivity(Intent().setComponent(component)) }
             try {
                 assertNotNull(ui.wait(Until.findObject(By.text("Conecte-se ao Wi-Fi de casa")),15_000))
-                assertFalse(ui.hasObject(By.text("Gerenciar regras")))
+                assertFalse(ui.hasObject(By.text("Gerenciar bloqueios")))
                 assertFalse(ui.hasObject(By.text("Opções de login")))
                 assertFalse(ui.hasObject(By.text("Formulário original")))
                 assertFalse(ui.hasObject(By.text("Voltar")))

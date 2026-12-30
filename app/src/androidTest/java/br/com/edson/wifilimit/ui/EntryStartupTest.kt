@@ -28,9 +28,9 @@ class EntryStartupTest {
         awaitText("Entre com seu PIN")
         compose.onNode(hasText("PIN de 6 números") and hasSetTextAction()).performTextInput("492815")
         compose.onNodeWithText("Entrar").performClick()
-        awaitText("Controle da internet")
+        awaitText("Controle local")
         compose.onNodeWithTag("tab_home").assertIsSelected()
-        compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
+        compose.onNodeWithTag("quota_ring").assertDoesNotExist()
     }
     @Test fun coldParentLaunchAndDeliberateChildLaunchAreDistinct() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
@@ -45,23 +45,23 @@ class EntryStartupTest {
                 compose.onNodeWithTag("tab_limits").assertDoesNotExist()
                 unlock()
                 compose.onNodeWithTag("tab_limits").performClick()
-                compose.onNodeWithText("RESTANTE HOJE").assertIsDisplayed()
+                compose.onNodeWithTag("quota_ring").assertIsDisplayed()
             }
             // A new Activity must not restore Limites, nor show the child's timer.
             ActivityScenario.launch(MainActivity::class.java).use {
                 awaitText("Entre com seu PIN")
-                compose.onNodeWithText("RESTANTE HOJE").assertDoesNotExist()
+                compose.onNodeWithTag("quota_ring").assertDoesNotExist()
                 unlock()
                 compose.onNodeWithTag("tab_settings").performClick()
                 compose.onNodeWithTag("supervision_toggle").assertIsOff().performScrollTo().performClick()
-                awaitText("Modo supervisionado")
-                compose.onNodeWithText("RESTANTE HOJE").assertIsDisplayed()
+                awaitText("Meu tempo de Wi-Fi")
+                compose.onNodeWithTag("quota_ring").assertIsDisplayed()
                 compose.onNodeWithTag("control_toggle").assertDoesNotExist()
             }
             // Explicit child mode persists across new Activity instances.
             ActivityScenario.launch(MainActivity::class.java).use {
-                awaitText("Modo supervisionado")
-                compose.onNodeWithText("RESTANTE HOJE").assertIsDisplayed()
+                awaitText("Meu tempo de Wi-Fi")
+                compose.onNodeWithTag("quota_ring").assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 File(target.cacheDir, "pure-supervised.png").outputStream().use {
                     assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))

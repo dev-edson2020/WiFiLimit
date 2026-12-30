@@ -10,6 +10,15 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import br.com.edson.wifilimit.BuildConfig
+import br.com.edson.wifilimit.family.FamilyClient
+import br.com.edson.wifilimit.family.FamilyResponse
+import br.com.edson.wifilimit.family.FamilyRole
+import br.com.edson.wifilimit.family.FamilyTransport
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -111,4 +120,103 @@ class FamilyAccessTest {
             button().assertIsNotEnabled()
         }
     }
+    /** Deterministic in-process fake transport; no real identity, request to the
+     * network, or data from the user's family. The real staging screen renders
+     * the fixture exactly as it would a server response. */
+    @Test fun compactFamilyRowsAndPendingPauseInBothThemes() {
+        assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
+        val identity = Class.forName("br.com.edson.wifilimit.staging.LabIdentity")
+        val instance = identity.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)
+        val setClient = identity.getDeclaredMethod("setClient", FamilyClient::class.java).apply { isAccessible = true }
+        val setRole = identity.getDeclaredMethod("setRole", FamilyRole::class.java).apply { isAccessible = true }
+        val clear = identity.getDeclaredMethod("clear").apply { isAccessible = true }
+        val names = listOf("Ana", "Lucas", "Beatriz", "Pedro")
+        val childIds = names.map { UUID.nameUUIDFromBytes("fixture-child-$it".toByteArray()) }
+        val deviceIds = names.map { UUID.nameUUIDFromBytes("fixture-device-$it".toByteArray()) }
+        val policyRequest = AtomicReference<JSONObject?>(null)
+        val transport = FamilyTransport { path, _, body ->
+            val result = when (path) {
+                "/v1/children" -> JSONObject().put("children", JSONArray().apply {
+                    names.forEachIndexed { i, name ->
+                        put(JSONObject().put("child_id", childIds[i].toString()).put("display_name", name))
+                    }
+                })
+                "/v1/links" -> JSONObject().put("links", JSONArray().apply {
+                    names.indices.forEach { i ->
+                        val waiting = i == 0 && policyRequest.get() != null
+                        put(JSONObject()
+                            .put("link_id", deviceIds[i].toString()).put("child_id", childIds[i].toString())
+                            .put("role", "parent").put("revision", if (waiting) "2" else "1")
+                            .put("limit_minutes", 120).put("schedule_enabled", false).put("day_mask", 127)
+                            .put("start_minute", 1320).put("end_minute", 420).put("manual_pause", waiting || i == 1)
+                            .put("applied_revision", "1").put("used_seconds", listOf(0, 85 * 60, 20 * 60, 50 * 60)[i])
+                            .put("status", if (i == 1) "blocked" else "counting")
+                            .put("reported_at", Instant.now().minusSeconds(if (i == 2) 300 else 1).toString()))
+                    }
+                })
+                "/v1/policy" -> {
+                    policyRequest.set(JSONObject(requireNotNull(body)))
+                    JSONObject().put("status", "pending_device_confirmation").put("revision", "2")
+                }
+                else -> error("Unexpected fixture request")
+            }
+            FamilyResponse(200, result.toString())
+        }
+        clear.invoke(instance)
+        try {
+            setClient.invoke(instance, FamilyClient(transport) { "fixture-only" })
+            setRole.invoke(instance, FamilyRole.PARENT)
+            val target = InstrumentationRegistry.getInstrumentation().targetContext
+            val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+            ActivityScenario.launch<Activity>(launcher).use {
+                compose.waitUntil(10_000) {
+                    runCatching { compose.onAllNodesWithText("4 aparelhos vinculados").fetchSemanticsNodes().size == 1 }
+                        .getOrDefault(false)
+                }
+                fun toggle(name: String) = compose.onNodeWithContentDescription("Pausar Wi-Fi de $name")
+                fun verify() {
+                    compose.onNodeWithText("Pausa").performScrollTo().assertIsDisplayed()
+                    compose.onAllNodesWithText("Pausa").assertCountEquals(1)
+                    compose.onNodeWithText("100%", useUnmergedTree = true).assertExists()
+                    compose.onNodeWithText("29%", useUnmergedTree = true).assertExists()
+                    compose.onNodeWithText("Tempo indisponível", useUnmergedTree = true).assertExists()
+                    compose.onNodeWithText("Wi-Fi bloqueado", useUnmergedTree = true).assertDoesNotExist()
+                    val bounds = names.map { name ->
+                        toggle(name).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+                    }
+                    bounds.forEach {
+                        assertEquals(bounds.first().left.value, it.left.value, 1f)
+                        assertEquals(bounds.first().right.value - bounds.first().left.value,
+                            it.right.value - it.left.value, 1f)
+                        assertTrue(it.bottom.value - it.top.value >= 48f)
+                    }
+                    toggle("Ana").performScrollTo().assertIsOff()
+                    toggle("Lucas").performScrollTo().assertIsOn()
+                    compose.onNodeWithTag("family_manage").performScrollTo().performClick()
+                    compose.onNodeWithTag("family_create_profile").assertIsEnabled()
+                    compose.onNodeWithTag("family_link_device").assertIsEnabled()
+                }
+                verify()
+                compose.onNodeWithText("Ativar tema claro").performClick()
+                verify()
+                compose.onNodeWithText("Fechar").performClick()
+                toggle("Ana").performScrollTo().performClick()
+                compose.waitUntil(10_000) {
+                    policyRequest.get() != null && runCatching {
+                        compose.onAllNodesWithText("Aguardando confirmação", useUnmergedTree = true)
+                            .fetchSemanticsNodes().isNotEmpty()
+                    }.getOrDefault(false)
+                }
+                val request = requireNotNull(policyRequest.get())
+                assertEquals(deviceIds[0].toString(), request.getString("linkId"))
+                assertTrue(request.getBoolean("manualPause"))
+                assertEquals("1", request.getString("expectedRevision"))
+                compose.onNodeWithText("100%", useUnmergedTree = true).assertDoesNotExist()
+                compose.onNodeWithText("Aguardando confirmação", useUnmergedTree = true).assertExists()
+            }
+        } finally {
+            clear.invoke(instance)
+        }
+    }
+
 }
