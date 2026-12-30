@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
@@ -94,8 +96,9 @@ class StagingActivity : ComponentActivity() {
         QuotaRuntime.initialize(this)
         // An optional dedicated commercial build never reuses closed lab identities.
         if(commercialOrigin!=null) LabIdentity.clear()
+        val appearance = getSharedPreferences("staging_appearance", MODE_PRIVATE)
         setContent {
-            var dark by remember { mutableStateOf(true) }
+            var dark by remember { mutableStateOf(appearance.getBoolean("dark", true)) }
             val lightSystemBars=!dark
             SideEffect {
                 WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=lightSystemBars
@@ -103,7 +106,10 @@ class StagingActivity : ComponentActivity() {
             }
             WiFiLimitTheme(dark) {
                 Surface(Modifier.fillMaxSize()) {
-                    LabScreen(dark, { dark = !dark })
+                    LabScreen(dark) {
+                        dark = !dark
+                        appearance.edit().putBoolean("dark", dark).apply()
+                    }
                 }
             }
         }
@@ -319,16 +325,17 @@ class StagingActivity : ComponentActivity() {
                     routerOrigin = entryMode
                     entryMode = EntryMode.ROUTER
                 }, family = openFamily, settings = { settings = true })
-                Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (!settings || role != null || commercialOrigin != null) Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
-                if(settings && role==null && commercialOrigin==null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
+                if (settings && role == null && commercialOrigin == null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
                     colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),
+                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
                         verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Espelhar para testes",fontWeight=FontWeight.SemiBold)
-                            Text("Credenciais e convites ficam protegidos.",style=MaterialTheme.typography.bodySmall,
+                            Text("Espelhar para testes", fontWeight=FontWeight.SemiBold,
+                                color=MaterialTheme.colorScheme.onSurface)
+                            Text("Credenciais e convites protegidos.",style=MaterialTheme.typography.bodySmall,
                                 color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         PureToggle(mirrorTest,{ enabled ->
@@ -336,7 +343,9 @@ class StagingActivity : ComponentActivity() {
                             if (enabled && commercialOrigin==null && role==null && entryMode==EntryMode.CHOOSE)
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                        },Modifier.testTag("mirror_test_toggle"))
+                        },Modifier.testTag("mirror_test_toggle").semantics {
+                            contentDescription = "Espelhar para testes"
+                        })
                     }
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {

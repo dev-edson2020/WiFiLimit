@@ -30,6 +30,12 @@ import org.junit.runner.RunWith
 class FamilyAccessTest {
     @get:Rule val compose=createEmptyComposeRule()
 
+    @org.junit.After fun restoreDefaultAppearance() {
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("staging_appearance", android.content.Context.MODE_PRIVATE)
+            .edit().remove("dark").commit()
+    }
+
     @Test fun consistentPrimaryActionAndConsentInBothThemes() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         val target=InstrumentationRegistry.getInstrumentation().targetContext

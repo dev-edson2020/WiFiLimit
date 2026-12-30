@@ -149,7 +149,7 @@ internal fun V1Settings(dark: Boolean, theme: () -> Unit, family: () -> Unit) {
                 Text("Compra indisponível", color = Color(0xFFB4C8D2), fontSize = 13.sp)
             }
         }
-        Text("Desenvolvido por Edson Meira", Modifier.fillMaxWidth().padding(top = 24.dp),
+        Text("Desenvolvido por Edson Meira", Modifier.fillMaxWidth().padding(top = 4.dp),
             color = c.onSurfaceVariant, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
 }

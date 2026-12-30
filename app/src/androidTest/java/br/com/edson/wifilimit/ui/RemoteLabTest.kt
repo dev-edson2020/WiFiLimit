@@ -105,6 +105,8 @@ class RemoteLabTest {
             theme.click()
             assertNotNull(ui.wait(Until.findObject(By.desc("Ativar tema escuro")), 10_000))
             visible("Família")
+            ui.findObject(By.desc("Ativar tema escuro")).click()
+            assertNotNull(ui.wait(Until.findObject(By.desc("Ativar tema claro")), 10_000))
         }
     }
 

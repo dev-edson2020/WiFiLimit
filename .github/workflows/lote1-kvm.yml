@@ -49,6 +49,12 @@ jobs:
           test -n "$component"
           mkdir -p lote1
           failed=0
+          for phase in choose light dark; do
+            adb shell am force-stop br.com.edson.wifilimit.staging
+            echo "Appearance cold start: $phase"
+            timeout 180 adb shell am instrument -w -e appearance "$phase" -e class br.com.edson.wifilimit.ui.AppearanceTest "$component" | tee /tmp/appearance.txt || failed=1
+            grep -Fq 'OK (1 test)' /tmp/appearance.txt || failed=1
+          done
           for test in FamilyAccessPreviewTest RouterCardsTest FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady; do
             timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/test.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/test.txt || failed=1

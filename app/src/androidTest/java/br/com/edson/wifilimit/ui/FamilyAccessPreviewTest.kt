@@ -22,6 +22,12 @@ import java.io.File
 class FamilyAccessPreviewTest {
     @get:Rule val compose=createEmptyComposeRule()
 
+    @org.junit.After fun restoreDefaultAppearance() {
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("staging_appearance", android.content.Context.MODE_PRIVATE)
+            .edit().remove("dark").commit()
+    }
+
     @Test fun captureEmptyFamilyAccessInBothThemes() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         val instrument=InstrumentationRegistry.getInstrumentation()
