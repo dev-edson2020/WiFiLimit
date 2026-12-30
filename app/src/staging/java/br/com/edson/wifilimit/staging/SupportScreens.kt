@@ -89,24 +89,6 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     }
 }
 
-@Composable internal fun PinPage() {
-    Column(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(painterResource(R.drawable.v1_icon_lock), null, Modifier.size(48.dp), tint = c.primary)
-        Hint("A alteração do PIN ainda não está disponível nesta versão.", true)
-        // Read-only illustrations. Never collect or retain a PIN on this screen.
-        for (label in listOf("PIN atual", "Novo PIN")) {
-            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { disabled() }) {
-                Text(label, fontWeight = FontWeight.Bold)
-                Text("Indisponível", Modifier.padding(top = 6.dp).fillMaxWidth()
-                    .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)).padding(14.dp),
-                    color = c.onSurfaceVariant)
-            }
-        }
-        FamilyButton("Salvar PIN", false) {}
-    }
-}
-
 @Composable internal fun PermissionsPage() {
     val context = LocalContext.current
     val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()

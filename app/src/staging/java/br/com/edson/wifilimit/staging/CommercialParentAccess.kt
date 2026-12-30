@@ -7,6 +7,7 @@ import br.com.edson.wifilimit.family.CommercialFamilySession
 import br.com.edson.wifilimit.family.FamilyRole
 import br.com.edson.wifilimit.security.ParentPinStore
 import br.com.edson.wifilimit.security.PinResult
+import br.com.edson.wifilimit.security.PinPolicy
 
 /** Foreground-only parent gate. No PIN is sent to the server. Reuse the existing
  * salted verifier/throttle. Call lock() when the protected area leaves foreground.
@@ -28,6 +29,18 @@ internal class CommercialParentAccess(context:Context) {
     }
     fun authorized(session:CommercialFamilySession)=session.valid() &&
         (session.role==FamilyRole.DEVICE || unlocked)
+    fun changePin(session: CommercialFamilySession, current: String, next: String, repeat: String,
+                  stillCurrent: () -> Boolean): PinResult {
+        fun allowed() = session.role == FamilyRole.PARENT && authorized(session) && stillCurrent()
+        if (!allowed() || !PinPolicy.validFormat(current) || !PinPolicy.acceptableNew(next) ||
+            next != repeat || next == current) return PinResult.Unavailable
+        // Verify without changing the foreground gate on a failed attempt.
+        val verified = pins.verify(current)
+        if (verified !is PinResult.Success) return verified
+        if (!allowed()) return PinResult.Unavailable
+        val record = pins.save(next, verified.recordId) ?: return PinResult.Unavailable
+        return PinResult.Success(record)
+    }
     fun lock() {
         biometricSignal?.cancel();biometricSignal=null;unlocked=false
     }

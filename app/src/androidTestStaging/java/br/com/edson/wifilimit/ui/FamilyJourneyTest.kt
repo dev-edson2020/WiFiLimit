@@ -19,6 +19,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import br.com.edson.wifilimit.BuildConfig
 import br.com.edson.wifilimit.domain.DailyQuota
 import br.com.edson.wifilimit.family.*
+import br.com.edson.wifilimit.staging.CommercialParentAccess
+import br.com.edson.wifilimit.security.ParentPinStore
+import br.com.edson.wifilimit.security.PinResult
 import br.com.edson.wifilimit.staging.ChildTime
 import br.com.edson.wifilimit.staging.V1Header
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
@@ -53,6 +56,88 @@ class FamilyJourneyTest {
         val bitmap = node.captureToImage().asAndroidBitmap()
         File(context.filesDir, "$name.png").outputStream().use {
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun changePin() {
+        assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
+        val pins = ParentPinStore(context)
+        assertFalse("Requires clean emulator", pins.configured())
+        val prefs = context.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
+        val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        for (dark in listOf(true, false)) {
+            val theme = if (dark) "dark" else "light"
+            val session = CommercialFamilySession(FamilyRole.PARENT, "P".repeat(43), Instant.now().plusSeconds(300))
+            val local = FamilyClient(FamilyTransport { path, _, _ ->
+                FamilyResponse(200, when(path) {
+                    "/v1/links" -> """{"links":[]}"""
+                    "/v1/children" -> """{"children":[]}"""
+                    else -> error("Unexpected request")
+                })
+            }) { "fixture-only" }
+            val old = "492815"
+            val new = "826194"
+            var record = requireNotNull(pins.save(old))
+            try {
+                prefs.edit().putBoolean("dark", dark).commit()
+                clear()
+                identity.getDeclaredMethod("setClient", FamilyClient::class.java).apply { isAccessible = true }.invoke(instance, local)
+                identity.getDeclaredMethod("setRole", FamilyRole::class.java).apply { isAccessible = true }.invoke(instance, session.role)
+                identity.getDeclaredMethod("setCommercialSession", CommercialFamilySession::class.java)
+                    .apply { isAccessible = true }.invoke(instance, session)
+                ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                    lateinit var gate: CommercialParentAccess
+                    scenario.onActivity {
+                        gate = it.javaClass.getDeclaredMethod("getCommercialGate").apply { isAccessible = true }
+                            .invoke(it) as CommercialParentAccess
+                    }
+                    assertTrue(gate.verify(old) is PinResult.Success)
+                    val child = CommercialFamilySession(FamilyRole.DEVICE, "D".repeat(43), session.expiresAt)
+                    val expired = CommercialFamilySession(FamilyRole.PARENT, "E".repeat(43), Instant.EPOCH)
+                    for (invalid in listOf(child, expired)) {
+                        assertEquals(PinResult.Unavailable, gate.changePin(invalid, old, new, new) { true })
+                    }
+                    assertEquals(PinResult.Unavailable, gate.changePin(session, old, new, new) { false })
+                    assertTrue(pins.matchesRecord(record))
+                    tap("Ajustes")
+                    tap("Alterar PIN")
+                    scenario.onActivity { assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
+                    save("pin-parent-$theme")
+                    fun enter(tag: String, value: String) {
+                        ui.onNodeWithTag("pin_$tag").performTextReplacement(value)
+                    }
+                    fun submit() = ui.onNodeWithText("Salvar PIN").performScrollTo().assertIsEnabled().performClick()
+                    enter("current", "401526")
+                    enter("new","123456")
+                    ui.onNodeWithText("Salvar PIN").assertIsNotEnabled()
+                    enter("new",new)
+                    enter("repeat",old)
+                    ui.onNodeWithText("Salvar PIN").assertIsNotEnabled()
+                    enter("repeat",new)
+                    submit()
+                    ready("PIN atual incorreto. Tentativas restantes: 4.")
+                    assertTrue(gate.authorized(session))
+                    assertTrue(pins.matchesRecord(record))
+                    enter("current",old)
+                    enter("new",new)
+                    enter("repeat",new)
+                    submit()
+                    ready("PIN alterado neste aparelho.")
+                    assertFalse(pins.matchesRecord(record))
+                    assertTrue(pins.verify(old) is PinResult.Incorrect)
+                    record = (pins.verify(new) as PinResult.Success).recordId
+                    assertTrue(gate.authorized(session))
+                    assertSame(session, identity.getDeclaredMethod("getCommercialSession").apply { isAccessible = true }.invoke(instance))
+                    save("pin-success-$theme")
+                    scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                    tap("Conta")
+                    ready("Responsável")
+                }
+            } finally {
+                clear()
+                prefs.edit().remove("dark").commit()
+                pins.remove(record)
+            }
         }
     }
 

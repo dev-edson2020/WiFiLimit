@@ -357,7 +357,17 @@ class StagingActivity : ComponentActivity() {
                     SupportPage.ACCOUNT -> AccountPage(role == FamilyRole.PARENT, canExit, openFamily) {
                         if (canExit) { support = null; logout() }
                     }
-                    SupportPage.PIN -> PinPage()
+                    SupportPage.PIN -> {
+                        val session = LabIdentity.commercialSession
+                        if (role == FamilyRole.PARENT && session?.role == FamilyRole.PARENT &&
+                            commercialGate.authorized(session) && commercialGate.hasPin()) {
+                            PinPage { old, next, check ->
+                                commercialGate.changePin(session, old, next, check) {
+                                    LabIdentity.commercialSession === session
+                                }
+                            }
+                        } else PinPage(null)
+                    }
                     SupportPage.PERMISSIONS -> PermissionsPage()
                     SupportPage.PRIVACY -> PrivacyPage()
                     SupportPage.HELP -> HelpPage()
