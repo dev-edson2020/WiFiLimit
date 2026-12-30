@@ -17,8 +17,8 @@ android {
         applicationId = "br.com.edson.wifilimit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.10.4-alpha01"
+        versionCode = 26
+        versionName = "0.10.5-alpha01"
         buildConfigField("boolean", "FAMILY_STAGING", "false")
         buildConfigField("String", "FAMILY_COMMERCIAL_ORIGIN", "\"$commercialOrigin\"")
         buildConfigField("String", "FAMILY_GOOGLE_WEB_CLIENT_ID", "\"$commercialClient\"")
