@@ -492,7 +492,7 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
 });
 
 // Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
-function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10') {
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false) {
   const f=editorPage(rules), d=f.doc, clicks=[];
   const rulesPanel=d.getElementById('ParentCtrl_container');
   const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
@@ -528,6 +528,7 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
     else if(result.tipo!=='aguarde') break;
   }
   assert.ok(!f.read(0).clientes);
+  if(keep) return {result,clicks,f};
   d.defaultView.close();
   return {result,clicks};
 }
@@ -556,4 +557,97 @@ test('deduplica amostras idênticas e recusa MAC conflitante, inválido ou regra
   assert.equal(statusScan('',form(1,'A','01')+form(2,'B','01')).result.clientes[0].regra,-2);
   assert.equal(statusScan(c=>c(14,'02:00:00:00:00:07','192.0.2.1')).result.clientes[0].ip,'');
   assert.equal(statusScan('',undefined,undefined,'V9.0.11P3N101').clicks.length,0);
+});
+
+const createJs=require('node:fs').readFileSync('app/src/staging/assets/router/zte_create.js','utf8');
+function creation(mode='',override={}) {
+  const original=['11','12','13','14'].map((unit,i)=>form(i,'Original'+i,unit,i===1)).join('');
+  const {result,f}=statusScan('',original,undefined,undefined,true);
+  const d=f.doc,w=d.defaultView, create=w.eval(createJs), panel=d.getElementById('ParentCtrl_container');
+  const draft=17, suffix=':'+draft;
+  const get=k=>d.getElementById(k+suffix);
+  let writes=0, opened=0, selected=0;
+  const request={ref:result.clientes[0].pick,name:'WFLAB1230',mask:9,start:1330,end:1340,...override};
+  const click=d.getElementById('addInstBar_ParentCtrl');
+  click.onclick=()=>{
+    opened++;
+    panel.insertAdjacentHTML('beforeend',form(draft,'','00'));
+    get('instName_ParentCtrl').textContent='Novo item';
+    get('FilterMode').selectedOptions[0].value='NotAllowed';
+    for(const box of get('changeArea_MACFilter').querySelectorAll('input[type=checkbox]')) box.checked=false;
+    for(const key of ['StartHour','EndHour','StartMin','EndMin']){
+      get(key).innerHTML=Array.from({length:key.endsWith('Min')?60:24},(_,i)=>'<option>'+String(i).padStart(2,'0')+'</option>').join('');
+      if(key.startsWith('End'))get(key).selectedIndex=get(key).options.length-1;
+    }
+    const tail=':ChildId:ParentCtrl'+suffix;
+    get('changeArea_MACFilter').insertAdjacentHTML('beforeend','<div id="div_Child'+suffix+'">'+
+      '<a class="_LuQUID_SelAccessDevice">Selecionar</a><div hidden class="_LuQUID_AccessDeviceList" name="_LuQUID_AccessDeviceInfo'+tail+'">'+
+      ['02','01','03','04'].map((u,j)=>'<p id="_LuQUID_template_AccessDeviceInfo'+tail+'_'+j+'">'+
+        '<span id="_LuQUID_StrMACAddress'+tail+':'+j+'">02:00:00:00:00:'+(mode==='duplicate'?'01':u)+'</span>'+
+        '<input type="radio" id="_LuQUID_AccessDeviceRadio'+tail+':'+j+'"></p>').join('')+'</div></div>');
+    const chooser=get('div_Child');
+    chooser.querySelector('a').onclick=()=>{chooser.querySelector('div').hidden=false;};
+    chooser.querySelectorAll('input').forEach((radio,i)=>radio.onclick=()=>{
+      selected++;
+      assert.equal(i,1);
+      get('sub_ChildId5').value=mode==='wrongMac'?'09':'01';
+      if(mode==='changed') d.getElementById('Name:ParentCtrl:0').value='Changed';
+    });
+    if(mode==='enabled')get('Enable1:ParentCtrl').click();
+    if(mode==='wrongMode')get('FilterMode').selectedOptions[0].value='Other';
+    get('Btn_apply_ParentCtrl').onclick=()=>{
+      writes++;
+      if(mode==='timeout')return;
+      get('instName_ParentCtrl').textContent=get('Name:ParentCtrl').value;
+    };
+  };
+  d.getElementById('parentCtrl').onclick=()=>{
+    if(mode==='lost')get('topLine_ParentCtrl').closest('.form_content').remove();
+    if(mode==='different')get('StartMin').options[11].selected=true;
+    if(mode==='mutated')d.getElementById('Time_Day_M:1').checked=false;
+  };
+  if(mode==='expired')w[Symbol.for('controlepais.picks')].until=0;
+  if(mode==='firmware')d.getElementById('page_footer').textContent='F670L V9.0.11P3N11';
+  if(mode==='logout')d.getElementById('LogOffLnk').remove();
+  let reply=create('fixture',request);
+  for(let i=0;i<22 && ['sent','wait'].includes(reply.tipo);i++) {
+    if(i===15) {
+      const state=w[Symbol.for('controlepais.create')];
+      if(state)state.until=0;
+    }
+    reply=create('fixture',null);
+  }
+  const retry=create('fixture',request);
+  assert.equal(retry.tipo,'unconfirmed');
+  if(reply.tipo==='confirmed'){
+    assert.ok(get('Enable0:ParentCtrl').checked);
+    assert.ok(!get('Enable1:ParentCtrl').checked);
+    assert.equal(get('Name:ParentCtrl').value,request.name);
+    assert.ok(get('Time_Day_M').checked && get('Time_Day_Th').checked);
+    assert.ok(!get('EveryDay').checked);
+    assert.equal(get('StartMin').value,'10');
+    assert.equal(get('EndMin').value,'20');
+    assert.equal(f.read(0).regras.length,5);
+  }
+  w.close();
+  return [reply.tipo,writes,opened,selected];
+}
+test('criação desativada por MAC com índice dinâmico, inventário e releitura',()=>{
+  assert.deepEqual(creation(),['confirmed',1,1,1]);
+  assert.equal(creation('',{name:'X'})[0],'confirmed');
+  assert.equal(creation('',{name:'A123456789'})[0],'confirmed');
+});
+test('rejeita nome, horário, sessão, firmware ou referência inválidos antes do rascunho',()=>{
+  for(const change of [{name:''},{name:'original1'},{name:'01234567890'},{name:' X'},{mask:0},{mask:128},
+    {start:1400,end:200},{start:0,end:1439},{start:1340},{ref:'unknown'}])
+    assert.deepEqual(creation('',change),['unconfirmed',0,0,0]);
+  for(const mode of ['expired','firmware','logout'])assert.deepEqual(creation(mode),['unconfirmed',0,0,0]);
+});
+test('cliente ambíguo, MAC errado, concorrência e padrões inseguros não gravam',()=>{
+  for(const mode of ['duplicate','wrongMac','changed','enabled','wrongMode'])
+    assert.deepEqual(creation(mode).slice(0,2),['unconfirmed',0],mode);
+});
+test('timeout e divergência pós-gravação nunca confirmam ou reenviam',()=>{
+  for(const mode of ['timeout','lost','different','mutated'])
+    assert.deepEqual(creation(mode).slice(0,2),['unconfirmed',1],mode);
 });

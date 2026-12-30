@@ -35,7 +35,7 @@ import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class Client(val name: String, val network: String, val ip: String, val rule: Int) {
+private data class Client(val name: String, val network: String, val ip: String, val rule: Int, val pick: String) {
     val connection get() = if (ip.isBlank()) network else "$network · $ip"
 }
 
@@ -54,6 +54,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var desired by mutableStateOf(false)
     private var listener: OnToggle? = null
 
+    fun interface OnCreate { fun request(ref: String, name: String, mask: Int, start: Int, end: Int) }
+    private var creator: OnCreate? = null
+    fun setCreateListener(action: OnCreate) { creator = action }
     private var scanListener: Runnable? = null
     private var clients by mutableStateOf<List<Client>?>(null)
     private var expired by mutableStateOf(false)
@@ -73,7 +76,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             List(array.length()) { index ->
                 val row = array.getJSONObject(index)
                 Client(Session.displayName(row.getString("nome")).ifBlank { "Aparelho" },
-                    row.getString("rede"), row.optString("ip"), row.optInt("regra", -2))
+                    row.getString("rede"), row.optString("ip"), row.optInt("regra", -2), row.optString("pick"))
             }
         }
         incomplete = clients.isNullOrEmpty()
@@ -120,7 +123,14 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                             .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             V1Header(if (create == null) "Agendamento" else "Adicionar aparelho", dark)
-                            SchedulePage(title, clientDraft = create != null)
+                            if (create == null) SchedulePage(title)
+                            else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
+                                onCreate = { name, plan ->
+                                    if (current && clients?.contains(create) == true && pendingRef == null) {
+                                        newClient = null
+                                        creator?.request(create.pick, name, plan.daysMask, plan.startMinute, plan.endMinute)
+                                    }
+                                })
                         }
                     }
                 }
@@ -233,7 +243,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                             else -> "Identificação ambígua"
                                         }, fontSize = 13.sp, color = colors.onSurfaceVariant)
                                     }
-                                    if (client.rule == -1) TextButton({ newClient = client }) { Text("Adicionar") }
+                                    if (client.rule == -1) TextButton({ newClient = client }, enabled = client.pick.isNotBlank() && creator != null) { Text("Adicionar") }
                                 }
                             }
                         }

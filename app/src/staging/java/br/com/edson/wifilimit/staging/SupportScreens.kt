@@ -203,14 +203,24 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
 
 @Composable internal fun SchedulePage(
     name: String, policy: DevicePolicy? = null, editable: Boolean = false,
-    clientDraft: Boolean = false,
+    clientDraft: Boolean = false, existingNames: List<String> = emptyList(),
+    onCreate: ((String, WeeklySchedule) -> Unit)? = null,
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
-    val initial = policy?.schedule ?: WeeklySchedule(daysMask = 0)
+    val initial = policy?.schedule ?: if (clientDraft) WeeklySchedule(daysMask = 0,
+        startMinute = 1330, endMinute = 1340) else WeeklySchedule(daysMask = 0)
+    var ruleName by remember { mutableStateOf("") }
+    val nameError = when {
+        ruleName.length > 10 -> "Use no máximo 10 caracteres."
+        ruleName.isNotEmpty() && (!ruleName.matches(Regex("[A-Za-z0-9 _-]+")) || ruleName != ruleName.trim()) ->
+            "Use letras sem acentos, números, hífen, sublinhado ou espaços internos."
+        existingNames.any { it.equals(ruleName, true) } -> "Já existe uma regra com esse nome."
+        else -> ""
+    }
     var confirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var mode by remember { mutableIntStateOf(when {
-        initial.enabled -> 1
+        clientDraft || initial.enabled -> 1
         policy == null || policy.manualPause -> 0
         else -> 2
     }) }
@@ -223,10 +233,15 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
         Text(name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
     }
     if (policy != null) Hint("Qualquer Wi-Fi · Hora local do aparelho vinculado. O limite diário continua valendo.")
-    else if (clientDraft) Hint("Prévia local · Nenhuma regra será criada no roteador.")
+    else if (clientDraft) {
+        Hint("A regra será criada desativada. O acesso permanece inalterado.")
+        OutlinedTextField(ruleName, { ruleName = it }, Modifier.fillMaxWidth().testTag("rule_name"),
+            label = { Text("Nome da regra") }, singleLine = true, isError = nameError.isNotEmpty(),
+            supportingText = { Text(nameError.ifEmpty { "1 a 10 caracteres" }) })
+    }
     else Hint("Rascunho local. Para aplicar horários, use Gerenciar bloqueios no painel do roteador.")
-    Text("Bloqueio", fontWeight = FontWeight.Bold)
-    Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
+    Text(if (clientDraft) "Horário no roteador" else "Bloqueio", fontWeight = FontWeight.Bold)
+    if (!clientDraft) Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
         val choices = if (policy == null) listOf("Sempre","Por horário") else listOf("Sempre","Por horário","Desativado")
         choices.forEachIndexed { index, label ->
             val chosen = mode == index
@@ -268,9 +283,29 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
                 }
             }
         }
-        if (end < start) Hint("Termina no dia seguinte.", true)
+        if (end < start) Hint(if (clientDraft) "Escolha um intervalo no mesmo dia." else "Termina no dia seguinte.", true)
         if (end == start) Hint("Escolha horários diferentes.", true)
         if (days == 0) Hint("Selecione pelo menos um dia.", true)
+    }
+    if (clientDraft) {
+        val wholeDay = start == 0 && end == 1439
+        if (wholeDay) Hint("Dia todo ainda não está disponível.")
+        val valid = ruleName.isNotBlank() && nameError.isEmpty() && days != 0 && start < end && !wholeDay && onCreate != null
+        FamilyButton("Revisar regra", valid) { confirm = true }
+        if (confirm && valid) {
+            val selected = listOf("Seg","Ter","Qua","Qui","Sex","Sáb","Dom")
+                .filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(", ")
+            AlertDialog(onDismissRequest = { confirm = false },
+                modifier = Modifier.testTag("rule_review"),
+                title = { Text("Criar regra desativada?") },
+                text = { Text("$name · $ruleName\n$selected\n${WeeklySchedule.formatTime(start)} – ${WeeklySchedule.formatTime(end)}\n\nA criação não bloqueia o aparelho. Confira a regra antes de ativar.") },
+                dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } },
+                confirmButton = { TextButton({
+                    confirm = false
+                    onCreate?.invoke(ruleName, WeeklySchedule(true, days, start, end))
+                }) { Text("Criar desativada") } })
+        }
+        return
     }
     if (policy == null || publish == null) {
         FamilyButton("Salvar bloqueio", false) {}

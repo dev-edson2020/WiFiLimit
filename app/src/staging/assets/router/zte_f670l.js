@@ -333,11 +333,33 @@
             unique.set(item.mac,item);
         }
         const clients=Array.from(unique.values());
+        // Only opaque, short-lived selection references leave the document.
+        const picks=Symbol.for('controlepais.picks');
+        if (!snapshot.choices) {
+            const choices={until:Date.now()+60000,map:new Map(),base:details.map((d,i)=>({
+                n:d.titulo.id.split(':').pop(),mac:d.vinculo,name:result.regras[i].nome,
+                off:result.regras[i].estado==='desligado'
+            }))};
+            snapshot.choices=choices;
+            window[picks]=choices;
+            setTimeout(()=>{if(window[picks]===choices) delete window[picks];},61000);
+        }
+        const choices=snapshot.choices;
         result.clientes=clients.map(({mac,nome,ip,rede})=>{
             const matches=details.flatMap((d,i)=>d.vinculo===mac ? [i] : []);
             const conflict=ip && clients.some(c=>c.mac!==mac && c.ip===ip);
             const ambiguous=conflict || matches.length>1 || clients.some(c=>c.mac!==mac && c.nome===nome && (!ip || !c.ip));
-            return {nome,ip:conflict?'':ip,rede,regra:ambiguous ? -2 : matches.length ? matches[0] : -1};
+            const regra=ambiguous ? -2 : matches.length ? matches[0] : -1;
+            const client={nome,ip:conflict?'':ip,rede,regra};
+            if (regra===-1) {
+                let ref=Array.from(choices.map.keys()).find(k=>choices.map.get(k)===mac);
+                if (!ref) {
+                    ref=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+                    choices.map.set(ref,mac);
+                }
+                client.pick=ref;
+            }
+            return client;
         });
         return result;
     };

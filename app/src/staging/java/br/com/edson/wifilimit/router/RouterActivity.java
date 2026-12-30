@@ -31,7 +31,7 @@ public final class RouterActivity extends ComponentActivity {
     private ScrollView scroll;
     private FrameLayout stage;
     private WebView web;
-    private String reader, previous;
+    private String reader, creator, previous;
     private int step, epoch, samples;
     private long deadline, progressAt;
     private int readRetries;
@@ -198,6 +198,7 @@ public final class RouterActivity extends ComponentActivity {
         stage.setBackgroundColor(BG);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         cards = new RouterCardsView(this,dark);
+        cards.setCreateListener(this::createDisabled);
         cards.setScanListener(() -> {
             if (active && !exiting && !manualPanel && reviewRule == null && web != null &&
                     session.screen == Session.Screen.CARDS && wifi()) startRead(true);
@@ -236,7 +237,9 @@ public final class RouterActivity extends ComponentActivity {
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(!dark);
         ViewCompat.requestApplyInsets(root);
         try (InputStream in = getAssets().open("router/zte_f670l.js");
-             BufferedReader input = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+             BufferedReader input = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+             BufferedReader create = new BufferedReader(new InputStreamReader(getAssets().open("router/zte_create.js"), StandardCharsets.UTF_8))) {
+            creator = create.lines().collect(java.util.stream.Collectors.joining("\n"));
             reader = input.lines().collect(java.util.stream.Collectors.joining("\n"));
         } catch (IOException ex) {
             status.setText("Leitor indisponível.");
@@ -996,6 +999,47 @@ public final class RouterActivity extends ComponentActivity {
             }
             handler.postDelayed(() -> poll(token),session.screen==Session.Screen.LOGIN ? 300 : 120);
         });
+    }
+
+    // Creating a disabled rule is separate from both polling and the existing toggle.
+    private void createDisabled(String ref, String name, int mask, int start, int end) {
+        if (!active || exiting || manualPanel || reviewRule != null || web == null || !wifi()
+                || !cards.hasClients() || session.screen != Session.Screen.CARDS) return;
+        JSONObject request = new JSONObject();
+        try {
+            request.put("ref",ref).put("name",name).put("mask",mask).put("start",start).put("end",end);
+        } catch (JSONException invalid) { return; }
+        cancelRead();
+        int token = epoch;
+        session.begin();
+        renderScreen();
+        status.setText("Conferindo aparelho e regras…");
+        handler.postDelayed(() -> finishCreation(token,false),19000);
+        advanceCreation(token,JSONObject.quote(java.util.UUID.randomUUID().toString()),request.toString());
+    }
+
+    private void advanceCreation(int token, String nonce, String initial) {
+        if (token!=epoch || !active || exiting || manualPanel || web==null) return;
+        if (!wifi() || web.getProgress()!=100) { finishCreation(token,false); return; }
+        web.evaluateJavascript(creator+"("+nonce+","+initial+")",raw -> {
+            if (token!=epoch || !active || exiting || web==null) return;
+            String phase;
+            try { phase = new JSONObject(raw).optString("tipo"); }
+            catch (JSONException | NullPointerException e) { phase = ""; }
+            if ("sent".equals(phase)) status.setText("Conferindo a gravação no roteador…");
+            if ("wait".equals(phase) || "sent".equals(phase)) {
+                // Never resubmit the initial request, even after a delayed callback.
+                handler.postDelayed(() -> advanceCreation(token,nonce,"null"),200);
+            } else finishCreation(token,"confirmed".equals(phase) && wifi());
+        });
+    }
+
+    private void finishCreation(int token, boolean confirmed) {
+        if (token!=epoch || !active || exiting) return;
+        cancelRead();
+        Toast.makeText(this,confirmed ? "Regra criada desativada." :
+            "Criação não confirmada. Confira a lista antes de tentar novamente.",Toast.LENGTH_LONG).show();
+        refresh();
     }
 
     private boolean onRuleToggle(JSONObject rule, boolean desired) {

@@ -159,6 +159,7 @@ class SupportJourneyTest {
             val theme = if (dark) "dark" else "light"
             ActivityScenario.launch<Activity>(launcher).use { scenario ->
                 var writes = 0
+                var creations = 0
                 lateinit var cards: RouterCardsView
                 scenario.onActivity { activity ->
                     cards = RouterCardsView(activity, dark)
@@ -176,12 +177,20 @@ class SupportJourneyTest {
                         writes++
                         false
                     }
+                    cards.setCreateListener { ref, name, mask, start, end ->
+                        assertEquals("pick-3",ref)
+                        assertEquals("WFLAB1230",name)
+                        assertEquals(9,mask)
+                        assertEquals(1330,start)
+                        assertEquals(1340,end)
+                        creations++
+                    }
                     cards.setScanListener {
                         val sample = JSONArray()
                         listOf("TV","Tablet","Notebook","Console","Impressora").forEachIndexed { i, name ->
                             sample.put(JSONObject().put("nome",name).put("rede",if(i==3) "LAN" else "Wi-Fi")
                                 .put("ip",if(i==3) "" else "192.0.2." + (10+i))
-                                .put("regra",listOf(0,1,2,-1,-2)[i]))
+                                .put("regra",listOf(0,1,2,-1,-2)[i]).put("pick","pick-$i"))
                         }
                         cards.setClients(sample)
                     }
@@ -216,10 +225,26 @@ class SupportJourneyTest {
                 save("clients-partial-$theme")
                 tap("Consultar aparelhos")
                 tap("Adicionar")
-                tap("Por horário")
+                val field = ui.onNodeWithTag("rule_name")
+                fun review() = ui.onNodeWithText("Revisar regra")
+                ui.onNodeWithText("Sempre").assertDoesNotExist()
                 tap("Seg")
-                ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
+                tap("Qui")
+                for (invalid in listOf("01234567890","sala"," Regra")) {
+                    field.performTextReplacement(invalid)
+                    review().assertIsNotEnabled()
+                }
+                field.performTextReplacement("WFLAB1230")
+                review().assertIsEnabled()
                 save("client-draft-$theme",ui.onNodeWithTag("schedule_page"))
+                review().performScrollTo().performClick()
+                save("client-review-$theme",ui.onNodeWithTag("rule_review",useUnmergedTree=true))
+                tap("Cancelar")
+                assertEquals(0,creations)
+                review().performScrollTo().performClick()
+                tap("Criar desativada")
+                ui.waitForIdle()
+                assertEquals(1,creations)
                 assertEquals(1,writes)
             }
         }
