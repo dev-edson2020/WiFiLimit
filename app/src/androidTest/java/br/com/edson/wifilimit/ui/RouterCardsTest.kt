@@ -41,7 +41,8 @@ class RouterCardsTest {
             lateinit var cards: View
             scenario.onActivity { activity ->
                 cards = ctor.newInstance(activity,dark) as View
-                val container = ScrollView(activity).apply { setPadding(16,16,16,16); addView(cards) }
+                val margin = (16 * activity.resources.displayMetrics.density).toInt()
+                val container = ScrollView(activity).apply { setPadding(margin,margin,margin,margin); addView(cards) }
                 activity.setContentView(container)
                 setRows.invoke(cards,rows)
                 interactivity.invoke(cards,true,null,false)

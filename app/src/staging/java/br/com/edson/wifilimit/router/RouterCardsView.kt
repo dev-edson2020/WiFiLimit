@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.ui.components.PureToggle
+import br.com.edson.wifilimit.ui.components.PureTogglePalette
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
 import org.json.JSONArray
@@ -67,6 +68,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         WiFiLimitTheme(dark) {
             val colors = MaterialTheme.colorScheme
             val pure = LocalPureNeon.current
+            val togglePalette = if (dark) PureTogglePalette(Color(0xFF283646), colors.outlineVariant, colors.onSurfaceVariant, colors.background)
+                else PureTogglePalette(Color(0xFFD5DFEA), colors.outlineVariant, colors.onSurfaceVariant, Color.White)
             Column(Modifier.fillMaxWidth().background(colors.background).padding(vertical = 4.dp).testTag("router_cards_list"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (rows.isEmpty() && current) {
@@ -125,22 +128,24 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(row.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
-                                    Text(label, color = tint, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
+                                    Text(row.name, color = colors.onSurface, fontSize = 16.sp, lineHeight = 22.sp,
+                                        letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+                                    Text(label, color = tint, fontSize = 13.sp, lineHeight = 18.sp,
+                                        letterSpacing = 0.sp, fontWeight = FontWeight.Normal)
                                 }
                                 PureToggle(checked = if (editing) desired else row.state == "ligado",
                                     onCheckedChange = { next -> listener?.request(row.item, next) },
                                     modifier = Modifier.semantics {
                                         contentDescription = "Regra de bloqueio de ${row.name}"
                                     },
-                                    enabled = current && pendingRef == null && row.editable)
+                                    enabled = current && pendingRef == null && row.editable, palette = togglePalette)
                             }
                         }
                     }
                 }
                 if (rows.isNotEmpty()) Text("O bloqueio segue os horários do roteador.",
                     modifier = Modifier.fillMaxWidth(), color = colors.onSurfaceVariant,
-                    fontSize = 12.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
+                    fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
             }
         }
     }
