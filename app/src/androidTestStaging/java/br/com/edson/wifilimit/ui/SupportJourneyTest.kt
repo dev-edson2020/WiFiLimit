@@ -153,4 +153,43 @@ class SupportJourneyTest {
             }
         }
     }
+
+    @Test fun clientPreview() {
+        for (dark in listOf(true,false)) {
+            val theme = if (dark) "dark" else "light"
+            ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                var writes = 0
+                scenario.onActivity { activity ->
+                    val cards = RouterCardsView(activity, dark)
+                    activity.setContentView(ScrollView(activity).apply { addView(cards) })
+                    cards.setRows(JSONArray().put(JSONObject().put("nome","Regra da sala").put("tipo","internet")
+                        .put("estado","desligado").put("periodo","integral").put("ref","fixture")))
+                    cards.setToggleListener { _, _ -> writes++; false }
+                    cards.setScanListener {
+                        val sample = JSONArray()
+                        listOf("TV","Notebook","Impressora","Console").forEachIndexed { i, name ->
+                            sample.put(JSONObject().put("nome",name).put("rede",if(i==3) "LAN" else "Wi-Fi")
+                                .put("ip",if(i==3) "" else "192.0.2." + (10+i))
+                                .put("regra",listOf(0,-1,-2,-1)[i]))
+                        }
+                        cards.setClients(sample)
+                    }
+                    cards.setInteractivity(true, null, false)
+                }
+                tap("Consultar aparelhos")
+                ui.onNodeWithText("Regra · Regra da sala").assertExists()
+                ui.onNodeWithText("Identificação ambígua").assertExists()
+                ui.onNodeWithText("LAN · IPv4 indisponível").assertExists()
+                ui.onAllNodesWithText("Preparar").assertCountEquals(2)
+                ui.onNodeWithContentDescription("Regra de bloqueio de Regra da sala").assertIsOff().assertIsEnabled()
+                save("clients-$theme")
+                ui.onAllNodesWithText("Preparar")[0].performClick()
+                tap("Por horário")
+                tap("Seg")
+                ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
+                save("client-draft-$theme",ui.onNodeWithTag("schedule_page"))
+                assertEquals(0,writes)
+            }
+        }
+    }
 }

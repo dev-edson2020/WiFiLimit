@@ -1,4 +1,4 @@
-(function ler(etapa, editar, pendente, aplicarTema, loginAction) {
+(function ler(etapa, editar, pendente, aplicarTema, loginAction, scan) {
     if (location.origin !== 'http://192.168.1.1') return {tipo:'bloqueado'};
     const visivel = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility === 'visible';
@@ -257,6 +257,91 @@
     if (!rodape || !rodape.textContent.includes('F670L') ||
         !rodape.textContent.includes('V9.0.11P3N10')) return autenticado && rodape && rodape.textContent.trim() ? {tipo:'incompativel'} : {tipo:'aguarde'};
 
+    // Opt-in, read-only traversal. Keep identities inside this document for one short scan.
+    const scanKey = Symbol.for('controlepais.clientes');
+    const snapshot = window[scanKey];
+    const activeScan = scan && snapshot && snapshot.id === scan && Date.now() < snapshot.until &&
+        autenticado && !editar && !pendente && !lista(document,'input[type=password]').length;
+    if (scan && etapa >= 10 && !editar && !pendente) {
+        const stop = () => { delete window[scanKey]; return {tipo:'semClientes'}; };
+        if (!autenticado || lista(document,'input[type=password]').length ||
+            !/\bF670L\b/.test(rodape.textContent) || !/\bV9\.0\.11P3N10\b/.test(rodape.textContent)) return stop();
+        const next = numero => ({tipo:'passo',numero});
+        const wait = {tipo:'aguarde'};
+        const open = (selector,number) => {
+            const el = unica(document,selector);
+            if (!el) return wait;
+            el.click();
+            return next(number);
+        };
+        if (etapa===10) {
+            if (!unica(document,'#localnet') && !unica(document,'[aria-label="Abrir Menu"],[title="Abrir Menu"]')) return wait;
+            const state = {id:scan,until:Date.now()+20000,rows:[]};
+            window[scanKey]=state;
+            setTimeout(()=>{ if(window[scanKey]===state) delete window[scanKey]; },20000);
+            return unica(document,'#localnet') ? open('#localnet',12) :
+                open('[aria-label="Abrir Menu"],[title="Abrir Menu"]',11);
+        }
+        if (!activeScan) return stop();
+        if (etapa===11) return open('#localnet',12);
+        if (etapa===12) return open('#localNetStatus',13);
+        const wifi = etapa<=14;
+        const section = wifi ? 'Wlan_ClientStat' : 'LANDevs';
+        const box = unica(document,'#'+section+'_container');
+        if (etapa===13 || etapa===15) return box ? next(etapa+1) : open('#'+section+'Bar',etapa+1);
+        if (!box || painel) return wait;
+        const prefix = 'template_'+section+'_';
+        const rows = lista(box,'div[id^="'+prefix+'"]');
+        if (!rows.length || rows.length>128) return wait;
+        const batch=[];
+        for (const row of rows) {
+            const index=row.id.slice(prefix.length);
+            if (!/^\d+$/.test(index)) return stop();
+            const field = key => {
+                const id=key+(wifi ? ':' : ':LANDevs:')+index;
+                const spans=box.querySelectorAll('span[id="'+id+'"]');
+                return spans.length===1 && row.contains(spans[0]) ? spans[0].textContent.trim() : null;
+            };
+            const raw=field('MACAddress');
+            const host=field('HostName'), alias=field('AliasName'), ip=field('IPAddress');
+            if (!raw || host===null || alias===null || !/^[a-f\d]{2}([:-])[a-f\d]{2}(?:\1[a-f\d]{2}){4}$/i.test(raw)) return stop();
+            const mac=raw.replace(/[:-]/g,'').toLowerCase();
+            if (mac==='000000000000' || (parseInt(mac.slice(0,2),16)&1)) return stop();
+            const valid=ip && ip.split('.').length===4 &&
+                ip.split('.').every(o=>/^(0|[1-9]\d{0,2})$/.test(o) && +o<=255) &&
+                +ip.split('.')[0]>0 && +ip.split('.')[0]<224 && +ip.split('.')[0]!==127;
+            const name=[alias,host].find(v=>v && !/^(-+|N\/A|unknown|null)$/i.test(v)) || 'Aparelho';
+            batch.push({mac,nome:name.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,64),
+                ip:valid ? ip : '',rede:wifi ? 'Wi-Fi' : 'LAN'});
+        }
+        const sample=JSON.stringify(batch);
+        if (snapshot.last!==sample) { snapshot.last=sample; snapshot.count=1; return wait; }
+        if (++snapshot.count<3) return wait;
+        snapshot.rows.push(...batch);
+        snapshot.last=null;
+        if (wifi) return next(15);
+        snapshot.done=true;
+        return next(0);
+    }
+    const withClients = (result,details) => {
+        if (!activeScan || !snapshot.done || details.some(d=>!d) ||
+            painel.querySelectorAll('[id^="sub_ChildId0:"]').length!==details.length) return result;
+        const unique = new Map();
+        for (const item of snapshot.rows) {
+            const prior=unique.get(item.mac);
+            if (prior && JSON.stringify(prior)!==JSON.stringify(item)) return result;
+            unique.set(item.mac,item);
+        }
+        const clients=Array.from(unique.values());
+        result.clientes=clients.map(({mac,nome,ip,rede})=>{
+            const matches=details.flatMap((d,i)=>d.vinculo===mac ? [i] : []);
+            const conflict=ip && clients.some(c=>c.mac!==mac && c.ip===ip);
+            const ambiguous=conflict || matches.length>1 || clients.some(c=>c.mac!==mac && c.nome===nome && (!ip || !c.ip));
+            return {nome,ip:conflict?'':ip,rede,regra:ambiguous ? -2 : matches.length ? matches[0] : -1};
+        });
+        return result;
+    };
+
     // Retorno ou atualização: abandonar a lista antiga pelo menu, sem recarregar a raiz.
     if (etapa < 0) {
         if (!autenticado) return {tipo:'aguarde'};
@@ -307,7 +392,7 @@
         if (!regras.length) {
             // O título e "Criar Novo Item" aparecem antes das linhas. Não apagar
             // referências de uma operação por causa desse quadro intermediário.
-            return painel.innerText.includes('Criar Novo Item') ? {tipo:'lista',regras:[]} : {tipo:'aguarde'};
+            return painel.innerText.includes('Criar Novo Item') ? withClients({tipo:'lista',regras:[]},[]) : {tipo:'aguarde'};
         }
         for (const regra of regras) {
             regra.duplicada = regras.some(r => r !== regra && r.nome === regra.nome);
@@ -419,7 +504,7 @@
             d.aplicar.click();
             return {tipo:'enviado'};
         }
-        return {tipo:'lista', regras};
+        return withClients({tipo:'lista', regras},detalhes);
     }
     if (editar) return {tipo:'mudou'};
     // Apenas ações de navegação observadas no painel. Não clicar nos controles de regras.

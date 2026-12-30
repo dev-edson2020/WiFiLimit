@@ -490,3 +490,70 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
     assert.equal(f.saves.length,0);
   }
 });
+
+// Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10') {
+  const f=editorPage(rules), d=f.doc, clicks=[];
+  const rulesPanel=d.getElementById('ParentCtrl_container');
+  const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
+  function client(i,mac,ip,wlan=true){
+    const id=wlan?'Wlan_ClientStat':'LANDevs', suffix=(wlan?':':':LANDevs:')+i;
+    return '<div id="template_'+id+'_'+i+'">'+field('HostName'+suffix,'Host '+i)+
+      field('AliasName'+suffix,'')+field('IPAddress'+suffix,ip)+field('MACAddress'+suffix,mac)+
+      field((wlan?'BAND':'IPV6Address')+suffix,'')+'</div>';
+  }
+  d.getElementById('page_footer').textContent='F670L '+firmware;
+  d.body.insertAdjacentHTML('beforeend',['localnet','localNetStatus','Wlan_ClientStatBar','LANDevsBar',
+    'internet','parentCtrl','addInstBar_ParentCtrl'].map(id=>'<button id="'+id+'"></button>').join('')+
+    '<div hidden id="Wlan_ClientStat_container">'+client(2,'02:00:00:00:00:01','192.0.2.1')+
+    client(5,'02-00-00-00-00-02','192.0.2.2')+client(8,'02:00:00:00:00:03','192.0.2.3')+
+    (typeof extra==='function'?extra(client):extra)+'</div><div hidden id="LANDevs_container">'+
+    client(9,lan,'999.0.0.1',false)+'</div>');
+  d.addEventListener('click',e=>{
+    const id=e.target.id; clicks.push(id);
+    if(id==='localnet') rulesPanel.hidden=true;
+    if(id==='Wlan_ClientStatBar') d.getElementById('Wlan_ClientStat_container').hidden=false;
+    if(id==='LANDevsBar') {
+      d.getElementById('Wlan_ClientStat_container').hidden=true;
+      d.getElementById('LANDevs_container').hidden=false;
+    }
+    if(id==='internet') d.getElementById('parentCtrl').hidden=false;
+    if(id==='parentCtrl') rulesPanel.hidden=false;
+  });
+  d.getElementById('parentCtrl').hidden=true;
+  let step=10,result;
+  for(let i=0;i<21;i++){
+    result=f.read(step,null,null,null,null,'scan');
+    if(result.tipo==='passo') step=result.numero;
+    else if(result.tipo!=='aguarde') break;
+  }
+  assert.ok(!f.read(0).clientes);
+  d.defaultView.close();
+  return {result,clicks};
+}
+test('consulta WLAN e LAN, associa apenas por MAC e omite IP ausente',()=>{
+  const {result,clicks}=statusScan();
+  assert.deepEqual(clicks,['localnet','localNetStatus','Wlan_ClientStatBar','LANDevsBar','internet','parentCtrl']);
+  assert.deepEqual(Array.from(result.clientes,c=>c.regra),[0,-1,-1,-1]);
+  assert.equal(result.clientes[3].ip,'');
+  assert.equal(result.clientes[1].ip,'192.0.2.2');
+  assert.ok(!JSON.stringify(result).includes('02:00:00'));
+  assert.equal(result.regras.length,1);
+  assert.ok(result.regras[0].ref);
+});
+test('quatro regras sem correspondência não recebem IP mesmo com nome igual',()=>{
+  const rules=['10','11','12','13'].map((v,i)=>form(i,'Host '+(i+2),v)).join('');
+  const {result}=statusScan('',rules);
+  assert.ok(result.clientes.every(c=>c.regra===-1));
+  assert.ok(result.regras.every(r=>!r.ip));
+});
+test('deduplica amostras idênticas e recusa MAC conflitante, inválido ou regra incompleta',()=>{
+  const duplicate=c=>c(12,'02:00:00:00:00:01','192.0.2.1').replace('Host 12','Host 2');
+  assert.equal(statusScan(duplicate).result.clientes.length,4);
+  assert.ok(!statusScan('',undefined,'02:00:00:00:00:02').result.clientes);
+  assert.equal(statusScan('',undefined,'FF:FF:FF:FF:FF:FF').result.tipo,'semClientes');
+  assert.ok(!statusScan('',row(7,'Falha',false,true)).result.clientes);
+  assert.equal(statusScan('',form(1,'A','01')+form(2,'B','01')).result.clientes[0].regra,-2);
+  assert.equal(statusScan(c=>c(14,'02:00:00:00:00:07','192.0.2.1')).result.clientes[0].ip,'');
+  assert.equal(statusScan('',undefined,undefined,'V9.0.11P3N101').clicks.length,0);
+});

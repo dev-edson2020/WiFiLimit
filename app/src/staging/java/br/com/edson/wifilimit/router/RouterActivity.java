@@ -198,6 +198,10 @@ public final class RouterActivity extends ComponentActivity {
         stage.setBackgroundColor(BG);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         cards = new RouterCardsView(this,dark);
+        cards.setScanListener(() -> {
+            if (active && !exiting && !manualPanel && reviewRule == null && web != null &&
+                    session.screen == Session.Screen.CARDS && wifi()) startRead(true);
+        });
         cards.setToggleListener((rule,desired) -> onRuleToggle(rule,desired));
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -526,7 +530,7 @@ public final class RouterActivity extends ComponentActivity {
         manageRules.setEnabled(reviewRule==null && active && wifi());
         boolean emptyPreview=mirrorTest && visibleForm && nativeLogin && loginAttemptAt==0 &&
             !loginView.hasPrivateInput();
-        if ((!session.secure() && !manualPanel) || emptyPreview)
+        if ((!session.secure() && !manualPanel && !cards.hasClients()) || emptyPreview)
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
@@ -635,7 +639,9 @@ public final class RouterActivity extends ComponentActivity {
         pinnedNetwork=null;
         super.onDestroy();
     }
+    private String scanId;
     private void cancelRead() {
+        scanId = null;
         epoch++;
         handler.removeCallbacksAndMessages(null);
         previous = null;
@@ -739,7 +745,9 @@ public final class RouterActivity extends ComponentActivity {
         startRead();
     }
 
-    private void startRead() {
+    private void startRead() { startRead(false); }
+
+    private void startRead(boolean scan) {
         cancelRead();
         readRetries = 0;
         progressAt = SystemClock.elapsedRealtime();
@@ -762,7 +770,11 @@ public final class RouterActivity extends ComponentActivity {
             handler.postDelayed(() -> poll(token),450);
             return;
         }
-        if (session.freshRead) step = -3;
+        if (scan) {
+            scanId = java.util.UUID.randomUUID().toString();
+            step = 10;
+            status.setText("Consultando aparelhos no roteador…");
+        } else if (session.freshRead) step = -3;
         poll(epoch);
     }
     private void createPanel() {
@@ -884,13 +896,22 @@ public final class RouterActivity extends ComponentActivity {
             return;
         }
         String ref = reviewRule==null ? "null" : JSONObject.quote(reviewRule.optString("ref"));
-        web.evaluateJavascript(reader+"("+step+",null,"+ref+")", raw -> {
+        String scanArg = scanId == null ? "" : ",null,null," + JSONObject.quote(scanId);
+        web.evaluateJavascript(reader+"("+step+",null,"+ref+scanArg+")", raw -> {
             if (token != epoch || !active || web == null) return;
             if (!wifi()) { waitForWifi(); return; }
             try {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
                 boolean login = "login".equals(type);
+                if (login) scanId = null;
+                if (scanId != null && ("semClientes".equals(type) ||
+                        (step >= 10 && "aguarde".equals(type) && SystemClock.elapsedRealtime()-progressAt>3200L))) {
+                    step = -3;
+                    progressAt = SystemClock.elapsedRealtime();
+                    handler.postDelayed(() -> poll(token),120);
+                    return;
+                }
                 if (loginAttemptAt!=0 && login && SystemClock.elapsedRealtime()-loginAttemptAt>=8_000L) {
                     loginAttemptAt=0;
                     clearPendingLogin();
@@ -951,7 +972,14 @@ public final class RouterActivity extends ComponentActivity {
                         else {
                             JSONArray rows = result.getJSONArray("regras");
                             if (reviewRule == null) {
+                                boolean requested = scanId != null;
+                                JSONArray clients = result.optJSONArray("clientes");
                                 show(rows);
+                                if (requested) {
+                                    cards.setClients(clients);
+                                    status.setText(clients == null ? "Consulta de aparelhos incompleta" : "Consulta local concluída");
+                                    renderScreen();
+                                }
                                 if (verifyAfterNavigation) {
                                     verifyAfterNavigation = false;
                                     Toast.makeText(this,"Lista atualizada. Confira o estado da regra.",Toast.LENGTH_LONG).show();
@@ -1108,6 +1136,6 @@ public final class RouterActivity extends ComponentActivity {
         cards.setRows(rows);
         scroll.scrollTo(0,0);
         int count = rows.length();
-        status.setText(count == 0 ? "Nenhuma regra cadastrada" : "Regras do roteador · IP indisponível");
+        status.setText(count == 0 ? "Nenhuma regra cadastrada" : "Regras do roteador");
     }
 }
