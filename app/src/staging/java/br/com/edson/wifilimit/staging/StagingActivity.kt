@@ -699,8 +699,10 @@ class StagingActivity : ComponentActivity() {
                     if (!fresh) Text("Aguardando consulta atualizada.", color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                     if (!monitor.running && !monitor.pending && links.isEmpty()) {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (claimPending) {
                                     LabStatePill("Convite aceito", StateTone.NEUTRAL)
                                     Text("Aguarde a aprovação do responsável.")
@@ -712,8 +714,8 @@ class StagingActivity : ComponentActivity() {
                                     if(parsed!=null) LabStatePill("Convite lido",StateTone.POSITIVE)
                                     else if(code.isNotEmpty()) Text("Convite inválido. Tente novamente.",color=MaterialTheme.colorScheme.error,
                                         style=MaterialTheme.typography.bodySmall)
-                                    PureActionButton("Ler QR Code",R.drawable.v2_qr,
-                                        enabled=!busy && !scanningInvite,onClick={
+                                    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        shape = RoundedCornerShape(14.dp), enabled=!busy && !scanningInvite, onClick={
                                             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                                             scanningInvite=true
                                             val options=GmsBarcodeScannerOptions.Builder()
@@ -733,7 +735,11 @@ class StagingActivity : ComponentActivity() {
                                                     .addOnFailureListener { if(role==FamilyRole.DEVICE) notice="Scanner indisponível. Use Colar convite." }
                                                     .addOnCompleteListener { scanningInvite=false }
                                             }.onFailure { scanningInvite=false; notice="Scanner indisponível. Use Colar convite." }
-                                        })
+                                        }) {
+                                        Icon(painterResource(R.drawable.v2_qr), null, Modifier.size(22.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Ler QR Code", fontWeight = FontWeight.Bold)
+                                    }
                                     TextButton(modifier=Modifier.fillMaxWidth(),enabled=!busy && !scanningInvite,onClick={
                                         val clip=getSystemService(ClipboardManager::class.java)?.primaryClip
                                         val pasted=clip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.text?.toString()

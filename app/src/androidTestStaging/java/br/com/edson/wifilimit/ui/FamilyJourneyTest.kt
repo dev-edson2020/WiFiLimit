@@ -113,8 +113,13 @@ class FamilyJourneyTest {
             clear()
             try {
                 prefs.edit().putBoolean("dark", dark).commit()
+                val client = FamilyClient(transport) { "fixture-only" }
+                if (role == FamilyRole.PARENT) {
+                    assertEquals(300, client.issueInvite().expiresInSeconds)
+                    inviteRequested.set(false)
+                }
                 identity.getDeclaredMethod("setClient", FamilyClient::class.java).apply { isAccessible = true }
-                    .invoke(instance, FamilyClient(transport) { "fixture-only" })
+                    .invoke(instance, client)
                 identity.getDeclaredMethod("setRole", FamilyRole::class.java).apply { isAccessible = true }.invoke(instance, role)
                 ActivityScenario.launch<Activity>(launcher).use { scenario ->
                     fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
@@ -191,9 +196,15 @@ class FamilyJourneyTest {
                         save("pair-parent-$theme")
                         ui.onNodeWithText("Gerar QR Code").assertIsEnabled().performClick()
                         ui.waitUntil(10000) { inviteRequested.get() }
-                        ui.waitForIdle()
-                        ui.onNodeWithText("Copiar convite").assertIsDisplayed()
-                        ui.onNodeWithTag("invite_qr", useUnmergedTree = true).assertIsDisplayed()
+                        ui.waitUntil(15000) {
+                            ui.onAllNodesWithTag("invite_qr", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() ||
+                                ui.onAllNodesWithText("Sem confirmação do servidor", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                                ui.onAllNodesWithText("Operação não confirmada", substring = true).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        ui.onNodeWithText("Sem confirmação do servidor", substring = true).assertDoesNotExist()
+                        ui.onNodeWithText("Operação não confirmada", substring = true).assertDoesNotExist()
+                        ui.onNodeWithTag("invite_qr", useUnmergedTree = true).assertExists().performScrollTo().assertIsDisplayed()
+                        ui.onNodeWithText("Copiar convite").assertExists().performScrollTo().assertIsDisplayed()
                         scenario.onActivity {
                             assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
                         }
