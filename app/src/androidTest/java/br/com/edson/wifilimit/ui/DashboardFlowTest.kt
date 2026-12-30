@@ -239,7 +239,7 @@ class DashboardFlowTest {
         compose.onNodeWithText("Entre com seu PIN").assertDoesNotExist()
         compose.onNodeWithTag("extra_button").performScrollTo().performClick()
         replaceField("Minutos extras", "20")
-        click("Adicionar")
+        compose.onNode(hasText("Adicionar") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
         awaitText("20 min")
         compose.onNodeWithTag("extra_button").performScrollTo().performClick()
         click("Retirar tempo extra de hoje")
