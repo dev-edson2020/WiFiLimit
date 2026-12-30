@@ -11,6 +11,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import br.com.edson.wifilimit.BuildConfig
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -66,7 +67,7 @@ class RouterCardsTest {
                     .captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888,false))
                 return image.getPixel(4,image.height/2)
             }
-            assertEquals(if (dark) 0xff142c43.toInt() else 0xffdce9f9.toInt(), iconColor(0))
+            assertEquals(if (dark) 0xff1a2e3d.toInt() else 0xffdceaf8.toInt(), iconColor(0))
             compose.onNodeWithTag("router_wifi_glyph_0",useUnmergedTree=true).assertExists()
             compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertExists()
             assertEquals(if (dark) 0xff35242c.toInt() else 0xfff2e4e7.toInt(), iconColor(3))
@@ -107,6 +108,29 @@ class RouterCardsTest {
             assertEquals(neutralBackground, iconColor(3))
             compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertDoesNotExist()
             toggle(1).assertIsNotEnabled()
+
+            // Reproduce the approved fixture using real native Compose rendering.
+            scenario.onActivity {
+                val preview = JSONArray()
+                listOf(Triple("Celular Lara", "desligado", "integral"),
+                    Triple("Celular Lucas", "ligado", "integral"),
+                    Triple("Notebook", "ligado", "agendado")).forEachIndexed { i, (name, state, period) ->
+                    preview.put(JSONObject().put("nome",name).put("tipo","internet")
+                        .put("estado",state).put("ref","preview-$i").put("periodo",period))
+                }
+                setRows.invoke(cards,preview)
+                interactivity.invoke(cards,true,null,false)
+            }
+            compose.onNodeWithText("Celular Lara").assertIsDisplayed()
+            compose.onNodeWithText("Celular Lucas").assertIsDisplayed()
+            compose.onNodeWithText("Notebook").assertIsDisplayed()
+            compose.onNodeWithText("Desbloqueado").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueado").assertIsDisplayed()
+            compose.onNodeWithText("Agendado").assertIsDisplayed()
+            val bitmap = compose.onNodeWithTag("router_cards_list",useUnmergedTree=true)
+                .captureToImage().asAndroidBitmap()
+            val file = File(target.filesDir, "router-icons-${if (dark) "dark" else "light"}.png")
+            file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100,it)) }
         }
     }
 }

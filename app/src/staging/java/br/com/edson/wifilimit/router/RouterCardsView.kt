@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.ui.components.PureToggle
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
@@ -64,7 +66,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         WiFiLimitTheme(dark) {
             val colors = MaterialTheme.colorScheme
             val pure = LocalPureNeon.current
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().background(colors.background).padding(vertical = 4.dp).testTag("router_cards_list"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (rows.isEmpty() && current) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
@@ -89,9 +92,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         }
                         val tint = when {
                             !known || editing || row.kind != "internet" -> colors.onSurfaceVariant
-                            row.state == "ligado" && row.period == "integral" -> colors.error
-                            row.state == "ligado" -> colors.onSurfaceVariant
-                            else -> pure.positive
+                            row.state == "ligado" && row.period == "integral" -> if (dark) colors.error else Color(0xFF973B49)
+                            row.state == "ligado" -> if (dark) colors.onSurfaceVariant else Color(0xFF52657A)
+                            else -> if (dark) pure.positive else Color(0xFF32654E)
                         }
                         val iconConfirmed = known && !editing && row.kind == "internet" && row.editable
                         // Icon colors communicate only router-confirmed rule states.
@@ -99,16 +102,16 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         val iconLocked = iconConfirmed && row.state == "ligado" && row.period == "integral"
                         val iconUnlocked = iconConfirmed && row.state == "desligado"
                         val iconTint = when {
-                            iconLocked -> colors.error
+                            iconLocked -> if (dark) colors.error else Color(0xFF973B49)
                             iconUnlocked -> colors.primary
-                            else -> colors.onSurfaceVariant
+                            else -> if (dark) colors.onSurfaceVariant else Color(0xFF52657A)
                         }
                         val iconBackground = when {
                             iconLocked -> pure.negativeContainer
-                            iconUnlocked -> colors.primaryContainer
+                            iconUnlocked -> if (dark) Color(0xFF1A2E3D) else Color(0xFFDCEAF8)
                             else -> if (dark) colors.surfaceVariant else colors.secondaryContainer
                         }
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
                             border = BorderStroke(1.dp, colors.outlineVariant)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -116,13 +119,13 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(48.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
                                     .background(iconBackground), contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(if (iconLocked) R.drawable.ic_pure_wifi_blocked else R.drawable.ic_pure_wifi), null,
+                                    Icon(painterResource(if (iconLocked) R.drawable.ic_pure_wifi_blocked else R.drawable.ic_router_wifi), null,
                                         tint = iconTint, modifier = Modifier.size(30.dp)
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(label, color = tint, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal)
+                                    Text(row.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+                                    Text(label, color = tint, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
                                 }
                                 PureToggle(checked = if (editing) desired else row.state == "ligado",
                                     onCheckedChange = { next -> listener?.request(row.item, next) },
