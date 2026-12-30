@@ -107,8 +107,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                             .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             V1Header(if (create == null) "Agendamento" else "Adicionar aparelho", dark)
-                            if (create != null) Text("Prévia local · Nenhuma regra será criada no roteador.")
-                            SchedulePage(title)
+                            SchedulePage(title, clientDraft = create != null)
                         }
                     }
                 }
@@ -119,16 +118,16 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                     OutlinedButton(onClick = { scanListener?.run() }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (hasClients()) "Atualizar aparelhos" else "Consultar aparelhos")
                     }
-                    if (incomplete) Text("Lista indisponível. Confira os clientes no painel do roteador.")
+                    if (incomplete) Text("Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
                     clients?.let { list ->
-                        Text("Aparelhos na última consulta", fontWeight = FontWeight.Bold)
+                        Text("Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
                         list.forEach { client ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                                 colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(client.name, fontWeight = FontWeight.Bold)
-                                        Text(client.network + " · " + client.ip.ifBlank { "IPv4 indisponível" }, fontSize = 13.sp)
+                                        Text(client.name, color = colors.onSurface, fontWeight = FontWeight.Bold)
+                                        Text(client.network + " · " + client.ip.ifBlank { "IPv4 indisponível" }, color = colors.onSurfaceVariant, fontSize = 13.sp)
                                         Text(when (client.rule) {
                                             -1 -> "Sem regra para este MAC"
                                             in rows.indices -> "Regra · " + rows[client.rule].name
@@ -139,9 +138,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                 }
                             }
                         }
-                        Text("Criar regra no roteador ainda está indisponível.", fontSize = 13.sp)
+                        Text("Criar regra no roteador ainda está indisponível.", color = colors.onSurfaceVariant, fontSize = 13.sp)
                     }
-                    Text("Regras cadastradas", fontWeight = FontWeight.Bold)
+                    Text("Regras cadastradas", color = colors.onSurface, fontWeight = FontWeight.Bold)
                 }
                 if (rows.isEmpty() && current) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),

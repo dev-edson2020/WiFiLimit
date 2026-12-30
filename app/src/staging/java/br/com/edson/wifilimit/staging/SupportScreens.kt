@@ -221,6 +221,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
 
 @Composable internal fun SchedulePage(
     name: String, policy: DevicePolicy? = null, editable: Boolean = false,
+    clientDraft: Boolean = false,
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
     val initial = policy?.schedule ?: WeeklySchedule(daysMask = 0)
@@ -240,6 +241,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
         Text(name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
     }
     if (policy != null) Hint("Qualquer Wi-Fi · Hora local do aparelho vinculado. O limite diário continua valendo.")
+    else if (clientDraft) Hint("Prévia local · Nenhuma regra será criada no roteador.")
     else Hint("Rascunho local. Para aplicar horários, use Gerenciar bloqueios no painel do roteador.")
     Text("Bloqueio", fontWeight = FontWeight.Bold)
     Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
