@@ -7,10 +7,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,7 +42,12 @@ internal object DesignV1 {
 internal fun V1Header(title: String, dark: Boolean, theme: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.v1_logo), null, Modifier.size(40.dp))
-        Text(title, Modifier.weight(1f).padding(start = 8.dp), fontSize = 23.sp,
+        Text(buildAnnotatedString {
+            if (title == SupportPage.PRO.title) {
+                append("WiFi Limit ")
+                withStyle(SpanStyle(color = if (dark) DesignV1.gold else Color(0xFFA56B16))) { append("PRO") }
+            } else append(title)
+        }, Modifier.weight(1f).padding(start = 8.dp), fontSize = 23.sp,
             lineHeight = 30.sp, fontWeight = FontWeight.Bold)
         if (theme != null) IconButton(onClick = theme) {
             Icon(painterResource(if (dark) R.drawable.v1_icon_sun else R.drawable.v1_icon_moon),
@@ -91,53 +100,46 @@ private fun Tile(title: String, caption: String, art: Int, modifier: Modifier,
 }
 
 @Composable
-internal fun V1Home(router: () -> Unit, limits: () -> Unit, family: () -> Unit, settings: () -> Unit) {
+internal fun V1Home(router: () -> Unit, limits: () -> Unit, family: () -> Unit, settings: () -> Unit, speed: () -> Unit) {
     Tile("Meu Wi-Fi", "Dispositivos e bloqueios", R.drawable.v1_home_router, Modifier.fillMaxWidth(), true, router)
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DesignV1.grid)) {
         Tile("Limite diário", "Tempo de internet", R.drawable.v1_home_clock, Modifier.weight(1f).fillMaxHeight(), action = limits)
         Tile("Família", "Em qualquer Wi-Fi", R.drawable.v1_home_family, Modifier.weight(1f).fillMaxHeight(), action = family)
     }
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DesignV1.grid)) {
-        Tile("Velocidade", "Indisponível", R.drawable.v1_home_speed, Modifier.weight(1f).fillMaxHeight())
+        Tile("Velocidade", "Teste de internet", R.drawable.v1_home_speed, Modifier.weight(1f).fillMaxHeight(), action = speed)
         Tile("Ajustes", "Preferências", R.drawable.v1_home_settings, Modifier.weight(1f).fillMaxHeight(), action = settings)
     }
 }
 
 @Composable
-internal fun V1Settings(dark: Boolean, theme: () -> Unit, family: () -> Unit) {
+internal fun V1Settings(dark: Boolean, theme: () -> Unit, parent: Boolean, open: (SupportPage) -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(DesignV1.list)) {
-        listOf(
-            "Tema escuro" to if (dark) R.drawable.v1_icon_moon else R.drawable.v1_icon_sun,
-            "Conta" to R.drawable.v1_icon_account,
-            "Alterar PIN" to R.drawable.v1_icon_lock,
-            "Permissões" to R.drawable.v1_icon_permission,
-            "Privacidade" to R.drawable.v1_icon_shield,
-            "Ajuda" to R.drawable.v1_icon_question
-        ).forEach { (title, icon) ->
+        val pages = listOf(null, SupportPage.ACCOUNT, SupportPage.PIN, SupportPage.PERMISSIONS,
+            SupportPage.PRIVACY, SupportPage.HELP)
+        pages.forEach { page ->
+            val title = page?.title ?: "Tema escuro"
+            val icon = page?.icon ?: if (dark) R.drawable.v1_icon_moon else R.drawable.v1_icon_sun
             Surface(shape = DesignV1.shape, color = c.surfaceContainer, contentColor = c.onSurface,
                 border = BorderStroke(1.dp, c.outlineVariant)) {
-                val behavior = when (title) {
-                    "Tema escuro" -> Modifier
-                    "Conta" -> Modifier.clickable(role = Role.Button, onClick = family)
-                    else -> Modifier.semantics(mergeDescendants = true) { disabled() }
-                }
+                val behavior = if (page == null) Modifier else Modifier.clickable(role = Role.Button) { open(page) }
                 Row(Modifier.fillMaxWidth().then(behavior).heightIn(min = 66.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(painterResource(icon), null, Modifier.size(44.dp)
                         .background(DesignV1.tonal(dark), RoundedCornerShape(14.dp)).padding(10.dp), tint = c.primary)
                     Column(Modifier.weight(1f)) {
                         Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 22.sp)
-                        if (title != "Tema escuro") Text(if (title == "Conta") "Acessar Família" else "Indisponível",
+                        if (page == SupportPage.ACCOUNT) Text(if (parent) "Responsável" else "Acessar Família",
                             color = c.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                     if (title == "Tema escuro") PureToggle(dark, { theme() },
                         Modifier.semantics { contentDescription = title }, palette = DesignV1.toggle(dark))
-                    if (title == "Conta") Icon(painterResource(R.drawable.v1_icon_chevron), null, Modifier.size(16.dp))
+                    if (page != null) Icon(painterResource(R.drawable.v1_icon_chevron), null, Modifier.size(16.dp))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { disabled() }
+        Row(Modifier.fillMaxWidth().clip(DesignV1.shape).clickable(role = Role.Button) { open(SupportPage.PRO) }
             .background(DesignV1.petrol, DesignV1.shape).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Image(painterResource(R.drawable.v1_crown), null, Modifier.size(64.dp))
@@ -146,7 +148,7 @@ internal fun V1Settings(dark: Boolean, theme: () -> Unit, family: () -> Unit) {
                     Text("WiFi Limit ", color = Color(0xFFE6ECF4), fontWeight = FontWeight.Bold)
                     Text("PRO", color = DesignV1.gold, fontWeight = FontWeight.Bold)
                 }
-                Text("Compra indisponível", color = Color(0xFFB4C8D2), fontSize = 13.sp)
+                Text("R$ 19,90 · Preço proposto", color = Color(0xFFB4C8D2), fontSize = 13.sp)
             }
         }
         Text("Desenvolvido por Edson Meira", Modifier.fillMaxWidth().padding(top = 4.dp),

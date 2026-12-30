@@ -23,11 +23,11 @@ final class RouterLoginView extends ScrollView {
     RouterLoginView(Context context, boolean dark) {
         super(context);
         this.dark=dark;
-        ink=dark?0xfff8fbff:0xff10233e;
-        muted=dark?0xffaab7c8:0xff52647b;
-        accent=dark?0xff28caff:0xff0869ee;
-        panel=dark?0xff0d131c:0xffedf3f9;
-        bg=dark?0xff030406:0xfff8fbff;
+        ink=dark?0xffe6ecf4:0xff182b43;
+        muted=dark?0xffa5b2c2:0xff596a7e;
+        accent=dark?0xff83bcd9:0xff286cb6;
+        panel=dark?0xff101720:0xffedf1f5;
+        bg=dark?0xff030406:0xfff8f9fc;
         setFillViewport(true);
         setVerticalScrollBarEnabled(false);
         setBackgroundColor(bg);
@@ -36,22 +36,22 @@ final class RouterLoginView extends ScrollView {
 
         LinearLayout frame=new LinearLayout(context);
         frame.setOrientation(LinearLayout.VERTICAL);
-        frame.setGravity(Gravity.CENTER_VERTICAL);
+        frame.setGravity(Gravity.TOP);
         frame.setPadding(0,dp(12),0,dp(12));
         frame.setFocusableInTouchMode(true);
         addView(frame,new LayoutParams(-1,-2));
 
         LinearLayout card=new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20),dp(24),dp(20),dp(20));
-        card.setBackground(shape(panel,20,0));
+        card.setPadding(0,dp(8),0,dp(20));
+        card.setBackgroundColor(bg);
         frame.addView(card,new LinearLayout.LayoutParams(-1,-2));
 
         ImageView illustration=new ImageView(context);
-        illustration.setImageResource(R.drawable.ic_pure_router);
+        illustration.setImageResource(R.drawable.v1_icon_router);
         illustration.setColorFilter(accent);
         illustration.setPadding(dp(12),dp(12),dp(12),dp(12));
-        illustration.setBackground(shape(dark?0xff102a4a:0xffdceaff,18,0));
+        illustration.setBackground(shape(dark?0xff1a2e3d:0xffdceaf8,18,0));
         illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams illustrationLayout=new LinearLayout.LayoutParams(dp(58),dp(58));
         illustrationLayout.gravity=Gravity.CENTER_HORIZONTAL;
@@ -60,7 +60,7 @@ final class RouterLoginView extends ScrollView {
         TextView title=text("Acesso ao roteador",22,ink,true);
         title.setGravity(Gravity.CENTER);
         card.addView(title);
-        TextView subtitle=text("Informe seu usuário e senha.",14,muted,false);
+        TextView subtitle=text("Use os dados de acesso do roteador.",14,muted,false);
         subtitle.setGravity(Gravity.CENTER);
         add(card,subtitle,dp(6),dp(24));
         user=field(context,"Usuário",false);
@@ -75,12 +75,9 @@ final class RouterLoginView extends ScrollView {
         add(card,message,0,dp(12));
         enter=button(context,"Entrar");
         enter.setTextSize(16);
-        enter.setTextColor(dark?0xff04111f:0xffffffff);
+        enter.setTextColor(dark?0xff041a26:0xffffffff);
         enter.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            dark?new int[]{0xff0875fa,0xff26c3ff}:new int[]{0xff075fdd,0xff0079b5});
-        gradient.setCornerRadius(dp(16));
-        enter.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),gradient,null));
+        enter.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),shape(accent,14,0),null));
         enter.setMinimumHeight(dp(52));
         add(card,enter,0,0);
         forget=button(context,"Esquecer login salvo");
@@ -131,10 +128,10 @@ final class RouterLoginView extends ScrollView {
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         e.setBackgroundTintList(null);e.setPadding(dp(14),dp(12),dp(14),dp(12));
         e.setMinimumHeight(dp(52));
-        e.setBackground(shape(bg,12,dark?0xff34455a:0xffc6d5e5));
+        e.setBackground(shape(bg,12,dark?0xff304052:0xffd7dfea));
         e.setOnFocusChangeListener((v,focused)-> {
             if (focused) lockCapture.run();
-            e.setBackground(shape(bg,12,focused?accent:dark?0xff34455a:0xffc6d5e5));
+            e.setBackground(shape(bg,12,focused?accent:dark?0xff304052:0xffd7dfea));
         });
         e.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence text,int start,int count,int after) {
@@ -158,7 +155,7 @@ final class RouterLoginView extends ScrollView {
     }
     void showMessage(String text,boolean error) {
         message.setText(text);
-        message.setTextColor(error?(dark?0xffff7184:0xffb91c3b):muted);
+        message.setTextColor(error?(dark?0xffe2a0a9:0xff973b49):muted);
         message.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
     }
     void clear() {

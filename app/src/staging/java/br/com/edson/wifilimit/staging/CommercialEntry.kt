@@ -105,12 +105,12 @@ internal fun CommercialEntry(
     }
     val colors=MaterialTheme.colorScheme
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
-        colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer)) {
+        colors=CardDefaults.cardColors(containerColor=colors.background)) {
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            if (session?.role == FamilyRole.PARENT) Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_pure_wifi_shield),null,Modifier.size(42.dp),tint=colors.secondary)
             }
-            Text(if(session?.role==FamilyRole.PARENT) "Acesso do responsável" else "Controle familiar",
+            if (session?.role == FamilyRole.PARENT) Text("Acesso do responsável",
                 style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             if(session?.role==FamilyRole.PARENT) {
                 Text(if(pinExists) "Informe seu PIN." else "Crie um PIN de seis dígitos.")
@@ -135,15 +135,8 @@ internal fun CommercialEntry(
                     }
                 }) {Text("Trocar conta")}
             } else {
-                Text("Responsável",style=MaterialTheme.typography.labelLarge)
-                Button(onClick={consentFor=FamilyRole.PARENT},
-                    enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
-                    shape=RoundedCornerShape(16.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color.White,
-                        contentColor=androidx.compose.ui.graphics.Color(0xff10233e))) {Text("Entrar com Google",fontWeight=FontWeight.Bold)}
-                Text("Celular do filho",style=MaterialTheme.typography.labelLarge)
-                PureActionButton("Vincular aparelho",R.drawable.ic_pure_chevron,trailingIcon=true,
-                    enabled=!busy,onClick={consentFor=FamilyRole.DEVICE})
+                FamilyChoices(!busy, onParent = { consentFor = FamilyRole.PARENT },
+                    onDevice = { consentFor = FamilyRole.DEVICE })
                 if(childConsent && qr==null)TextButton(enabled=!busy,onClick={
                     val clipboard=activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     val value=clipboard?.primaryClip?.takeIf{it.itemCount>0}?.getItemAt(0)?.text?.toString()
@@ -177,4 +170,32 @@ internal fun CommercialEntry(
             }) {Text("Aceito")}},
             dismissButton={TextButton(onClick={consentFor=null}) {Text("Cancelar")}})
     }
+}
+
+@Composable internal fun FamilyChoices(enabled: Boolean, onParent: () -> Unit, onDevice: () -> Unit) {
+    var privacy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Icon(painterResource(R.drawable.v2_family), null, Modifier.size(78.dp).padding(17.dp),
+                tint = MaterialTheme.colorScheme.primary)
+        }
+        Text("Cuide do Wi-Fi da família.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Para o responsável", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = onParent, enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+            Text("Continuar com Google", fontWeight = FontWeight.Bold)
+        }
+        Text("Para o celular da criança", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FilledTonalButton(onClick = onDevice, enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+            Icon(painterResource(R.drawable.v2_phone), null, Modifier.size(22.dp))
+            Text("Vincular este aparelho", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
+        }
+        TextButton({ privacy = true }) { Text("Privacidade e termos de uso") }
+    }
+    if (privacy) AlertDialog(onDismissRequest = { privacy = false },
+        title = { Text("Privacidade e termos") },
+        text = { Text("Os documentos completos ainda não estão disponíveis. Consulte as condições de acesso antes de aceitar.") },
+        confirmButton = { TextButton({ privacy = false }) { Text("Fechar") } })
 }

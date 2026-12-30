@@ -1,0 +1,280 @@
+package br.com.edson.wifilimit.staging
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import br.com.edson.wifilimit.R
+import br.com.edson.wifilimit.domain.WeeklySchedule
+import br.com.edson.wifilimit.ui.theme.LocalPureNeon
+import java.util.Locale
+
+internal enum class SupportPage(val title: String, val icon: Int) {
+    ACCOUNT("Conta", R.drawable.v1_icon_account),
+    PIN("Alterar PIN", R.drawable.v1_icon_lock),
+    PERMISSIONS("Permissões", R.drawable.v1_icon_permission),
+    PRIVACY("Privacidade", R.drawable.v1_icon_shield),
+    HELP("Ajuda", R.drawable.v1_icon_question),
+    PRO("WiFi Limit PRO", R.drawable.v1_crown),
+    SPEED("Velocidade", R.drawable.v1_icon_wifi)
+}
+
+private val c @Composable get() = MaterialTheme.colorScheme
+private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
+
+@Composable private fun Hint(text: String, centered: Boolean = false) {
+    Text(text, Modifier.fillMaxWidth(), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp,
+        textAlign = if (centered) TextAlign.Center else TextAlign.Start)
+}
+
+@Composable private fun Symbol(icon: Int, destructive: Boolean = false) {
+    Icon(painterResource(icon), null, Modifier.size(44.dp)
+        .background(if (destructive) c.errorContainer else tonal, RoundedCornerShape(14.dp)).padding(10.dp),
+        tint = if (destructive) c.error else c.primary)
+}
+
+@Composable private fun Panel(content: @Composable RowScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = DesignV1.shape, color = c.surfaceContainer,
+        contentColor = c.onSurface, border = BorderStroke(1.dp, c.outlineVariant)) {
+        Row(Modifier.heightIn(min = 68.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+@Composable private fun Info(icon: Int, title: String, detail: String, destructive: Boolean = false) {
+    Panel {
+        Symbol(icon, destructive)
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, color = if (destructive) c.error else c.onSurface)
+            Hint(detail)
+        }
+    }
+}
+
+@Composable internal fun AccountPage(parent: Boolean, canExit: Boolean, open: () -> Unit, logout: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Info(R.drawable.v1_icon_account, if (parent) "Responsável" else "Família",
+        if (parent) "Sessão familiar aberta neste aparelho" else "Acesse a área familiar para gerenciar perfis.")
+    FamilyButton(if (parent) "Abrir Família" else "Acessar Família", true, open)
+    if (parent) {
+        Button({ confirm = true }, enabled = canExit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = c.errorContainer, contentColor = c.error)) {
+            Icon(painterResource(R.drawable.v3_logout), null, Modifier.size(20.dp))
+            Text("Sair da conta", Modifier.padding(start = 8.dp))
+        }
+        if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Sair da conta?") },
+            text = { Text("Encerra o acesso familiar neste aparelho. O login do roteador é separado.") },
+            confirmButton = { TextButton({ confirm = false; logout() }, enabled = canExit) { Text("Sair") } },
+            dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } })
+    }
+}
+
+@Composable internal fun PinPage() {
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(painterResource(R.drawable.v1_icon_lock), null, Modifier.size(48.dp), tint = c.primary)
+        Hint("A alteração do PIN ainda não está disponível nesta versão.", true)
+        // Read-only illustrations. Never collect or retain a PIN on this screen.
+        for (label in listOf("PIN atual", "Novo PIN")) {
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { disabled() }) {
+                Text(label, fontWeight = FontWeight.Bold)
+                Text("Indisponível", Modifier.padding(top = 6.dp).fillMaxWidth()
+                    .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)).padding(14.dp),
+                    color = c.onSurfaceVariant)
+            }
+        }
+        FamilyButton("Salvar PIN", false) {}
+    }
+}
+
+@Composable internal fun PermissionsPage() {
+    val context = LocalContext.current
+    val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    Text("Neste aparelho", fontWeight = FontWeight.Bold)
+    Info(R.drawable.v1_icon_shield, "Controle de Wi-Fi", "A autorização de VPN é solicitada no aparelho supervisionado.")
+    Info(R.drawable.v3_bell, "Notificações", if (notifications) "Permitidas pelo Android" else "Desativadas no Android")
+    Info(R.drawable.v3_camera, "Câmera", "O leitor do Google Play Services usa a câmera ao ler um QR Code.")
+}
+
+@Composable internal fun PrivacyPage() {
+    Info(R.drawable.v1_icon_shield, "Política de privacidade", "Documento indisponível nesta versão.")
+    Info(R.drawable.v3_doc, "Termos de uso", "Documento indisponível nesta versão.")
+    Info(R.drawable.v3_trash, "Excluir conta", "Exclusão indisponível. Sair da conta não exclui os perfis.", true)
+}
+
+@Composable internal fun HelpPage() {
+    var expanded by remember { mutableIntStateOf(0) }
+    listOf(
+        "Como bloquear um dispositivo?" to "Em Meu Wi-Fi, entre no roteador compatível e ative a chave da regra. Confira o estado após a atualização.",
+        "Como vincular um aparelho?" to "Em Família, abra o perfil e gere um QR Code. Leia no outro aparelho e confirme o vínculo. Depois associe o perfil em Configurar aparelho.",
+        "Como definir o limite diário?" to "Em Limite diário, escolha um aparelho vinculado, ajuste o tempo e salve. Aguarde a confirmação do aparelho.",
+        "Roteador não compatível?" to "Use o painel do fabricante. O controle familiar funciona separadamente nos aparelhos vinculados.",
+        "Como recuperar o acesso?" to "Para a senha do roteador, consulte o administrador da rede. Para a conta Google, use a recuperação do Google."
+    ).forEachIndexed { index, (question, answer) ->
+        val open = index == expanded
+        Surface(shape = DesignV1.shape, color = c.surfaceContainer, contentColor = c.onSurface,
+            border = BorderStroke(1.dp, c.outlineVariant)) {
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = if (open) -1 else index }
+                .semantics { stateDescription = if (open) "Expandido" else "Recolhido" }.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(question, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Icon(painterResource(if (open) R.drawable.v2_minus else R.drawable.v2_plus), null,
+                        Modifier.size(20.dp), tint = c.primary)
+                }
+                if (open) { Spacer(Modifier.height(10.dp)); Hint(answer) }
+            }
+        }
+    }
+}
+
+@Composable internal fun ProPage(active: Boolean = false) {
+    Column(Modifier.fillMaxWidth().background(DesignV1.petrol, DesignV1.shape).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painterResource(R.drawable.v1_crown), null, Modifier.size(96.dp))
+        Text(if (active) "PRO ativo" else "R$ 19,90", color = DesignV1.gold,
+            fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+        Text(if (active) "Benefícios liberados" else "Preço proposto · Compra única", color = Color(0xFFB4C8D2))
+    }
+    Text(if (active) "Seus benefícios" else "Recursos previstos", fontWeight = FontWeight.Bold)
+    Info(R.drawable.v2_family, "Família", "Mais perfis familiares")
+    Info(R.drawable.v1_icon_wifi, "Meu Wi-Fi", "Mais aparelhos gerenciados")
+    Info(R.drawable.v3_clock, "Agendamentos", "Vários horários de bloqueio")
+    if (!active) {
+        Button({}, enabled = false, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = DesignV1.petrol, disabledContentColor = DesignV1.gold)) {
+            Text("Comprar PRO · Indisponível")
+        }
+        Hint("A compra e a restauração ainda não estão disponíveis.", true)
+    }
+}
+
+internal data class SpeedReading(val download: Double, val upload: Double, val ping: Int)
+
+@Composable internal fun SpeedPage(connection: String, reading: SpeedReading? = null) {
+    fun metric(value: Double?) = value?.let { String.format(Locale.forLanguageTag("pt-BR"), "%.1f", it) } ?: "—"
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Symbol(R.drawable.v1_icon_wifi)
+        Text(connection, fontWeight = FontWeight.Bold)
+    }
+    Hint("Download", true)
+    val track = if (LocalPureNeon.current.dark) Color(0xFF283848) else Color(0xFFCDDAE8)
+    val accent = c.primary
+    Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(222.dp)) {
+            val radius = 6.dp.toPx()
+            val stroke = Stroke(radius * 2, cap = StrokeCap.Round)
+            val rect = Size(size.width - radius * 2, size.height - radius * 2)
+            drawArc(track, 135f, 270f, false, Offset(radius, radius), rect, style = stroke)
+            if (reading != null) drawArc(accent, 135f, (reading.download / 500).coerceIn(0.0, 1.0).toFloat() * 270f,
+                false, Offset(radius, radius), rect, style = stroke)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(metric(reading?.download), fontSize = 42.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold)
+            Text("Mbps", color = c.onSurfaceVariant)
+        }
+        Row(Modifier.align(Alignment.BottomCenter).width(178.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("0", color = c.onSurfaceVariant); Text("500", color = c.onSurfaceVariant)
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(Triple("Upload",metric(reading?.upload),"Mbps"), Triple("Ping",reading?.ping?.toString() ?: "—","ms"))
+            .forEach { (title, value, unit) ->
+                Box(Modifier.weight(1f)) {
+                    Panel {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(if (unit == "ms") R.drawable.v3_latency else R.drawable.v3_upload_speed),
+                                    null, Modifier.size(20.dp), tint = c.primary)
+                                Text(title, Modifier.padding(start = 8.dp))
+                            }
+                            Text(value, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 36.sp)
+                            Hint(unit, true)
+                        }
+                    }
+                }
+            }
+    }
+    FamilyButton(if (reading == null) "Iniciar teste" else "Testar novamente", false) {}
+    Hint(if (reading == null) "Medição indisponível nesta versão." else "Resultado ilustrativo", true)
+}
+
+@Composable internal fun SchedulePage(name: String) {
+    val context = LocalContext.current
+    var timed by remember { mutableStateOf(false) }
+    var start by remember { mutableIntStateOf(WeeklySchedule().startMinute) }
+    var end by remember { mutableIntStateOf(WeeklySchedule().endMinute) }
+    var days by remember { mutableIntStateOf(0) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Symbol(R.drawable.v1_icon_wifi)
+        Text(name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+    }
+    Hint("Rascunho local. Para aplicar horários, use Gerenciar bloqueios no painel do roteador.")
+    Text("Bloqueio", fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
+        listOf("Sempre","Por horário").forEachIndexed { index, label ->
+            val chosen = timed == (index == 1)
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (chosen) tonal else Color.Transparent)
+                .clickable(role = Role.RadioButton) { timed = index == 1 }
+                .semantics { selected = chosen }, contentAlignment = Alignment.Center) { Text(label) }
+        }
+    }
+    if (timed) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf("De", "Até").forEachIndexed { i, title ->
+                val minute = if (i == 0) start else end
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainer)
+                        .clickable(role = Role.Button) {
+                            TimePickerDialog(context, { _, h, m ->
+                                if (i == 0) start = h * 60 + m else end = h * 60 + m
+                            }, minute / 60, minute % 60, true).show()
+                        }.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(WeeklySchedule.formatTime(minute), fontWeight = FontWeight.Bold)
+                        Icon(painterResource(R.drawable.v3_clock), null, Modifier.size(20.dp), tint = c.primary)
+                    }
+                }
+            }
+        }
+        Text("Dias da semana", fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            listOf("Seg","Ter","Qua","Qui","Sex","Sáb","Dom").forEachIndexed { i, label ->
+                val bit = 1 shl i
+                val on = days and bit != 0
+                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) tonal else c.surfaceContainer)
+                    .border(1.dp, if (on) c.primary else c.outlineVariant, RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Checkbox) { days = days xor bit }
+                    .semantics { selected = on }, contentAlignment = Alignment.Center) {
+                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (end < start) Hint("Termina no dia seguinte.", true)
+        if (end == start) Hint("Escolha horários diferentes.", true)
+        if (days == 0) Hint("Selecione pelo menos um dia.", true)
+    }
+    FamilyButton("Salvar bloqueio", false) {}
+    Hint("Gravação indisponível. O rascunho será descartado ao sair.", true)
+}

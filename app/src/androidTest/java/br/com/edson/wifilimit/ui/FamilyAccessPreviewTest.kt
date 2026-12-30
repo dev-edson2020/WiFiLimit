@@ -35,7 +35,7 @@ class FamilyAccessPreviewTest {
         val launcher=requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
             compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
-            compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
+            compose.onNodeWithText("PRO").assertHasClickAction()
             compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
             scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
 

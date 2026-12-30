@@ -52,7 +52,7 @@ class FamilyAccessTest {
             }
             protected(true)
             compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
-            compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
+            compose.onNodeWithText("PRO").assertHasClickAction()
             compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
             scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
 
@@ -63,7 +63,7 @@ class FamilyAccessTest {
                 val second=compose.onNode(hasText("Família") and hasClickAction())
                 first.performScrollTo().assertIsEnabled().assertIsDisplayed()
                 second.performScrollTo().assertIsEnabled().assertIsDisplayed()
-                compose.onNodeWithText("Velocidade").assertIsNotEnabled()
+                compose.onNodeWithText("Velocidade").assertHasClickAction()
                 val a=first.getUnclippedBoundsInRoot()
                 val b=second.getUnclippedBoundsInRoot()
                 assertTrue(a.right.value-a.left.value > b.right.value-b.left.value)
@@ -79,7 +79,7 @@ class FamilyAccessTest {
                 if (dark) theme.assertIsOff() else theme.assertIsOn()
                 theme.performClick()
                 if (dark) theme.assertIsOn() else theme.assertIsOff()
-                compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
+                compose.onNodeWithText("PRO").assertHasClickAction()
                 scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
             }
             fun openAccess() {

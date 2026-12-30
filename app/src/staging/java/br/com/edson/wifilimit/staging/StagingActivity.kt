@@ -317,13 +317,17 @@ class StagingActivity : ComponentActivity() {
             lastRefresh = null; notice = "Sessão encerrada."
         }
         var settings by remember(entryMode) { mutableStateOf(false) }
-        BackHandler(enabled = settings) { settings = false }
+        var support by remember(entryMode, role) { mutableStateOf<SupportPage?>(null) }
+        BackHandler(enabled = settings || support != null) {
+            if (support != null) support = null else settings = false
+        }
         val choosing = role != FamilyRole.DEVICE && entryMode == EntryMode.CHOOSE
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
-            Column(Modifier.fillMaxSize().verticalScroll(key(entryMode, settings, page, detailId, profileId) { rememberScrollState() }).padding(if (entryMode == EntryMode.FAMILY && role == null) 18.dp else 16.dp),
+            Column(Modifier.fillMaxSize().verticalScroll(key(entryMode, settings, support, page, detailId, profileId) { rememberScrollState() }).padding(if (entryMode == EntryMode.FAMILY && role == null) 18.dp else 16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
             when {
+                choosing && support != null -> V1Header(requireNotNull(support).title, dark)
                 choosing && settings -> V1Header("Ajustes", dark)
                 choosing -> V1Header("WiFi Limit", dark, toggleTheme)
                 entryMode == EntryMode.ROUTER -> V1Header("Meu Wi-Fi", dark, toggleTheme)
@@ -332,7 +336,7 @@ class StagingActivity : ComponentActivity() {
                     LabHeader(dark, toggleTheme, actionLabel = "Sair", actionEnabled = canExit, action = { logout() })
                 role == FamilyRole.DEVICE ->
                     V1Header(if (links.isEmpty() && !monitor.running && !monitor.pending) "Vincular aparelho" else "Meu tempo", dark, toggleTheme)
-                else -> LabHeader(dark, toggleTheme)
+                else -> V1Header("Família", dark, toggleTheme)
             }
             if (role == null && entryMode == EntryMode.FAMILY)
                 Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -347,16 +351,30 @@ class StagingActivity : ComponentActivity() {
                     entryMode = EntryMode.FAMILY
                 }
                 val openFamily: () -> Unit = { openPage(FamilyPage.PEOPLE) }
-                if (settings) V1Settings(dark, toggleTheme, openFamily)
-                else V1Home(router = {
-                    gateway = NetworkReader.read(this@StagingActivity).routerAddress
-                    routerNotice = null
-                    routerOrigin = entryMode
-                    entryMode = EntryMode.ROUTER
-                }, limits = { openPage(FamilyPage.LIMITS) }, family = openFamily, settings = { settings = true })
-                if (!settings || role != null || commercialOrigin != null) Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                when (support) {
+                    SupportPage.ACCOUNT -> AccountPage(role == FamilyRole.PARENT, canExit, openFamily) {
+                        if (canExit) { support = null; logout() }
+                    }
+                    SupportPage.PIN -> PinPage()
+                    SupportPage.PERMISSIONS -> PermissionsPage()
+                    SupportPage.PRIVACY -> PrivacyPage()
+                    SupportPage.HELP -> HelpPage()
+                    SupportPage.PRO -> ProPage()
+                    SupportPage.SPEED -> SpeedPage(remember(support) {
+                        NetworkReader.read(this@StagingActivity).description
+                    })
+                    null -> if (settings) V1Settings(dark, toggleTheme, role == FamilyRole.PARENT) { support = it }
+                    else V1Home(router = {
+                        gateway = NetworkReader.read(this@StagingActivity).routerAddress
+                        routerNotice = null
+                        routerOrigin = entryMode
+                        entryMode = EntryMode.ROUTER
+                    }, limits = { openPage(FamilyPage.LIMITS) }, family = openFamily, settings = { settings = true },
+                        speed = { support = SupportPage.SPEED })
+                }
+                if (support == null && (!settings || role != null || commercialOrigin != null)) Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
-                if (settings && role == null && commercialOrigin == null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
+                if (support == null && settings && role == null && commercialOrigin == null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
                     colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
@@ -445,17 +463,17 @@ class StagingActivity : ComponentActivity() {
                 val colors=MaterialTheme.colorScheme
                 Box(Modifier.fillMaxWidth().heightIn(min=loginViewport),contentAlignment=Alignment.Center) {
                     Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(20.dp),
-                        colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer)) {
+                        colors=CardDefaults.cardColors(containerColor=colors.background)) {
                         Column(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=24.dp,bottom=20.dp),
                             verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
                                 verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(colors.primaryContainer),
                                     contentAlignment=Alignment.Center) {
-                                    Icon(painterResource(R.drawable.ic_pure_wifi_shield),null,Modifier.size(34.dp),tint=colors.secondary)
+                                    Icon(painterResource(R.drawable.v2_family),null,Modifier.size(34.dp),tint=colors.secondary)
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text("Controle familiar",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,
+                                Text("Cuide do Wi-Fi da família.",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,
                                     textAlign=TextAlign.Center)
                                 Text("Acesso de teste",style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant,
                                     textAlign=TextAlign.Center)
@@ -560,6 +578,7 @@ class StagingActivity : ComponentActivity() {
                                 }
                                 LimitPage(device, children.firstOrNull { it.id == device.childId }?.name ?: "Sem perfil",
                                     FamilyPresentation.card(device, now, fresh), canEdit,
+                                    distinguish = device.childId == null || links.count { it.childId == device.childId } > 1,
                                     pause = { paused -> policy?.let { publish(it.limitMinutes, paused) } },
                                     save = { publish(it, policy?.manualPause ?: false) },
                                     manage = { selectedChild = device.childId; editLink = device.id })

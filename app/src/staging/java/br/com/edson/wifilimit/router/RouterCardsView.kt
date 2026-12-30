@@ -2,6 +2,14 @@ package br.com.edson.wifilimit.router
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import br.com.edson.wifilimit.staging.SchedulePage
+import br.com.edson.wifilimit.staging.V1Header
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +76,19 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             val colors = MaterialTheme.colorScheme
             val pure = LocalPureNeon.current
             val togglePalette = DesignV1.toggle(dark)
+            var draft by remember(rows, current, pendingRef) { mutableStateOf<RuleCard?>(null) }
+            draft?.let { item ->
+                Dialog(onDismissRequest = { draft = null }, properties = DialogProperties(
+                    usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+                    Surface(Modifier.fillMaxSize(), color = colors.background) {
+                        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+                            .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            V1Header("Agendamento", dark)
+                            SchedulePage(item.name)
+                        }
+                    }
+                }
+            }
             Column(Modifier.fillMaxWidth().background(colors.background).padding(vertical = 4.dp).testTag("router_cards_list"),
                 verticalArrangement = Arrangement.spacedBy(DesignV1.list)) {
                 if (rows.isEmpty() && current) {
@@ -125,7 +146,11 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                         tint = iconTint, modifier = Modifier.size(30.dp)
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val openSchedule = if (current && pendingRef == null && row.editable)
+                                    Modifier.clickable(onClickLabel = "Abrir agendamento") { draft = row }
+                                else Modifier
+                                Column(Modifier.weight(1f).then(openSchedule).heightIn(min = 48.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                                     Text(row.name, color = colors.onSurface, fontSize = 16.sp, lineHeight = 22.sp,
                                         letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
                                     Text(label, color = tint, fontSize = 13.sp, lineHeight = 18.sp,

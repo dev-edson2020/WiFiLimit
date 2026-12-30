@@ -150,6 +150,14 @@ class FamilyJourneyTest {
                             save("child-" + (if (blocked) "blocked" else "available") + "-$theme")
                         }
                     } else {
+                        tap("Ajustes")
+                        tap("Conta")
+                        ready("Responsável")
+                        save("account-parent-$theme")
+                        ui.onNodeWithText("Sair da conta").assertIsEnabled().performClick()
+                        tap("Cancelar")
+                        back()
+                        back()
                         tap("Limite diário")
                         ready("Lara")
                         save("limits-$theme")
@@ -183,7 +191,7 @@ class FamilyJourneyTest {
                         ui.onNodeWithTag("profile_name").performTextReplacement("Lara M")
                         tap("Salvar")
                         ready("Lara M")
-                        tap("Android · " + links.first().takeLast(6))
+                        tap("Aparelho")
                         ui.onNodeWithContentDescription("Aumentar limite").performClick()
                         tap("Salvar limite")
                         ready("Aguardando confirmação")

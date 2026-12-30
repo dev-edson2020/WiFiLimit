@@ -37,7 +37,8 @@ internal enum class FamilyPage(val title: String) {
 private val colors @Composable get() = MaterialTheme.colorScheme
 private val dark @Composable get() = LocalPureNeon.current.dark
 private fun count(n: Int) = if (n == 1) "1 aparelho" else "$n aparelhos"
-private fun LinkedDevice.label() = "Android · " + id.toString().takeLast(6)
+private fun LinkedDevice.label(distinguish: Boolean) =
+    if (distinguish) "Aparelho · " + id.toString().takeLast(6) else "Aparelho"
 private val FamilyCardState.fraction: Float?
     get() = remainingSeconds?.let { left -> limitMinutes?.let { left / (60f * it) } }
 
@@ -113,7 +114,7 @@ private val FamilyCardState.fraction: Float?
                 FamilyPercentRing(state.fraction, 54.dp, 5.dp)
                 Column(Modifier.weight(1f)) {
                     Name(name ?: "Sem perfil")
-                    Caption(device.label())
+                    Caption(device.label(name == null || devices.count { it.device.childId == device.childId } > 1))
                     val left = state.remainingSeconds
                     if (left == null) Caption(state.label)
                     else {
@@ -153,7 +154,7 @@ private val FamilyCardState.fraction: Float?
         Line({ showLimit(it.device) }) {
             Glyph(R.drawable.v2_phone)
             Column(Modifier.weight(1f)) {
-                Name(it.device.label())
+                Name(it.device.label(person.devices.size > 1))
                 Caption(state.label)
             }
         }
@@ -219,7 +220,7 @@ private val FamilyCardState.fraction: Float?
 }
 
 @Composable internal fun LimitPage(
-    device: LinkedDevice, name: String, state: FamilyCardState, enabled: Boolean,
+    device: LinkedDevice, name: String, state: FamilyCardState, enabled: Boolean, distinguish: Boolean,
     pause: (Boolean) -> Unit, save: (Int) -> Unit, manage: () -> Unit
 ) {
     val policy = device.policy
@@ -229,7 +230,7 @@ private val FamilyCardState.fraction: Float?
     val blocked = left != null && device.report?.status == DeviceStatus.BLOCKED
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(R.drawable.v2_phone)
-        Column(Modifier.weight(1f)) { Name(name); Caption(device.label()) }
+        Column(Modifier.weight(1f)) { Name(name); Caption(device.label(distinguish)) }
         Box(Modifier.widthIn(max = 130.dp)) { Caption(state.label, if (blocked) colors.error else colors.onSurfaceVariant) }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -243,12 +244,12 @@ private val FamilyCardState.fraction: Float?
     }
     Name("Limite por dia")
     Line {
-        IconButton(enabled = enabled && minutes > 1, onClick = { minutes = (minutes - 15).coerceAtLeast(1) }) {
+        IconButton(modifier = Modifier.background(DesignV1.tonal(dark), RoundedCornerShape(14.dp)), enabled = enabled && minutes > 1, onClick = { minutes = (minutes - 15).coerceAtLeast(1) }) {
             Glyph(R.drawable.v2_minus, "Diminuir limite")
         }
         Text(familyDuration(minutes.toLong()), Modifier.weight(1f), textAlign = TextAlign.Center,
             fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        IconButton(enabled = enabled && minutes < 1440, onClick = { minutes = (minutes + 15).coerceAtMost(1440) }) {
+        IconButton(modifier = Modifier.background(DesignV1.tonal(dark), RoundedCornerShape(14.dp)), enabled = enabled && minutes < 1440, onClick = { minutes = (minutes + 15).coerceAtMost(1440) }) {
             Glyph(R.drawable.v2_plus, "Aumentar limite")
         }
     }
