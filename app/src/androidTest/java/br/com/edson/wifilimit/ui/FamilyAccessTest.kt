@@ -164,7 +164,12 @@ class FamilyAccessTest {
             setRole.invoke(instance, FamilyRole.PARENT)
             val target = InstrumentationRegistry.getInstrumentation().targetContext
             val launcher = requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
-            ActivityScenario.launch<Activity>(launcher).use {
+            ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                compose.onNodeWithText("Meu Wi-Fi").assertIsDisplayed()
+                compose.onNodeWithText("Família").performScrollTo().performClick()
+                compose.onNodeWithText("Minha família").assertIsDisplayed()
+                scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                compose.onNodeWithText("Limite diário").performScrollTo().performClick()
                 compose.waitUntil(10_000) {
                     runCatching { compose.onAllNodesWithText("4 aparelhos vinculados").fetchSemanticsNodes().size == 1 }
                         .getOrDefault(false)

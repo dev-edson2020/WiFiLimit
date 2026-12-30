@@ -51,6 +51,10 @@ class FamilyAccessPreviewTest {
             fun capture(theme: String) {
                 compose.onNodeWithText("Meu Wi-Fi").assertIsDisplayed()
                 save("home-$theme.png")
+                compose.onNodeWithText("Meu Wi-Fi").performClick()
+                compose.onNodeWithTag("router_entry_card").assertIsDisplayed()
+                save("wifi-$theme.png")
+                scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
                 compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
                 compose.onNodeWithText("Tema escuro").assertIsDisplayed()
                 save("settings-$theme.png")

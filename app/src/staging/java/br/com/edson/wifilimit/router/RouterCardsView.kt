@@ -17,7 +17,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.R
@@ -77,10 +76,6 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Text("Nenhuma regra cadastrada. Use Gerenciar bloqueios para adicionar um aparelho.",
                             Modifier.padding(18.dp), color = colors.onSurfaceVariant)
                     }
-                }
-                if (current && rows.any { it.editable }) {
-                    Text("Use a chave para ativar ou desativar uma regra de bloqueio.",
-                        color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 rows.forEachIndexed { index, row ->
                     key(row.ref.ifEmpty { "row-$index" }) {
@@ -146,9 +141,6 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         }
                     }
                 }
-                if (rows.isNotEmpty()) Text("O bloqueio segue os horários do roteador.",
-                    modifier = Modifier.fillMaxWidth(), color = colors.onSurfaceVariant,
-                    fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp, textAlign = TextAlign.Center)
             }
         }
     }

@@ -112,7 +112,7 @@ class StagingActivity : ComponentActivity() {
     @Composable
     private fun LabScreen(dark: Boolean, toggleTheme: () -> Unit) {
         var role by remember { mutableStateOf(LabIdentity.role) }
-        var entryMode by remember { mutableStateOf(if (LabIdentity.role == null) EntryMode.CHOOSE else EntryMode.FAMILY) }
+        var entryMode by remember { mutableStateOf(if (role == FamilyRole.DEVICE) EntryMode.FAMILY else EntryMode.CHOOSE) }
         var gateway by remember { mutableStateOf<String?>(null) }
         var routerNotice by remember { mutableStateOf<String?>(null) }
         // Laboratory-only, deliberate opt-in. Never persist or mirror family secrets.
@@ -143,10 +143,11 @@ class StagingActivity : ComponentActivity() {
             if(canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
-        BackHandler(enabled = (role == null && entryMode != EntryMode.CHOOSE) || (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER)) {
+        var routerOrigin by remember { mutableStateOf(EntryMode.CHOOSE) }
+        BackHandler(enabled = role != FamilyRole.DEVICE && entryMode != EntryMode.CHOOSE) {
             if (!busy) {
                 if (role==null) { token=""; tokenFocused=false; consent=false; testDataDialog=false }
-                entryMode = if (role == FamilyRole.PARENT) EntryMode.FAMILY else EntryMode.CHOOSE
+                entryMode = if (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER) routerOrigin else EntryMode.CHOOSE
             }
         }
         var notice by remember { mutableStateOf("Ambiente fechado: use apenas dados fictícios.") }
@@ -288,7 +289,7 @@ class StagingActivity : ComponentActivity() {
         }
         var settings by remember(entryMode) { mutableStateOf(false) }
         BackHandler(enabled = settings) { settings = false }
-        val choosing = role == null && entryMode == EntryMode.CHOOSE
+        val choosing = role != FamilyRole.DEVICE && entryMode == EntryMode.CHOOSE
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
             Column(Modifier.fillMaxSize().verticalScroll(key(entryMode, settings) { rememberScrollState() }).padding(if (entryMode == EntryMode.FAMILY) 18.dp else 16.dp),
@@ -315,11 +316,12 @@ class StagingActivity : ComponentActivity() {
                 else V1Home(router = {
                     gateway = NetworkReader.read(this@StagingActivity).routerAddress
                     routerNotice = null
+                    routerOrigin = entryMode
                     entryMode = EntryMode.ROUTER
                 }, family = openFamily, settings = { settings = true })
                 Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
-                if(settings && commercialOrigin==null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
+                if(settings && role==null && commercialOrigin==null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
                     colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),
@@ -393,7 +395,9 @@ class StagingActivity : ComponentActivity() {
                                     LabIdentity.commercialSession?.takeIf {it.valid()}?.tokenForServer()
                                 }
                                 LabIdentity.role=session.role
+                                if (session.role == FamilyRole.PARENT) entryMode = EntryMode.CHOOSE
                                 role=session.role
+                                if (session.role == FamilyRole.PARENT) entryMode = EntryMode.CHOOSE
                                 claimPending=session.pendingParentApproval
                                 notice="Acesso confirmado."
                                 api { refresh() }
@@ -457,7 +461,9 @@ class StagingActivity : ComponentActivity() {
                                         val client=FamilyClient(HttpsFamilyTransport(origin)){ supplied }
                                         val verified=withContext(Dispatchers.IO){ client.register(true) }
                                         LabIdentity.client=client; LabIdentity.role=verified
-                                        role=verified; notice="Acesso confirmado."
+                                        role=verified
+                                        if (verified == FamilyRole.PARENT) entryMode = EntryMode.CHOOSE
+                                        notice="Acesso confirmado."
                                         refresh()
                                     }
                                 })
@@ -587,6 +593,7 @@ class StagingActivity : ComponentActivity() {
                         colors = ButtonDefaults.textButtonColors(contentColor = colors.secondary), onClick = {
                             gateway = NetworkReader.read(this@StagingActivity).routerAddress
                             routerNotice = null
+                            routerOrigin = entryMode
                             entryMode = EntryMode.ROUTER
                         }) {
                         Text("Meu Wi-Fi", style = MaterialTheme.typography.bodyLarge)
