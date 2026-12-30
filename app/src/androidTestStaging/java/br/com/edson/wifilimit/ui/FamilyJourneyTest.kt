@@ -1,0 +1,201 @@
+package br.com.edson.wifilimit.ui
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import br.com.edson.wifilimit.BuildConfig
+import br.com.edson.wifilimit.domain.DailyQuota
+import br.com.edson.wifilimit.family.*
+import br.com.edson.wifilimit.staging.ChildTime
+import br.com.edson.wifilimit.staging.V1Header
+import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FamilyJourneyTest {
+    @get:Rule val ui = createEmptyComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val identity = Class.forName("br.com.edson.wifilimit.staging.LabIdentity")
+    private val instance = identity.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)
+    private fun clear() = identity.getDeclaredMethod("clear").apply { isAccessible = true }.invoke(instance)
+    private fun tap(label: String) = ui.onNodeWithText(label).performClick()
+    private fun ready(label: String) {
+        ui.waitUntil(10000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().size == 1 }
+    }
+    private fun save(name: String, dialog: Boolean = false) {
+        ui.waitForIdle()
+        android.os.SystemClock.sleep(400)
+        val node = if (dialog) ui.onNodeWithTag("family_modal", useUnmergedTree = true) else ui.onRoot()
+        val bitmap = node.captureToImage().asAndroidBitmap()
+        File(context.filesDir, "$name.png").outputStream().use {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun syntheticJourneys() {
+        assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
+        val prefs = context.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
+        val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        for (dark in listOf(true, false)) for (role in listOf(FamilyRole.PARENT, FamilyRole.DEVICE)) {
+            val theme = if (dark) "dark" else "light"
+            val names = mutableListOf("Lara", "Lucas", "Sofia")
+            val ids = List(4) { UUID.nameUUIDFromBytes("person$it".toByteArray()).toString() }
+            val links = List(3) { UUID.nameUUIDFromBytes("device$it".toByteArray()).toString() }
+            val submitted = AtomicReference<JSONObject?>()
+            val transport = FamilyTransport { path, _, body ->
+                val response = when (path) {
+                    "/v1/children" -> JSONObject().put("children", JSONArray().apply {
+                        names.forEachIndexed { i, n -> put(JSONObject().put("child_id", ids[i]).put("display_name", n)) }
+                    })
+                    "/v1/links" -> JSONObject().put("links", JSONArray().apply {
+                        if (role == FamilyRole.PARENT) links.forEachIndexed { i, id ->
+                            val waiting = submitted.get()?.optString("linkId") == id
+                            put(JSONObject().put("role","parent").put("link_id",id).put("child_id",ids[i])
+                                .put("revision",if (waiting) "2" else "1").put("applied_revision","1")
+                                .put("limit_minutes", if (waiting) 135 else 120)
+                                .put("schedule_enabled",false).put("day_mask",127)
+                                .put("start_minute",1320).put("end_minute",420).put("manual_pause",i==1)
+                                .put("used_seconds",listOf(2520,2520,7200)[i])
+                                .put("status",if (i==0) "counting" else "blocked")
+                                .put("reported_at",Instant.now().minusSeconds(1).toString()))
+                        }
+                    })
+                    "/v1/children/create" -> {
+                        names.add(JSONObject(requireNotNull(body)).getString("displayName"))
+                        JSONObject().put("childId", ids.last()).put("displayName", names.last())
+                    }
+                    "/v1/children/rename" -> {
+                        val edit = JSONObject(requireNotNull(body))
+                        names[ids.indexOf(edit.getString("childId"))] = edit.getString("displayName")
+                        JSONObject().put("updated", true)
+                    }
+                    "/v1/pairing/invite" -> JSONObject().put("inviteId", UUID.randomUUID().toString())
+                        .put("token","Q".repeat(32)).put("expiresInSeconds",300)
+                    "/v1/policy" -> {
+                        submitted.set(JSONObject(requireNotNull(body)))
+                        JSONObject().put("status","pending_device_confirmation").put("revision","2")
+                    }
+                    else -> error("Unexpected fixture endpoint")
+                }
+                FamilyResponse(200, response.toString())
+            }
+            clear()
+            try {
+                prefs.edit().putBoolean("dark", dark).commit()
+                identity.getDeclaredMethod("setClient", FamilyClient::class.java).apply { isAccessible = true }
+                    .invoke(instance, FamilyClient(transport) { "fixture-only" })
+                identity.getDeclaredMethod("setRole", FamilyRole::class.java).apply { isAccessible = true }.invoke(instance, role)
+                ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                    fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                    if (role == FamilyRole.DEVICE) {
+                        ready("Ler QR Code")
+                        ui.onNodeWithText("Vincular").assertIsNotEnabled()
+                        ui.onNodeWithText("Família").assertDoesNotExist()
+                        save("pair-child-$theme")
+                        // Exercise the actual presentation separately. No service, VPN or policy is started.
+                        for (blocked in listOf(false,true)) {
+                            scenario.onActivity { activity ->
+                                (activity as ComponentActivity).setContent {
+                                    WiFiLimitTheme(dark) {
+                                        Surface(Modifier.fillMaxSize()) {
+                                            Column(Modifier.safeDrawingPadding().padding(16.dp)) {
+                                                V1Header("Meu tempo", dark)
+                                                ChildTime(DailyQuota(LocalDate.now(),120,if (blocked) 7200000L else 2520000L),
+                                                    blocked, if (blocked) "Wi-Fi bloqueado" else "Wi-Fi livre")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            ready(if (blocked) "Wi-Fi bloqueado" else "Wi-Fi livre")
+                            ui.onNodeWithText(if (blocked) "0%" else "65%", useUnmergedTree = true).assertExists()
+                            ui.onNodeWithText("Salvar limite").assertDoesNotExist()
+                            ui.onNodeWithText("Pausar Wi-Fi").assertDoesNotExist()
+                            save("child-" + (if (blocked) "blocked" else "available") + "-$theme")
+                        }
+                    } else {
+                        tap("Limite diário")
+                        ready("Lara")
+                        save("limits-$theme")
+                        tap("Lucas")
+                        ui.onNodeWithContentDescription("Pausar Wi-Fi de Lucas").assertIsOn()
+                        ui.onNodeWithText("65%", useUnmergedTree = true).assertExists()
+                        save("blocked-$theme")
+                        back()
+                        tap("Lara")
+                        ui.onNodeWithContentDescription("Pausar Wi-Fi de Lara").assertIsOff()
+                        save("available-$theme")
+                        tap("Tempo extra hoje")
+                        ui.onNodeWithText("Adicionar").assertIsNotEnabled()
+                        save("extra-$theme", true)
+                        tap("Fechar")
+                        back()
+                        back()
+                        tap("Família")
+                        ready("Lara")
+                        save("family-$theme")
+                        tap("+  Adicionar perfil")
+                        ui.onNodeWithTag("profile_name").performTextInput("Miguel")
+                        save("add-$theme", true)
+                        tap("Salvar")
+                        ready("Perfil")
+                        back()
+                        tap("Lara")
+                        save("profile-$theme")
+                        ui.onNodeWithContentDescription("Editar perfil").performClick()
+                        save("edit-$theme", true)
+                        ui.onNodeWithTag("profile_name").performTextReplacement("Lara M")
+                        tap("Salvar")
+                        ready("Lara M")
+                        tap("Android · " + links.first().takeLast(6))
+                        ui.onNodeWithContentDescription("Aumentar limite").performClick()
+                        tap("Salvar limite")
+                        ready("Aguardando confirmação")
+                        val policy = requireNotNull(submitted.get())
+                        assertEquals(links.first(), policy.getString("linkId"))
+                        assertEquals(135, policy.getInt("limitMinutes"))
+                        assertFalse(policy.getBoolean("manualPause"))
+                        back()
+                        tap("+  Vincular aparelho")
+                        save("pair-parent-$theme")
+                        tap("Gerar QR Code")
+                        ui.waitUntil(10000) {
+                            ui.onAllNodesWithContentDescription("QR Code do convite").fetchSemanticsNodes().size == 1
+                        }
+                        scenario.onActivity {
+                            assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                        }
+                        // Never capture or export an invitation, even from this synthetic transport.
+                    }
+                }
+            } finally {
+                clear()
+                prefs.edit().remove("dark").commit()
+            }
+        }
+    }
+}

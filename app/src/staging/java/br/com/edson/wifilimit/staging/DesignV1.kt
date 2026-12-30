@@ -91,10 +91,10 @@ private fun Tile(title: String, caption: String, art: Int, modifier: Modifier,
 }
 
 @Composable
-internal fun V1Home(router: () -> Unit, family: () -> Unit, settings: () -> Unit) {
+internal fun V1Home(router: () -> Unit, limits: () -> Unit, family: () -> Unit, settings: () -> Unit) {
     Tile("Meu Wi-Fi", "Dispositivos e bloqueios", R.drawable.v1_home_router, Modifier.fillMaxWidth(), true, router)
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DesignV1.grid)) {
-        Tile("Limite diário", "Via Família", R.drawable.v1_home_clock, Modifier.weight(1f).fillMaxHeight(), action = family)
+        Tile("Limite diário", "Tempo de internet", R.drawable.v1_home_clock, Modifier.weight(1f).fillMaxHeight(), action = limits)
         Tile("Família", "Em qualquer Wi-Fi", R.drawable.v1_home_family, Modifier.weight(1f).fillMaxHeight(), action = family)
     }
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DesignV1.grid)) {
