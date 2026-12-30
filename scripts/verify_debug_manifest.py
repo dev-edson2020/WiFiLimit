@@ -38,6 +38,8 @@ if args.staging:
         "android.permission.ACCESS_WIFI_STATE",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",  # legacy optional biometric API on Android 9
     })
 assert permissions <= allowed, "Unexpected packaged permissions: " + ", ".join(sorted(permissions - allowed))
 assert ("android.permission.INTERNET" in permissions) == args.staging, "Unexpected Internet permission"

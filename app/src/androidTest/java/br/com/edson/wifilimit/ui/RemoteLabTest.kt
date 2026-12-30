@@ -108,6 +108,33 @@ class RemoteLabTest {
         }
     }
 
+    @Test fun oneUseInviteQrContainsOnlyThePairingSecret() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        val id=java.util.UUID.fromString("12345678-1234-4123-a123-123456789abc")
+        val secret="Q".repeat(32)
+        val ticket=PairingTicket(id,secret,300)
+        val type=Class.forName("br.com.edson.wifilimit.staging.FamilyInviteQr")
+        val instance=type.getDeclaredField("INSTANCE").apply { isAccessible=true }.get(null)
+        val bitmap=type.getDeclaredMethod("render",PairingTicket::class.java).apply {isAccessible=true}
+            .invoke(instance,ticket) as android.graphics.Bitmap
+        val pixels=IntArray(bitmap.width*bitmap.height)
+        bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+        val sourceType=Class.forName("com.google.zxing.LuminanceSource")
+        val source=Class.forName("com.google.zxing.RGBLuminanceSource")
+            .getConstructor(Int::class.javaPrimitiveType!!,Int::class.javaPrimitiveType!!,IntArray::class.java)
+            .newInstance(bitmap.width,bitmap.height,pixels)
+        val binarizerType=Class.forName("com.google.zxing.Binarizer")
+        val binarizer=Class.forName("com.google.zxing.common.HybridBinarizer").getConstructor(sourceType).newInstance(source)
+        val bitmapType=Class.forName("com.google.zxing.BinaryBitmap")
+        val qr=bitmapType.getConstructor(binarizerType).newInstance(binarizer)
+        val reader=Class.forName("com.google.zxing.qrcode.QRCodeReader").getConstructor().newInstance()
+        val decoded=reader.javaClass.getMethod("decode",bitmapType).invoke(reader,qr)
+        val text=decoded.javaClass.getMethod("getText").invoke(decoded) as String
+        assertEquals("$id:$secret",text)
+        assertNotNull(PairingInput.parse(text))
+        bitmap.recycle()
+    }
+
     @Test fun routerFixtureExercisesRealWebViewAndScopedCleartext() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         val instrument = InstrumentationRegistry.getInstrumentation()

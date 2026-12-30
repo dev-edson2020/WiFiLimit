@@ -1,0 +1,180 @@
+package br.com.edson.wifilimit.staging
+
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import br.com.edson.wifilimit.R
+import br.com.edson.wifilimit.family.*
+import br.com.edson.wifilimit.security.PinResult
+import br.com.edson.wifilimit.ui.components.PureActionButton
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Commercial entry is used ONLY with a configured dedicated auth origin and Google client ID. */
+@Composable
+internal fun CommercialEntry(
+    activity:StagingActivity,
+    api:CommercialAuthClient,
+    google:CommercialGoogleSignIn,
+    vault:CommercialSessionVault,
+    gate:CommercialParentAccess,
+    onVerified:(CommercialFamilySession)->Unit
+) {
+    val scope=rememberCoroutineScope()
+    var session by remember { mutableStateOf(vault.read()) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    var consentFor by remember { mutableStateOf<FamilyRole?>(null) }
+    var qr by remember { mutableStateOf<PairingInput?>(null) }
+    var childConsent by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var pinExists by remember { mutableStateOf(gate.hasPin()) }
+    fun fail(message:String){notice=message;busy=false}
+    suspend fun accept(s:CommercialFamilySession) {
+        if(!withContext(Dispatchers.IO){vault.save(s)}) {
+            runCatching {withContext(Dispatchers.IO){api.logout(s)}}
+            fail("Não foi possível salvar o acesso. Tente novamente.")
+            return
+        }
+        session=s;pin="";repeat="";busy=false;notice=""
+        if(s.role==FamilyRole.DEVICE)onVerified(s)
+    }
+    fun startGoogle() {
+        if(busy)return
+        busy=true;notice=""
+        scope.launch {
+            try {accept(google.signIn(activity,true))}
+            catch(_:Exception){fail("Acesso Google não concluído. Tente novamente.")}
+        }
+    }
+    fun scan() {
+        if(busy)return
+        busy=true;notice="";childConsent=true
+        try {
+            val options=GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+            GmsBarcodeScanning.getClient(activity,options).startScan()
+                .addOnSuccessListener { result ->
+                    qr=result.rawValue?.let { PairingInput.parse(it) }
+                    if(qr==null)notice="QR Code inválido."
+                }
+                .addOnFailureListener {notice="Scanner indisponível. Use Colar convite."}
+                .addOnCanceledListener {notice="Leitura cancelada."}
+                .addOnCompleteListener {busy=false}
+        }catch(_:Exception){fail("Scanner indisponível. Use Colar convite.")}
+    }
+    fun unlock() {
+        val s=session?:return
+        if(busy||s.role!=FamilyRole.PARENT||!s.valid()){notice="Entre novamente.";return}
+        busy=true;notice=""
+        scope.launch {
+            if(!pinExists) {
+                val ok=withContext(Dispatchers.IO){gate.setup(pin,repeat)}
+                pin="";repeat="";busy=false
+                if(ok){pinExists=true;onVerified(s)}else notice="Confira o PIN de seis dígitos."
+            } else {
+                val result=withContext(Dispatchers.IO){gate.verify(pin)}
+                pin="";busy=false
+                when(result) {
+                    is PinResult.Success->onVerified(s)
+                    is PinResult.Locked->notice="Aguarde ${result.seconds} s."
+                    is PinResult.Incorrect->notice="PIN incorreto."
+                    PinResult.Unavailable->notice="PIN indisponível."
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        val saved=session
+        if(saved?.role==FamilyRole.DEVICE && saved.valid())onVerified(saved)
+    }
+    val colors=MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
+        colors=CardDefaults.cardColors(containerColor=colors.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_pure_wifi_shield),null,Modifier.size(42.dp),tint=colors.secondary)
+            }
+            Text(if(session?.role==FamilyRole.PARENT) "Acesso do responsável" else "Controle familiar",
+                style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            if(session?.role==FamilyRole.PARENT) {
+                Text(if(pinExists) "Informe seu PIN." else "Crie um PIN de seis dígitos.")
+                OutlinedTextField(pin,{pin=it.filter(Char::isDigit).take(6)},Modifier.fillMaxWidth(),
+                    label={Text("PIN")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
+                    visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy)
+                if(!pinExists)OutlinedTextField(repeat,{repeat=it.filter(Char::isDigit).take(6)},Modifier.fillMaxWidth(),
+                    label={Text("Confirme o PIN")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
+                    visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy)
+                PureActionButton(if(pinExists)"Entrar" else "Salvar PIN",icon=null,
+                    enabled=!busy&&pin.length==6&&(pinExists||repeat.length==6),onClick={unlock()})
+                if(pinExists)TextButton(enabled=!busy,onClick={
+                    val s=session
+                    if(s!=null&&s.valid())gate.biometric(activity){ok->if(ok)onVerified(s)else notice="Use seu PIN."}
+                }) { Text("Usar biometria") }
+                TextButton(enabled=!busy,onClick={
+                    val previous=session;session=null;gate.lock();vault.clear()
+                    if(previous!=null)scope.launch {
+                        runCatching {withContext(Dispatchers.IO){api.logout(previous)}}
+                            .onFailure {notice="Acesso local removido; revogação não confirmada."}
+                        runCatching {google.clearProvider(activity)}
+                    }
+                }) {Text("Trocar conta")}
+            } else {
+                Text("Responsável",style=MaterialTheme.typography.labelLarge)
+                Button(onClick={consentFor=FamilyRole.PARENT},
+                    enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
+                    shape=RoundedCornerShape(16.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color.White,
+                        contentColor=androidx.compose.ui.graphics.Color(0xff10233e))) {Text("Entrar com Google",fontWeight=FontWeight.Bold)}
+                Text("Celular do filho",style=MaterialTheme.typography.labelLarge)
+                PureActionButton("Vincular aparelho",R.drawable.ic_pure_chevron,trailingIcon=true,
+                    enabled=!busy,onClick={consentFor=FamilyRole.DEVICE})
+                if(childConsent && qr==null)TextButton(enabled=!busy,onClick={
+                    val clipboard=activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val value=clipboard?.primaryClip?.takeIf{it.itemCount>0}?.getItemAt(0)?.text?.toString()
+                    qr=value?.let { PairingInput.parse(it) }
+                    if(qr==null)notice="Convite inválido."
+                }) {Text("Colar convite")}
+                if(qr!=null) {
+                    Text("Convite lido.")
+                    PureActionButton("Confirmar vínculo",icon=null,enabled=!busy&&childConsent,onClick={
+                        val supplied=qr?:return@PureActionButton
+                        busy=true;notice=""
+                        scope.launch {
+                            try{accept(withContext(Dispatchers.IO){api.claim(supplied,true)})}
+                            catch(_:Exception){fail("Convite não aceito. Gere outro no responsável.")}
+                            finally{qr=null}
+                        }
+                    })
+                }
+            }
+            if(notice.isNotEmpty())Text(notice,color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+        }
+    }
+    consentFor?.let { kind->
+        AlertDialog(onDismissRequest={consentFor=null},title={Text(if(kind==FamilyRole.PARENT)"Termos de acesso" else "Vincular aparelho")},
+            text={Text(if(kind==FamilyRole.PARENT)
+                "Aceito criar minha conta de responsável e usar o controle familiar. Apenas regras, consumo e estado serão enviados."
+                else "Aceito vincular este aparelho. As regras de Wi-Fi serão controladas pelo responsável após aprovação. Posso parar o controle.")},
+            confirmButton={TextButton(onClick={
+                consentFor=null
+                if(kind==FamilyRole.PARENT)startGoogle()else scan()
+            }) {Text("Aceito")}},
+            dismissButton={TextButton(onClick={consentFor=null}) {Text("Cancelar")}})
+    }
+}

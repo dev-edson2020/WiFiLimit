@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -41,6 +43,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import br.com.edson.wifilimit.R
+import br.com.edson.wifilimit.BuildConfig
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import br.com.edson.wifilimit.router.RouterActivity
 import br.com.edson.wifilimit.router.RouterScope
 import br.com.edson.wifilimit.domain.WeeklySchedule
@@ -71,14 +77,24 @@ private enum class EntryMode { CHOOSE, FAMILY, ROUTER }
 private object LabIdentity {
     var client: FamilyClient? = null
     var role: FamilyRole? = null
-    fun clear() { client = null; role = null }
+    @Volatile var commercialSession:CommercialFamilySession?=null
+    fun clear() { client = null; role = null; commercialSession=null }
 }
 
 class StagingActivity : ComponentActivity() {
+    private val commercialOrigin by lazy {
+        BuildConfig.FAMILY_COMMERCIAL_ORIGIN.takeIf { it.isNotBlank() }?.let { URI(it) }
+    }
+    private val commercialApi by lazy { commercialOrigin?.let { CommercialAuthClient(HttpsCommercialAuthTransport(it)) } }
+    private val commercialGoogle by lazy { commercialApi?.let { CommercialGoogleSignIn(it,BuildConfig.FAMILY_GOOGLE_WEB_CLIENT_ID) } }
+    private val commercialVault by lazy { commercialOrigin?.let { CommercialSessionVault(this,it) } }
+    private val commercialGate by lazy { CommercialParentAccess(this) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // test tokens/invitations
         QuotaRuntime.initialize(this)
+        // An optional dedicated commercial build never reuses closed lab identities.
+        if(commercialOrigin!=null) LabIdentity.clear()
         setContent {
             var dark by remember { mutableStateOf(true) }
             val lightSystemBars=!dark
@@ -112,6 +128,7 @@ class StagingActivity : ComponentActivity() {
         var pairingConsent by remember { mutableStateOf(false) }
         var code by remember { mutableStateOf("") }
         var codeFocused by remember { mutableStateOf(false) }
+        var scanningInvite by remember { mutableStateOf(false) }
         var ticket by remember { mutableStateOf<PairingTicket?>(null) }
         var children by remember { mutableStateOf(emptyList<ChildProfile>()) }
         var links by remember { mutableStateOf(emptyList<LinkedDevice>()) }
@@ -120,7 +137,7 @@ class StagingActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         // Opt-in previews extend to family screens only while no secret is present
         // or being entered. Read these values in composition so flags follow state.
-        val canMirror=mirrorTest && token.isEmpty() && code.isEmpty() &&
+        val canMirror=mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
             ticket==null && !tokenFocused && !codeFocused && !(role==null && busy)
         SideEffect {
             if(canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -138,6 +155,25 @@ class StagingActivity : ComponentActivity() {
         var now by remember { mutableStateOf(Instant.now()) }
         val monitor by QuotaRuntime.state.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
+        // Lock the commercial parent only after time away; no repeated PIN
+        // prompts for routine actions within the same foreground session.
+        DisposableEffect(lifecycle) {
+            var pausedAt=0L
+            val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
+                if(event==Lifecycle.Event.ON_STOP) pausedAt=android.os.SystemClock.elapsedRealtime()
+                if(event==Lifecycle.Event.ON_START && commercialOrigin!=null && role==FamilyRole.PARENT &&
+                    pausedAt!=0L && android.os.SystemClock.elapsedRealtime()-pausedAt>=30_000L) {
+                    commercialGate.lock()
+                    LabIdentity.clear()
+                    token="";tokenFocused=false;ticket=null;code="";codeFocused=false
+                    children=emptyList();links=emptyList()
+                    profileDialog=false;editLink=null;selectedLink=null;selectedChild=null
+                    role=null;entryMode=EntryMode.FAMILY
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose {lifecycle.removeObserver(observer)}
+        }
         fun api(block: suspend () -> Unit) {
             if (busy) return
             busy = true
@@ -250,10 +286,10 @@ class StagingActivity : ComponentActivity() {
                 }
                 LabModeCard(R.drawable.ic_pure_wifi_shield, "Qualquer Wi-Fi",
                     "Limite diário e controle familiar dentro ou fora de casa.", "Controle familiar") {
-                    if (!mirrorTest) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    if (!mirrorTest || commercialOrigin!=null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     entryMode = EntryMode.FAMILY
                 }
-                Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
+                if(commercialOrigin==null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
                     colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),
@@ -265,7 +301,7 @@ class StagingActivity : ComponentActivity() {
                         }
                         PureToggle(mirrorTest,{ enabled ->
                             mirrorTest=enabled
-                            if (enabled && role==null && entryMode==EntryMode.CHOOSE)
+                            if (enabled && commercialOrigin==null && role==null && entryMode==EntryMode.CHOOSE)
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         },Modifier.testTag("mirror_test_toggle"))
@@ -325,6 +361,23 @@ class StagingActivity : ComponentActivity() {
                         routerNotice?.let { Text(it,color=colors.onSurfaceVariant,
                             style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
                     }
+                }
+            } else if (role == null && commercialOrigin!=null) {
+                Box(Modifier.fillMaxWidth().heightIn(min=loginViewport),contentAlignment=Alignment.Center) {
+                    CommercialEntry(this@StagingActivity,requireNotNull(commercialApi),requireNotNull(commercialGoogle),
+                        requireNotNull(commercialVault),commercialGate,onVerified={ session ->
+                            if(commercialGate.authorized(session)) {
+                                LabIdentity.commercialSession=session
+                                LabIdentity.client=FamilyClient(HttpsFamilyTransport(requireNotNull(commercialOrigin))) {
+                                    LabIdentity.commercialSession?.takeIf {it.valid()}?.tokenForServer()
+                                }
+                                LabIdentity.role=session.role
+                                role=session.role
+                                claimPending=session.pendingParentApproval
+                                notice="Acesso confirmado."
+                                api { refresh() }
+                            }
+                        })
                 }
             } else if (role == null) {
                 val colors=MaterialTheme.colorScheme
@@ -399,8 +452,18 @@ class StagingActivity : ComponentActivity() {
                     Text(if (role == FamilyRole.PARENT) "Minha família" else "Modo supervisionado",
                         style = MaterialTheme.typography.titleLarge)
                     TextButton(enabled = !monitor.running && !monitor.pending && startLink == null && !busy, onClick = {
+                        val commercial=LabIdentity.commercialSession
+                        if(commercial!=null) {
+                            commercialGate.lock()
+                            commercialVault?.clear()
+                            scope.launch {
+                                try { withContext(Dispatchers.IO){requireNotNull(commercialApi).logout(commercial)} }
+                                catch(_:Exception){notice="Acesso local removido; revogação não confirmada."}
+                                runCatching { commercialGoogle?.clearProvider(this@StagingActivity) }
+                            }
+                        }
                         LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
-                        selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; tokenFocused=false; consent = false; pairingConsent = false
+                        selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
                         claimPending = false; editLink = null; profileDialog = false; entryMode = EntryMode.CHOOSE
                         lastRefresh = null; notice = "Sessão encerrada."
                     }) { Text("Sair") }
@@ -428,7 +491,14 @@ class StagingActivity : ComponentActivity() {
                     ticket?.let { t ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("No outro celular, entre como aparelho e cole o convite.")
+                                Text("Escaneie no celular do filho",style=MaterialTheme.typography.titleMedium,
+                                    fontWeight=FontWeight.Bold)
+                                val invitationQr=remember(t) { FamilyInviteQr.render(t) }
+                                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                                    Image(invitationQr.asImageBitmap(),null,Modifier.size(200.dp))
+                                }
+                                Text("Válido por 5 minutos.",style=MaterialTheme.typography.bodySmall,
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 OutlinedButton(onClick = {
                                     val clip = ClipData.newPlainText("Convite WiFi Limit", "${t.id}:${t.secretForTransfer()}")
                                     if (Build.VERSION.SDK_INT >= 33) clip.description.extras = PersistableBundle().apply {
@@ -495,28 +565,40 @@ class StagingActivity : ComponentActivity() {
                                     TextButton(onClick = { claimPending = false; pairingConsent = false }) { Text("Usar outro convite") }
                                 } else {
                                     Text("Vincular ao responsável", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("Cole o código inteiro recebido do responsável.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    val parsed = remember(code) { PairingInput.parse(code) }
-                                    OutlinedTextField(code, { value ->
-                                        if(value.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                                        code=value.take(160)
-                                    },Modifier.fillMaxWidth().onFocusChanged {
-                                        if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                                        codeFocused=it.isFocused
-                                    },
-                                        label = { Text("Convite do responsável") }, singleLine = true,
-                                        isError = code.isNotBlank() && parsed == null,
-                                        supportingText = { Text(if (code.isNotBlank() && parsed == null)
-                                            "Convite incompleto. Inclua as duas partes e os dois-pontos."
-                                            else if (parsed != null) "Formato correto" else "Válido por cinco minutos.") })
-                                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                                        val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
-                                        val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-                                        if (!pasted.isNullOrBlank()) {
+                                    Text("Escaneie o QR Code do responsável.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val parsed=remember(code) { PairingInput.parse(code) }
+                                    if(parsed!=null) LabStatePill("Convite lido",StateTone.POSITIVE)
+                                    else if(code.isNotEmpty()) Text("Convite inválido. Tente novamente.",color=MaterialTheme.colorScheme.error,
+                                        style=MaterialTheme.typography.bodySmall)
+                                    PureActionButton("Escanear QR Code",R.drawable.ic_pure_chevron,trailingIcon=true,
+                                        enabled=!busy && !scanningInvite,onClick={
                                             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                                            code=pasted.take(160)
-                                        }
-                                        else notice = "Não há convite copiado."
+                                            scanningInvite=true
+                                            val options=GmsBarcodeScannerOptions.Builder()
+                                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+                                            runCatching {
+                                                GmsBarcodeScanning.getClient(this@StagingActivity,options).startScan()
+                                                    .addOnSuccessListener { barcode ->
+                                                        val raw=barcode.rawValue
+                                                        if(role==FamilyRole.DEVICE && entryMode==EntryMode.FAMILY &&
+                                                            !claimPending && raw!=null && PairingInput.parse(raw)!=null) {
+                                                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                                            code=raw
+                                                            notice="Convite lido. Confirme para continuar."
+                                                        } else if(role==FamilyRole.DEVICE) notice="QR Code inválido."
+                                                    }
+                                                    .addOnCanceledListener { if(role==FamilyRole.DEVICE) notice="Leitura cancelada." }
+                                                    .addOnFailureListener { if(role==FamilyRole.DEVICE) notice="Scanner indisponível. Use Colar convite." }
+                                                    .addOnCompleteListener { scanningInvite=false }
+                                            }.onFailure { scanningInvite=false; notice="Scanner indisponível. Use Colar convite." }
+                                        })
+                                    TextButton(modifier=Modifier.fillMaxWidth(),enabled=!busy && !scanningInvite,onClick={
+                                        val clip=getSystemService(ClipboardManager::class.java)?.primaryClip
+                                        val pasted=clip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.text?.toString()
+                                        if(pasted!=null && PairingInput.parse(pasted)!=null) {
+                                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                            code=pasted
+                                        } else notice="Nenhum convite válido copiado."
                                     }) { Text("Colar convite") }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(pairingConsent, { pairingConsent = it })
