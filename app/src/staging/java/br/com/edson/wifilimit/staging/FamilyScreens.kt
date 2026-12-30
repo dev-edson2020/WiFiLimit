@@ -31,13 +31,13 @@ import java.util.UUID
 
 internal enum class FamilyPage(val title: String) {
     PEOPLE("Família"), LIMITS("Limite diário"), PROFILE("Perfil"), DETAIL("Limite diário"),
-    INVITE("Vincular aparelho"), QUICK("Controles rápidos")
+    SCHEDULE("Agendamento"), INVITE("Vincular aparelho"), QUICK("Controles rápidos")
 }
 
 private val colors @Composable get() = MaterialTheme.colorScheme
 private val dark @Composable get() = LocalPureNeon.current.dark
 private fun count(n: Int) = if (n == 1) "1 aparelho" else "$n aparelhos"
-private fun LinkedDevice.label(distinguish: Boolean) =
+internal fun LinkedDevice.label(distinguish: Boolean) =
     if (distinguish) "Aparelho · " + id.toString().takeLast(6) else "Aparelho"
 private val FamilyCardState.fraction: Float?
     get() = remainingSeconds?.let { left -> limitMinutes?.let { left / (60f * it) } }
@@ -221,7 +221,7 @@ private val FamilyCardState.fraction: Float?
 
 @Composable internal fun LimitPage(
     device: LinkedDevice, name: String, state: FamilyCardState, enabled: Boolean, distinguish: Boolean,
-    pause: (Boolean) -> Unit, save: (Int) -> Unit, manage: () -> Unit
+    pause: (Boolean) -> Unit, save: (Int) -> Unit, schedule: () -> Unit, manage: () -> Unit
 ) {
     val policy = device.policy
     var minutes by remember(device.id, policy?.revision) { mutableIntStateOf(policy?.limitMinutes ?: 120) }
@@ -269,6 +269,10 @@ private val FamilyCardState.fraction: Float?
             enabled = enabled && policy != null && minutes == policy.limitMinutes, palette = DesignV1.toggle(dark))
     }
     FamilyButton("Salvar limite", enabled && minutes != policy?.limitMinutes) { save(minutes) }
+    TextButton(onClick = schedule, enabled = enabled && policy != null && minutes == policy.limitMinutes,
+        modifier = Modifier.fillMaxWidth()) { Text("Agendamento") }
+    if (policy == null || minutes != policy.limitMinutes) Caption("Salve o limite antes de agendar.")
+    if (policy?.schedule?.enabled == true) Caption("Horário configurado · A pausa manual tem prioridade.")
     TextButton(onClick = manage, modifier = Modifier.fillMaxWidth()) { Text("Configurar aparelho") }
     if (extra) ExtraDialog(name) { extra = false }
 }

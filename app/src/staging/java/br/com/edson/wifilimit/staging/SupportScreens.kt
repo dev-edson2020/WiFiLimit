@@ -1,6 +1,7 @@
 package br.com.edson.wifilimit.staging
 
 import android.app.TimePickerDialog
+import br.com.edson.wifilimit.family.DevicePolicy
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -218,24 +219,36 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
     Hint(if (reading == null) "Medição indisponível nesta versão." else "Resultado ilustrativo", true)
 }
 
-@Composable internal fun SchedulePage(name: String) {
+@Composable internal fun SchedulePage(
+    name: String, policy: DevicePolicy? = null, editable: Boolean = false,
+    publish: ((WeeklySchedule, Boolean) -> Unit)? = null
+) {
+    val initial = policy?.schedule ?: WeeklySchedule(daysMask = 0)
+    var confirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    var timed by remember { mutableStateOf(false) }
-    var start by remember { mutableIntStateOf(WeeklySchedule().startMinute) }
-    var end by remember { mutableIntStateOf(WeeklySchedule().endMinute) }
-    var days by remember { mutableIntStateOf(0) }
+    var mode by remember { mutableIntStateOf(when {
+        initial.enabled -> 1
+        policy == null || policy.manualPause -> 0
+        else -> 2
+    }) }
+    val timed = mode == 1
+    var start by remember { mutableIntStateOf(initial.startMinute) }
+    var end by remember { mutableIntStateOf(initial.endMinute) }
+    var days by remember { mutableIntStateOf(if (initial.enabled) initial.daysMask else 0) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Symbol(R.drawable.v1_icon_wifi)
         Text(name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
     }
-    Hint("Rascunho local. Para aplicar horários, use Gerenciar bloqueios no painel do roteador.")
+    if (policy != null) Hint("Qualquer Wi-Fi · Hora local do aparelho vinculado. O limite diário continua valendo.")
+    else Hint("Rascunho local. Para aplicar horários, use Gerenciar bloqueios no painel do roteador.")
     Text("Bloqueio", fontWeight = FontWeight.Bold)
     Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
-        listOf("Sempre","Por horário").forEachIndexed { index, label ->
-            val chosen = timed == (index == 1)
+        val choices = if (policy == null) listOf("Sempre","Por horário") else listOf("Sempre","Por horário","Desativado")
+        choices.forEachIndexed { index, label ->
+            val chosen = mode == index
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                 .background(if (chosen) tonal else Color.Transparent)
-                .clickable(role = Role.RadioButton) { timed = index == 1 }
+                .clickable(role = Role.RadioButton) { mode = index }
                 .semantics { selected = chosen }, contentAlignment = Alignment.Center) { Text(label) }
         }
     }
@@ -275,6 +288,25 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
         if (end == start) Hint("Escolha horários diferentes.", true)
         if (days == 0) Hint("Selecione pelo menos um dia.", true)
     }
-    FamilyButton("Salvar bloqueio", false) {}
-    Hint("Gravação indisponível. O rascunho será descartado ao sair.", true)
+    if (policy == null || publish == null) {
+        FamilyButton("Salvar bloqueio", false) {}
+        Hint("Gravação indisponível. O rascunho será descartado ao sair.", true)
+        return
+    }
+    val pause = mode == 0
+    val message = when (mode) {
+        0 -> "Ativa a pausa manual contínua e desativa o horário."
+        1 -> "Aplica o horário nos dias de início selecionados e desliga a pausa manual."
+        else -> "Desativa o horário e a pausa manual."
+    }
+    Hint(message)
+    val valid = !timed || (days != 0 && start != end)
+    val plan = if (timed && valid) WeeklySchedule(true, days, start, end) else initial.copy(enabled = false)
+    val canSave = editable && valid && (plan != initial || pause != policy.manualPause)
+    FamilyButton("Salvar bloqueio", canSave) { confirm = true }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text("Confirmar alteração") },
+        text = { Text("$name\n$message O limite diário permanece. Aguarde a confirmação do aparelho.") },
+        dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } },
+        confirmButton = { TextButton({ confirm = false; publish(plan, pause) }, enabled = canSave) { Text("Confirmar") } })
 }

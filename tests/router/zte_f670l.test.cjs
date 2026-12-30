@@ -478,3 +478,15 @@ test('classifica horário sem fingir bloqueio atual ou revelar horários brutos'
   assert.equal(plan(8,0,8,'invalid').periodo,'incerto');
   assert.ok(!Object.keys(integral).some(k=>/dia|hora|mac|start|end|vinculo/i.test(k)));
 });
+
+test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidade',()=>{
+  const f=fixture();
+  for (const address of ['', '192.0.2.10']) {
+    const rows=f.show(form(1,'Alvo','01')+
+      '<table><tr><td>Alvo</td><td>02:00:00:00:00:02</td><td>'+address+'</td></tr></table>');
+    assert.equal(rows.length,1);
+    assert.ok(!Object.keys(rows[0]).some(k=>/^(ip|ipv4|cliente|mac|host)$/i.test(k)));
+    assert.ok(!JSON.stringify(rows).includes('192.0.2.10'));
+    assert.equal(f.saves.length,0);
+  }
+});

@@ -160,6 +160,7 @@ class StagingActivity : ComponentActivity() {
                 if (role==null) { token=""; tokenFocused=false; consent=false; testDataDialog=false }
                 if (role == FamilyRole.PARENT && entryMode == EntryMode.FAMILY && page != rootPage) {
                     page = when (page) {
+                        FamilyPage.SCHEDULE -> FamilyPage.DETAIL
                         FamilyPage.DETAIL, FamilyPage.INVITE -> if (profileId != null) FamilyPage.PROFILE else rootPage
                         else -> rootPage
                     }
@@ -201,7 +202,8 @@ class StagingActivity : ComponentActivity() {
                     lastRefresh = null
                     notice = when (e.httpStatus) {
                         401 -> "Sessão inválida ou expirada. Entre novamente."
-                        403, 404, 409 -> "Operação não confirmada. Verifique se o convite ainda está válido."
+                        409 -> "Operação não confirmada. Atualize os dados antes de tentar novamente."
+                        403, 404 -> "Operação não confirmada. Verifique se o convite ainda está válido."
                         429 -> "Muitas tentativas. Aguarde e tente novamente."
                         else -> "Sem confirmação do servidor. Verifique a conexão e tente novamente."
                     }
@@ -566,6 +568,29 @@ class StagingActivity : ComponentActivity() {
                                 edit = { rename = person.profile; profileDialog = true },
                                 showLimit = openLimit, invite = { page = FamilyPage.INVITE })
                         }
+                        FamilyPage.SCHEDULE -> {
+                            val device = links.singleOrNull { it.id == detailId }
+                            val policy = device?.policy
+                            if (device == null || policy == null) Text("Regra indisponível.") else {
+                                val owner = children.firstOrNull { it.id == device.childId }?.name
+                                val title = listOfNotNull(owner, device.label(owner == null ||
+                                    links.count { it.childId == device.childId } > 1)).joinToString(" · ")
+                                key(device.id, policy.revision) {
+                                    SchedulePage(title, policy, canEdit) { plan, pause ->
+                                        api {
+                                            command("Regra enviada. Aguardando confirmação do aparelho.") {
+                                                it.publishPolicy(device.id, policy.revision, policy.limitMinutes, plan, pause)
+                                            }
+                                            val read = links.singleOrNull { it.id == device.id }?.policy
+                                            if (read != policy.copy(revision = policy.revision + 1, schedule = plan, manualPause = pause)) {
+                                                lastRefresh = null
+                                                notice = "Alteração não confirmada na releitura. Atualize os dados."
+                                            } else page = FamilyPage.DETAIL
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         FamilyPage.DETAIL -> {
                             val device = links.firstOrNull { it.id == detailId }
                             if (device == null) Text("Aparelho indisponível.") else {
@@ -581,6 +606,7 @@ class StagingActivity : ComponentActivity() {
                                     distinguish = device.childId == null || links.count { it.childId == device.childId } > 1,
                                     pause = { paused -> policy?.let { publish(it.limitMinutes, paused) } },
                                     save = { publish(it, policy?.manualPause ?: false) },
+                                    schedule = { page = FamilyPage.SCHEDULE },
                                     manage = { selectedChild = device.childId; editLink = device.id })
                             }
                         }

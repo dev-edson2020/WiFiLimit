@@ -70,6 +70,8 @@ class FamilyJourneyTest {
             val links = List(3) { UUID.nameUUIDFromBytes("device$it".toByteArray()).toString() }
             val inviteRequested = AtomicReference(false)
             val submitted = AtomicReference<JSONObject?>()
+            val night = AtomicReference<JSONObject?>()
+            val failOnce = java.util.concurrent.atomic.AtomicBoolean(true)
             val transport = FamilyTransport { path, _, body ->
                 val response = when (path) {
                     "/v1/children" -> JSONObject().put("children", JSONArray().apply {
@@ -77,12 +79,13 @@ class FamilyJourneyTest {
                     })
                     "/v1/links" -> JSONObject().put("links", JSONArray().apply {
                         if (role == FamilyRole.PARENT) links.forEachIndexed { i, id ->
+                            val saved = night.get()?.takeIf { it.getString("linkId") == id }
                             val waiting = submitted.get()?.optString("linkId") == id
                             put(JSONObject().put("role","parent").put("link_id",id).put("child_id",ids[i])
-                                .put("revision",if (waiting) "2" else "1").put("applied_revision","1")
+                                .put("revision",if (waiting || saved != null) "2" else "1").put("applied_revision",if (saved != null) "2" else "1")
                                 .put("limit_minutes", if (waiting) 135 else 120)
-                                .put("schedule_enabled",false).put("day_mask",127)
-                                .put("start_minute",1320).put("end_minute",420).put("manual_pause",i==1)
+                                .put("schedule_enabled",saved != null).put("day_mask",saved?.getInt("dayMask") ?: 127)
+                                .put("start_minute",1320).put("end_minute",420).put("manual_pause",i==1 && saved == null)
                                 .put("used_seconds",listOf(2520,2520,7200)[i])
                                 .put("status",if (i==0) "counting" else "blocked")
                                 .put("reported_at",Instant.now().minusSeconds(1).toString()))
@@ -103,7 +106,11 @@ class FamilyJourneyTest {
                             .put("token","Q".repeat(32)).put("expiresInSeconds",300)
                     }
                     "/v1/policy" -> {
-                        submitted.set(JSONObject(requireNotNull(body)))
+                        val request = JSONObject(requireNotNull(body))
+                        if (request.getBoolean("scheduleEnabled")) {
+                            if (failOnce.getAndSet(false)) throw java.net.SocketTimeoutException()
+                            night.set(request)
+                        } else submitted.set(request)
                         JSONObject().put("status","pending_device_confirmation").put("revision","2")
                     }
                     else -> error("Unexpected fixture endpoint")
@@ -165,6 +172,40 @@ class FamilyJourneyTest {
                         ui.onNodeWithContentDescription("Pausar Wi-Fi de Lucas").assertIsOn()
                         ui.onNodeWithText("65%", useUnmergedTree = true).assertExists()
                         save("blocked-$theme")
+                        ui.onNodeWithText("Agendamento").performScrollTo().performClick()
+                        ui.onNodeWithText("Sempre").assertIsSelected()
+                        tap("Por horário")
+                        ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
+                        tap("Seg")
+                        tap("Sex")
+                        ui.onNodeWithText("Termina no dia seguinte.").assertIsDisplayed()
+                        save("family-schedule-$theme")
+                        fun submitPlan() = ui.onNodeWithText("Salvar bloqueio").performScrollTo().performClick()
+                        submitPlan()
+                        tap("Cancelar")
+                        assertNull(night.get())
+                        submitPlan()
+                        tap("Confirmar")
+                        ready("Atualizar")
+                        assertNull(night.get())
+                        ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
+                        tap("Atualizar")
+                        ui.waitUntil(10000) { ui.onAllNodesWithText("Atualizar").fetchSemanticsNodes().isEmpty() }
+                        submitPlan()
+                        tap("Confirmar")
+                        ready("Horário configurado · A pausa manual tem prioridade.")
+                        val sent = requireNotNull(night.get())
+                        assertEquals(links[1], sent.getString("linkId"))
+                        assertEquals(1L, sent.getLong("expectedRevision"))
+                        assertEquals(120, sent.getInt("limitMinutes"))
+                        assertEquals(17, sent.getInt("dayMask"))
+                        assertEquals(1320, sent.getInt("startMinute"))
+                        assertEquals(420, sent.getInt("endMinute"))
+                        assertFalse(sent.getBoolean("manualPause"))
+                        ui.onNodeWithText("Agendamento").performScrollTo().performClick()
+                        ui.onNodeWithText("Sex").assertIsSelected()
+                        ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
+                        back()
                         back()
                         tap("Lara")
                         ui.onNodeWithContentDescription("Pausar Wi-Fi de Lara").assertIsOff()

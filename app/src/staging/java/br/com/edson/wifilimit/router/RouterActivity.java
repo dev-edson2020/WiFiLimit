@@ -1108,6 +1108,6 @@ public final class RouterActivity extends ComponentActivity {
         cards.setRows(rows);
         scroll.scrollTo(0,0);
         int count = rows.length();
-        status.setText(count == 0 ? "Nenhum dispositivo gerenciado" : "Dispositivos");
+        status.setText(count == 0 ? "Nenhuma regra cadastrada" : "Regras do roteador · IP indisponível");
     }
 }

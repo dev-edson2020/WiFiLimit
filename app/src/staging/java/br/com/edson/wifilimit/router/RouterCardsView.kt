@@ -94,7 +94,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                 if (rows.isEmpty() && current) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-                        Text("Nenhuma regra cadastrada. Use Gerenciar bloqueios para adicionar um aparelho.",
+                        Text("Nenhuma regra cadastrada.",
                             Modifier.padding(18.dp), color = colors.onSurfaceVariant)
                     }
                 }
@@ -165,6 +165,12 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             }
                         }
                     }
+                }
+                if (current) {
+                    Text("Adicionar aparelho · Indisponível", color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp))
+                    Text("Aqui aparecem regras do roteador. A lista de clientes, os IPs e a criação de regras ainda dependem do painel do roteador.",
+                        color = colors.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp)
                 }
             }
         }
