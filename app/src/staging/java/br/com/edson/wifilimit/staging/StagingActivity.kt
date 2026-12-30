@@ -511,7 +511,8 @@ class StagingActivity : ComponentActivity() {
                 val colors = MaterialTheme.colorScheme
                 // Keep operational feedback visible. Repeated successful reads do
                 // not introduce a status banner where the approved layout is quiet.
-                if (notice !in listOf("Acesso confirmado.", "Dados consultados.",
+                if ((page == FamilyPage.DETAIL || notice != "Regra enviada. Aguardando confirmação do aparelho.") &&
+                    notice !in listOf("Acesso confirmado.", "Dados consultados.",
                         "Ambiente fechado: use apenas dados fictícios."))
                     Text(notice, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (role == FamilyRole.PARENT) {
@@ -564,6 +565,7 @@ class StagingActivity : ComponentActivity() {
                         FamilyPage.INVITE -> {
                             if (ticket == null) {
                                 person?.let { Text(it.profile.name, style = MaterialTheme.typography.titleLarge) }
+                                Spacer(Modifier.height(16.dp))
                                 Text("Abra o WiFi Limit no aparelho supervisionado. Após a aprovação, associe o aparelho ao perfil em Configurar aparelho.")
                                 FamilyButton("Gerar QR Code", canEdit) { issueTicket() }
                             }
@@ -574,7 +576,7 @@ class StagingActivity : ComponentActivity() {
                                             fontWeight=FontWeight.Bold)
                                         val invitationQr=remember(t) { FamilyInviteQr.render(t) }
                                         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-                                            Image(invitationQr.asImageBitmap(),"QR Code do convite",Modifier.size(200.dp))
+                                            Image(invitationQr.asImageBitmap(),"QR Code do convite",Modifier.size(200.dp).testTag("invite_qr"))
                                         }
                                         Text("Válido por 5 minutos.",style=MaterialTheme.typography.bodySmall,
                                             color=MaterialTheme.colorScheme.onSurfaceVariant)

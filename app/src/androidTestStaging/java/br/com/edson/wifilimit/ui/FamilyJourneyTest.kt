@@ -56,15 +56,19 @@ class FamilyJourneyTest {
         }
     }
 
-    @Test fun syntheticJourneys() {
+    @Test fun parentJourney() = journey(FamilyRole.PARENT)
+    @Test fun childJourney() = journey(FamilyRole.DEVICE)
+
+    private fun journey(role: FamilyRole) {
         assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
         val prefs = context.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
         val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-        for (dark in listOf(true, false)) for (role in listOf(FamilyRole.PARENT, FamilyRole.DEVICE)) {
+        for (dark in listOf(true, false)) {
             val theme = if (dark) "dark" else "light"
             val names = mutableListOf("Lara", "Lucas", "Sofia")
             val ids = List(4) { UUID.nameUUIDFromBytes("person$it".toByteArray()).toString() }
             val links = List(3) { UUID.nameUUIDFromBytes("device$it".toByteArray()).toString() }
+            val inviteRequested = AtomicReference(false)
             val submitted = AtomicReference<JSONObject?>()
             val transport = FamilyTransport { path, _, body ->
                 val response = when (path) {
@@ -93,8 +97,11 @@ class FamilyJourneyTest {
                         names[ids.indexOf(edit.getString("childId"))] = edit.getString("displayName")
                         JSONObject().put("updated", true)
                     }
-                    "/v1/pairing/invite" -> JSONObject().put("inviteId", UUID.randomUUID().toString())
-                        .put("token","Q".repeat(32)).put("expiresInSeconds",300)
+                    "/v1/pairing/invite" -> {
+                        inviteRequested.set(true)
+                        JSONObject().put("inviteId", UUID.randomUUID().toString())
+                            .put("token","Q".repeat(32)).put("expiresInSeconds",300)
+                    }
                     "/v1/policy" -> {
                         submitted.set(JSONObject(requireNotNull(body)))
                         JSONObject().put("status","pending_device_confirmation").put("revision","2")
@@ -182,10 +189,11 @@ class FamilyJourneyTest {
                         back()
                         tap("+  Vincular aparelho")
                         save("pair-parent-$theme")
-                        tap("Gerar QR Code")
-                        ui.waitUntil(10000) {
-                            ui.onAllNodesWithContentDescription("QR Code do convite").fetchSemanticsNodes().size == 1
-                        }
+                        ui.onNodeWithText("Gerar QR Code").assertIsEnabled().performClick()
+                        ui.waitUntil(10000) { inviteRequested.get() }
+                        ui.waitForIdle()
+                        ui.onNodeWithText("Copiar convite").assertIsDisplayed()
+                        ui.onNodeWithTag("invite_qr", useUnmergedTree = true).assertIsDisplayed()
                         scenario.onActivity {
                             assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
                         }

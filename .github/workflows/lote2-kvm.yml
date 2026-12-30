@@ -55,7 +55,7 @@ jobs:
             timeout 180 adb shell am instrument -w -e appearance "$phase" -e class br.com.edson.wifilimit.ui.AppearanceTest "$component" | tee /tmp/appearance.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/appearance.txt || failed=1
           done
-          for test in FamilyJourneyTest RemoteLabTest#oneUseInviteQrContainsOnlyThePairingSecret FamilyAccessPreviewTest RouterCardsTest FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady; do
+          for test in FamilyJourneyTest#parentJourney FamilyJourneyTest#childJourney RemoteLabTest#oneUseInviteQrContainsOnlyThePairingSecret FamilyAccessPreviewTest RouterCardsTest FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady; do
             timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/test.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/test.txt || failed=1
           done

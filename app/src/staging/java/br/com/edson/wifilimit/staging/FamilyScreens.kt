@@ -117,9 +117,14 @@ private val FamilyCardState.fraction: Float?
                     val left = state.remainingSeconds
                     if (left == null) Caption(state.label)
                     else {
-                        Caption(if (left == 0) "Tempo esgotado" else familyDuration((left + 59L) / 60) + " restantes",
-                            if (left == 0) colors.error else colors.onSurfaceVariant)
-                        if (state.tone != StateTone.POSITIVE && left > 0) Caption(state.label)
+                        Caption(when {
+                            left == 0 -> "Tempo esgotado"
+                            device.report?.status == DeviceStatus.BLOCKED -> "Wi-Fi bloqueado"
+                            else -> familyDuration((left + 59L) / 60) + " restantes"
+                        }, if (left == 0 || device.report?.status == DeviceStatus.BLOCKED) colors.error else colors.onSurfaceVariant)
+                        if (left > 0 && device.report?.status == DeviceStatus.BLOCKED)
+                            Caption(familyDuration((left + 59L) / 60) + " restantes")
+                        else if (state.tone != StateTone.POSITIVE && left > 0) Caption(state.label)
                     }
                 }
                 state.limitMinutes?.let { Caption(familyDuration(it.toLong()) + "/dia", colors.primary) }
@@ -221,7 +226,7 @@ private val FamilyCardState.fraction: Float?
     var minutes by remember(device.id, policy?.revision) { mutableIntStateOf(policy?.limitMinutes ?: 120) }
     var extra by remember(device.id) { mutableStateOf(false) }
     val left = state.remainingSeconds
-    val blocked = state.label == "Wi-Fi bloqueado"
+    val blocked = left != null && device.report?.status == DeviceStatus.BLOCKED
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(R.drawable.v2_phone)
         Column(Modifier.weight(1f)) { Name(name); Caption(device.label()) }
