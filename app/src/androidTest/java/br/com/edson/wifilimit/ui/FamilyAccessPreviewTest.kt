@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Captures only the empty family access screen; never enters a real or fictitious token. */
+/** Captures the launcher, settings and empty family access screen; never enters a real or fictitious token. */
 @RunWith(AndroidJUnit4::class)
 class FamilyAccessPreviewTest {
     @get:Rule val compose=createEmptyComposeRule()
@@ -28,12 +28,12 @@ class FamilyAccessPreviewTest {
         val target=instrument.targetContext
         val launcher=requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
+            compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
             compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
-            fun capture(name:String) {
-                compose.onNode(hasText("Controle familiar") and hasClickAction()).performScrollTo().performClick()
-                compose.onNodeWithText("Acesso de teste").assertIsDisplayed()
-                compose.onNodeWithTag("family_login_card").assertIsDisplayed()
-                compose.onNodeWithTag("family_login_primary").assertIsNotEnabled()
+            scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+
+            fun save(name: String) {
                 compose.waitForIdle()
                 compose.waitUntil(timeoutMillis=5_000) {
                     var secure=true
@@ -47,12 +47,25 @@ class FamilyAccessPreviewTest {
                 output.outputStream().use { assertTrue(bmp.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 bmp.recycle()
                 assertTrue(output.length()>1000)
-                scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
-                compose.onNodeWithText("Controle seu Wi-Fi").performScrollTo().assertIsDisplayed()
             }
-            capture("family-access-dark.png")
+            fun capture(theme: String) {
+                compose.onNodeWithText("Meu Wi-Fi").assertIsDisplayed()
+                save("home-$theme.png")
+                compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
+                compose.onNodeWithText("Tema escuro").assertIsDisplayed()
+                save("settings-$theme.png")
+                scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                compose.onNode(hasText("Família") and hasClickAction()).performScrollTo().performClick()
+                compose.onNodeWithText("Acesso de teste").assertIsDisplayed()
+                compose.onNodeWithTag("family_login_card").assertIsDisplayed()
+                compose.onNodeWithTag("family_login_primary").assertIsNotEnabled()
+                save("family-access-$theme.png")
+                scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                compose.onNodeWithText("WiFi Limit").performScrollTo().assertIsDisplayed()
+            }
+            capture("dark")
             compose.onNodeWithContentDescription("Ativar tema claro").performScrollTo().performClick()
-            capture("family-access-light.png")
+            capture("light")
         }
     }
 }

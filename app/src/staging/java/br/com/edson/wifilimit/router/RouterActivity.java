@@ -59,7 +59,7 @@ public final class RouterActivity extends ComponentActivity {
     private JSONArray lastConfirmedRows;
     private boolean pendingVisual;
     private LinearLayout tools;
-    private TextView routerSubtitle, routerIp, versionLabel, loginCredit, loginLoading;
+    private TextView screenTitle, routerSubtitle, routerIp, versionLabel, loginCredit, loginLoading;
     private String versionName;
     private Button refreshButton, logout;
     private ConnectivityManager network;
@@ -146,11 +146,11 @@ public final class RouterActivity extends ComponentActivity {
         });
         LinearLayout header = row();
         ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_wifilimit);
+        icon.setImageResource(R.drawable.v1_logo);
         header.addView(icon,dp(42),dp(42));
-        TextView title = label("WiFi Limit",21,INK,true);
-        title.setPadding(dp(8),0,0,0);
-        header.addView(title,weight());
+        screenTitle = label("WiFi Limit",23,INK,true);
+        screenTitle.setPadding(dp(8),0,0,0);
+        header.addView(screenTitle,weight());
         logout = headerAction("Sair",R.drawable.ic_pure_logout);
         logout.setOnClickListener(v -> signOut());
         LinearLayout.LayoutParams logoutParams = new LinearLayout.LayoutParams(-2,-2);
@@ -174,7 +174,7 @@ public final class RouterActivity extends ComponentActivity {
                 android.content.res.ColorStateList.valueOf(0x331687ff),
                 neonShape(dark?0xff142c43:0xffdce9f9,dark?0xff304052:0xffd7dfea,15),null));
 
-        attachIcon(refreshButton,R.drawable.ic_pure_refresh,TEAL,18);
+        attachIcon(refreshButton,R.drawable.v1_icon_refresh,TEAL,18);
         refreshButton.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
         refreshButton.setOnClickListener(v -> refresh());
         tools.addView(refreshButton);
@@ -502,8 +502,9 @@ public final class RouterActivity extends ComponentActivity {
         else if(form && !visibleForm) loginLoading.bringToFront();
         loginView.forget.setVisibility(visibleForm && nativeLogin && vault.hasSavedLogin()?View.VISIBLE:View.GONE);
         loginView.setBusy(loginAttemptAt!=0);
+        screenTitle.setText(session.screen == Session.Screen.CARDS ? "Meu Wi-Fi" : "WiFi Limit");
         routerSubtitle.setText(form ? (session.expired ? "Sessão encerrada · entre novamente" : "Autenticação do roteador")
-            : "Meu Wi-Fi · ZTE F670L");
+            : "ZTE F670L");
         routerSubtitle.setVisibility((form && (!nativeLogin || session.expired)) || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.R
 import br.com.edson.wifilimit.ui.components.PureToggle
-import br.com.edson.wifilimit.ui.components.PureTogglePalette
+import br.com.edson.wifilimit.staging.DesignV1
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
 import org.json.JSONArray
@@ -68,16 +68,19 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         WiFiLimitTheme(dark) {
             val colors = MaterialTheme.colorScheme
             val pure = LocalPureNeon.current
-            val togglePalette = if (dark) PureTogglePalette(Color(0xFF283646), colors.outlineVariant, colors.onSurfaceVariant, colors.background)
-                else PureTogglePalette(Color(0xFFD5DFEA), colors.outlineVariant, colors.onSurfaceVariant, Color.White)
+            val togglePalette = DesignV1.toggle(dark)
             Column(Modifier.fillMaxWidth().background(colors.background).padding(vertical = 4.dp).testTag("router_cards_list"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                verticalArrangement = Arrangement.spacedBy(DesignV1.list)) {
                 if (rows.isEmpty() && current) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
                         Text("Nenhuma regra cadastrada. Use Gerenciar bloqueios para adicionar um aparelho.",
                             Modifier.padding(18.dp), color = colors.onSurfaceVariant)
                     }
+                }
+                if (current && rows.any { it.editable }) {
+                    Text("Use a chave para ativar ou desativar uma regra de bloqueio.",
+                        color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 rows.forEachIndexed { index, row ->
                     key(row.ref.ifEmpty { "row-$index" }) {
@@ -112,10 +115,10 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         }
                         val iconBackground = when {
                             iconLocked -> pure.negativeContainer
-                            iconUnlocked -> if (dark) Color(0xFF1A2E3D) else Color(0xFFDCEAF8)
+                            iconUnlocked -> DesignV1.tonal(dark)
                             else -> if (dark) colors.surfaceVariant else colors.secondaryContainer
                         }
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        Card(Modifier.fillMaxWidth(), shape = DesignV1.shape,
                             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
                             border = BorderStroke(1.dp, colors.outlineVariant)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -123,7 +126,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(48.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
                                     .background(iconBackground), contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(if (iconLocked) R.drawable.ic_pure_wifi_blocked else R.drawable.ic_router_wifi), null,
+                                    Icon(painterResource(if (iconLocked) R.drawable.v1_icon_wifi_lock else R.drawable.v1_icon_wifi), null,
                                         tint = iconTint, modifier = Modifier.size(30.dp)
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }

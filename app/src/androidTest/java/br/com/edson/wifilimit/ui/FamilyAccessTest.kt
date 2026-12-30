@@ -45,35 +45,31 @@ class FamilyAccessTest {
                 }
             }
             protected(true)
+            compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
+            compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
             compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
+            scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+
             compose.waitForIdle()
             protected(false)
             fun modeButtons() {
-                val first=compose.onNode(hasText("Detectar roteador") and hasClickAction())
-                val second=compose.onNode(hasText("Controle familiar") and hasClickAction())
-                fun uniform(node:SemanticsNodeInteraction) {
-                    node.performScrollTo().assertIsEnabled().assertIsDisplayed()
-                    val bitmap=node.captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888,false)
-                    val x=bitmap.width*12/100
-                    val middle=bitmap.getPixel(x,bitmap.height/2)
-                    for(y in listOf(bitmap.height/4,bitmap.height*3/4)) {
-                        val sample=bitmap.getPixel(x,y)
-                        assertTrue("A faixa interna não deve aparecer no gradiente",
-                            kotlin.math.abs(Color.red(middle)-Color.red(sample))<=5 &&
-                            kotlin.math.abs(Color.green(middle)-Color.green(sample))<=5 &&
-                            kotlin.math.abs(Color.blue(middle)-Color.blue(sample))<=5)
-                    }
-                    bitmap.recycle()
-                }
-                uniform(first);uniform(second)
+                val first=compose.onNode(hasText("Meu Wi-Fi") and hasClickAction())
+                val second=compose.onNode(hasText("Família") and hasClickAction())
+                first.performScrollTo().assertIsEnabled().assertIsDisplayed()
+                second.performScrollTo().assertIsEnabled().assertIsDisplayed()
+                compose.onNodeWithText("Velocidade").assertIsNotEnabled()
                 val a=first.getUnclippedBoundsInRoot()
                 val b=second.getUnclippedBoundsInRoot()
-                assertEquals(a.right.value-a.left.value,b.right.value-b.left.value,1f)
-                assertEquals(a.bottom.value-a.top.value,b.bottom.value-b.top.value,1f)
-                assertTrue(a.bottom.value-a.top.value>=48f)
+                assertTrue(a.right.value-a.left.value > b.right.value-b.left.value)
+                assertTrue(a.bottom.value-a.top.value>=48f && b.bottom.value-b.top.value>=48f)
+                compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
+                val theme = compose.onNodeWithContentDescription("Tema escuro").performScrollTo()
+                theme.performClick().performClick()
+                compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
+                scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
             }
             fun openAccess() {
-                compose.onNode(hasText("Controle familiar") and hasClickAction()).performScrollTo().performClick()
+                compose.onNode(hasText("Família") and hasClickAction()).performScrollTo().performClick()
                 compose.onNodeWithText("Acesso de teste").assertIsDisplayed()
                 compose.waitForIdle()
                 protected(false)
@@ -102,7 +98,7 @@ class FamilyAccessTest {
                 button().assertIsNotEnabled()
                 compose.onNodeWithText("Voltar").assertDoesNotExist()
                 scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
-                compose.onNodeWithText("Controle seu Wi-Fi").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("WiFi Limit").performScrollTo().assertIsDisplayed()
                 compose.waitForIdle()
                 protected(false)
             }
