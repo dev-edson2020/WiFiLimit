@@ -17,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.R
@@ -138,7 +139,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                     }
                 }
                 if (rows.isNotEmpty()) Text("O bloqueio segue os horários do roteador.",
-                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    modifier = Modifier.fillMaxWidth(), color = colors.onSurfaceVariant,
+                    fontSize = 12.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
             }
         }
     }
