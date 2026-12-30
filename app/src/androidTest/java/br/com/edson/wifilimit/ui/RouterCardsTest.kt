@@ -66,7 +66,9 @@ class RouterCardsTest {
                     .captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888,false))
                 return image.getPixel(4,image.height/2)
             }
-            assertEquals(if (dark) 0xff19352b.toInt() else 0xffe2f0e8.toInt(), iconColor(0))
+            assertEquals(if (dark) 0xff142c43.toInt() else 0xffdce9f9.toInt(), iconColor(0))
+            compose.onNodeWithTag("router_wifi_glyph_0",useUnmergedTree=true).assertExists()
+            compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertExists()
             assertEquals(if (dark) 0xff35242c.toInt() else 0xfff2e4e7.toInt(), iconColor(3))
             scenario.onActivity {
                 val scheduled = JSONArray(rows.toString())
@@ -75,6 +77,10 @@ class RouterCardsTest {
             }
             compose.onNodeWithText("Agendado").assertIsDisplayed()
             compose.onNodeWithText("Bloqueado").assertDoesNotExist()
+            val neutralBackground = if (dark) 0xff253244.toInt() else 0xffe3eaf3.toInt()
+            assertEquals(neutralBackground, iconColor(3))
+            compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertDoesNotExist()
+            compose.onNodeWithTag("router_wifi_glyph_3",useUnmergedTree=true).assertExists()
             scenario.onActivity {
                 val uncertain = JSONArray(rows.toString())
                 uncertain.getJSONObject(3).put("periodo","incerto")
@@ -82,17 +88,24 @@ class RouterCardsTest {
             }
             compose.onNodeWithText("Bloqueio ativo").assertIsDisplayed()
             compose.onNodeWithText("Bloqueado").assertDoesNotExist()
+            assertEquals(neutralBackground, iconColor(3))
+            compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertDoesNotExist()
             scenario.onActivity {
                 setRows.invoke(cards,rows)
                 interactivity.invoke(cards,true,"fixture-1",true)
             }
             compose.onNodeWithText("Confirmando alteração…").assertIsDisplayed()
+            assertEquals(neutralBackground, iconColor(0))
+            compose.onNodeWithTag("router_wifi_glyph_locked_0",useUnmergedTree=true).assertDoesNotExist()
             toggle(1).assertIsOn().assertIsNotEnabled()
             toggle(4).assertIsNotEnabled()
             scenario.onActivity { interactivity.invoke(cards,true,null,false) }
             toggle(1).assertIsOff().assertIsEnabled()
             scenario.onActivity { interactivity.invoke(cards,false,null,false) }
             compose.onAllNodesWithText("Último estado consultado").assertCountEquals(4)
+            assertEquals(neutralBackground, iconColor(0))
+            assertEquals(neutralBackground, iconColor(3))
+            compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertDoesNotExist()
             toggle(1).assertIsNotEnabled()
         }
     }

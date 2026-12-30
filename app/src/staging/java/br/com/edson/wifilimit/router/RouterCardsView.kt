@@ -94,12 +94,19 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             else -> pure.positive
                         }
                         val iconConfirmed = known && !editing && row.kind == "internet" && row.editable
-                        val iconTint = if (iconConfirmed) tint else colors.secondary
+                        // Icon colors communicate only router-confirmed rule states.
+                        // Scheduled, stale, pending and read-only rules must look neutral.
+                        val iconLocked = iconConfirmed && row.state == "ligado" && row.period == "integral"
+                        val iconUnlocked = iconConfirmed && row.state == "desligado"
+                        val iconTint = when {
+                            iconLocked -> colors.error
+                            iconUnlocked -> colors.primary
+                            else -> colors.onSurfaceVariant
+                        }
                         val iconBackground = when {
-                            !iconConfirmed -> colors.primaryContainer
-                            row.state == "ligado" && row.period == "integral" -> pure.negativeContainer
-                            row.state == "ligado" -> colors.secondaryContainer
-                            else -> pure.positiveContainer
+                            iconLocked -> pure.negativeContainer
+                            iconUnlocked -> colors.primaryContainer
+                            else -> if (dark) colors.surfaceVariant else colors.secondaryContainer
                         }
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
@@ -109,8 +116,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(48.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
                                     .background(iconBackground), contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(if (iconConfirmed && row.state == "ligado" && row.period == "integral") R.drawable.ic_pure_wifi_blocked else R.drawable.ic_pure_wifi), null,
-                                        tint = iconTint, modifier = Modifier.size(30.dp))
+                                    Icon(painterResource(if (iconLocked) R.drawable.ic_pure_wifi_blocked else R.drawable.ic_pure_wifi), null,
+                                        tint = iconTint, modifier = Modifier.size(30.dp)
+                                            .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
