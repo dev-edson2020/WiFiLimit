@@ -33,6 +33,7 @@ class FamilyAccessPreviewTest {
             compose.onNodeWithTag("mirror_test_toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
             scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
 
+            var homePixels = emptyList<Int>()
             fun save(name: String) {
                 compose.waitForIdle()
                 compose.waitUntil(timeoutMillis=5_000) {
@@ -40,9 +41,22 @@ class FamilyAccessPreviewTest {
                     scenario.onActivity { secure=(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)!=0 }
                     !secure
                 }
+                // Compose may be idle before SurfaceFlinger presents the new window.
+                // Wait for a stable frame, including the end of the touch ripple.
                 instrument.uiAutomation.waitForIdle(500,3000)
+                android.os.SystemClock.sleep(700)
+                compose.waitForIdle()
                 val bmp=requireNotNull(instrument.uiAutomation.takeScreenshot())
                 assertTrue(bmp.width>0 && bmp.height>0)
+                val frame = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                val samples = (10..85 step 2).flatMap { y ->
+                    (5..95 step 2).map { x -> android.graphics.Color.green(
+                        frame.getPixel(frame.width * x / 100, frame.height * y / 100)) }
+                }
+                frame.recycle()
+                if (name.startsWith("home-")) homePixels = samples
+                else assertTrue("Stale home frame for $name", homePixels.zip(samples)
+                    .count { (a,b) -> kotlin.math.abs(a-b) > 12 } > samples.size / 20)
                 val output=File(target.filesDir,name)
                 output.outputStream().use { assertTrue(bmp.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 bmp.recycle()
@@ -53,6 +67,8 @@ class FamilyAccessPreviewTest {
                 save("home-$theme.png")
                 compose.onNodeWithText("Meu Wi-Fi").performClick()
                 compose.onNodeWithTag("router_entry_card").assertIsDisplayed()
+                compose.onNodeWithText("Roteador da sua rede").assertIsDisplayed()
+                compose.onNodeWithText("Velocidade").assertDoesNotExist()
                 save("wifi-$theme.png")
                 scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
                 compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()

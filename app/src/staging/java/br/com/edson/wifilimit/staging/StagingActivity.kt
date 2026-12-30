@@ -395,7 +395,6 @@ class StagingActivity : ComponentActivity() {
                                     LabIdentity.commercialSession?.takeIf {it.valid()}?.tokenForServer()
                                 }
                                 LabIdentity.role=session.role
-                                if (session.role == FamilyRole.PARENT) entryMode = EntryMode.CHOOSE
                                 role=session.role
                                 if (session.role == FamilyRole.PARENT) entryMode = EntryMode.CHOOSE
                                 claimPending=session.pendingParentApproval

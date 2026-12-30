@@ -54,7 +54,7 @@ private fun Tile(title: String, caption: String, art: Int, modifier: Modifier,
     val dark = LocalPureNeon.current.dark
     val interactive = if (action != null) Modifier.clickable(role = Role.Button, onClick = action)
         else Modifier.semantics(mergeDescendants = true) { disabled() }
-    Surface(modifier, shape = DesignV1.shape, color = c.surfaceContainer,
+    Surface(modifier, shape = DesignV1.shape, color = c.surfaceContainer, contentColor = c.onSurface,
         border = BorderStroke(1.dp, c.outlineVariant)) {
         Box(Modifier.fillMaxWidth().then(interactive).heightIn(min = 146.dp).padding(12.dp),
             contentAlignment = Alignment.Center) {
@@ -115,7 +115,8 @@ internal fun V1Settings(dark: Boolean, theme: () -> Unit, family: () -> Unit) {
             "Privacidade" to R.drawable.v1_icon_shield,
             "Ajuda" to R.drawable.v1_icon_question
         ).forEach { (title, icon) ->
-            Surface(shape = DesignV1.shape, color = c.surfaceContainer, border = BorderStroke(1.dp, c.outlineVariant)) {
+            Surface(shape = DesignV1.shape, color = c.surfaceContainer, contentColor = c.onSurface,
+                border = BorderStroke(1.dp, c.outlineVariant)) {
                 val behavior = when (title) {
                     "Tema escuro" -> Modifier
                     "Conta" -> Modifier.clickable(role = Role.Button, onClick = family)

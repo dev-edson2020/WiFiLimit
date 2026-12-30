@@ -52,7 +52,7 @@ class FamilyAccessTest {
 
             compose.waitForIdle()
             protected(false)
-            fun modeButtons() {
+            fun modeButtons(dark: Boolean) {
                 val first=compose.onNode(hasText("Meu Wi-Fi") and hasClickAction())
                 val second=compose.onNode(hasText("Família") and hasClickAction())
                 first.performScrollTo().assertIsEnabled().assertIsDisplayed()
@@ -64,7 +64,15 @@ class FamilyAccessTest {
                 assertTrue(a.bottom.value-a.top.value>=48f && b.bottom.value-b.top.value>=48f)
                 compose.onNode(hasText("Ajustes") and hasClickAction()).performScrollTo().performClick()
                 val theme = compose.onNodeWithContentDescription("Tema escuro").performScrollTo()
-                theme.performClick().performClick()
+                theme.assertIsEnabled().assert(SemanticsMatcher.expectValue(
+                    androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Switch))
+                val bounds = theme.getUnclippedBoundsInRoot()
+                assertTrue(bounds.bottom.value - bounds.top.value >= 48f)
+                if (dark) theme.assertIsOn() else theme.assertIsOff()
+                theme.performClick()
+                if (dark) theme.assertIsOff() else theme.assertIsOn()
+                theme.performClick()
+                if (dark) theme.assertIsOn() else theme.assertIsOff()
                 compose.onNodeWithText("Compra indisponível").assertIsNotEnabled()
                 scenario.onActivity { (it as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
             }
@@ -102,11 +110,11 @@ class FamilyAccessTest {
                 compose.waitForIdle()
                 protected(false)
             }
-            modeButtons()
+            modeButtons(true)
             openAccess()
             verify()
             compose.onNodeWithContentDescription("Ativar tema claro").performScrollTo().performClick()
-            modeButtons()
+            modeButtons(false)
             openAccess()
             verify()
             // Re-entry after leaving must require both credential and consent again.
