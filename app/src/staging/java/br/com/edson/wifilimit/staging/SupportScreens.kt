@@ -1,6 +1,10 @@
 package br.com.edson.wifilimit.staging
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import br.com.edson.wifilimit.family.DevicePolicy
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -235,7 +239,10 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
     if (policy != null) Hint("Qualquer Wi-Fi · Hora local do aparelho vinculado. O limite diário continua valendo.")
     else if (clientDraft) {
         Hint("A regra será criada desativada. O acesso permanece inalterado.")
+        val focus = LocalFocusManager.current
         OutlinedTextField(ruleName, { ruleName = it }, Modifier.fillMaxWidth().testTag("rule_name"),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             label = { Text("Nome da regra") }, singleLine = true, isError = nameError.isNotEmpty(),
             supportingText = { Text(nameError.ifEmpty { "1 a 10 caracteres" }) })
     }

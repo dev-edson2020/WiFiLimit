@@ -235,7 +235,10 @@ class SupportJourneyTest {
                     review().assertIsNotEnabled()
                 }
                 field.performTextReplacement("WFLAB1230")
-                review().assertIsEnabled()
+                field.performImeAction()
+                ui.waitForIdle()
+                android.os.SystemClock.sleep(450)
+                review().assertIsEnabled().assertIsDisplayed()
                 save("client-draft-$theme",ui.onNodeWithTag("schedule_page"))
                 review().performScrollTo().performClick()
                 save("client-review-$theme",ui.onNodeWithTag("rule_review",useUnmergedTree=true))
