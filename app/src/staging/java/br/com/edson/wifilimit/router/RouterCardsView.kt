@@ -35,7 +35,9 @@ import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class Client(val name: String, val network: String, val ip: String, val rule: Int)
+private data class Client(val name: String, val network: String, val ip: String, val rule: Int) {
+    val connection get() = if (ip.isBlank()) network else "$network · $ip"
+}
 
 private data class RuleCard(
     val item: JSONObject, val name: String, val kind: String, val state: String,
@@ -54,10 +56,19 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
 
     private var scanListener: Runnable? = null
     private var clients by mutableStateOf<List<Client>?>(null)
+    private var expired by mutableStateOf(false)
+    private val expireClients = Runnable {
+        if (hasClients()) {
+            clients = null
+            expired = true
+        }
+    }
     private var incomplete by mutableStateOf(false)
     fun setScanListener(action: Runnable) { scanListener = action }
     fun hasClients() = !clients.isNullOrEmpty()
     fun setClients(data: JSONArray?) {
+        removeCallbacks(expireClients)
+        expired = false
         clients = data?.let { array ->
             List(array.length()) { index ->
                 val row = array.getJSONObject(index)
@@ -66,6 +77,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             }
         }
         incomplete = clients.isNullOrEmpty()
+        if (!incomplete) postDelayed(expireClients, 60_000L)
     }
     fun setToggleListener(value: OnToggle) { listener = value }
     fun clearRows() { setClients(null); incomplete = false; rows = emptyList(); pendingRef = null }
@@ -83,6 +95,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         }
         clients = null
         incomplete = false
+        expired = false
         rows = converted
     }
     fun setInteractivity(fresh: Boolean, pending: String?, target: Boolean) {
@@ -96,7 +109,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             val colors = MaterialTheme.colorScheme
             val pure = LocalPureNeon.current
             val togglePalette = DesignV1.toggle(dark)
-            var draft by remember(rows, current, pendingRef) { mutableStateOf<RuleCard?>(null) }
+            var draft by remember(rows, current, pendingRef, clients) { mutableStateOf<RuleCard?>(null) }
             var newClient by remember(clients, current) { mutableStateOf<Client?>(null) }
             val create = newClient
             if (create != null || draft != null) {
@@ -114,42 +127,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             }
             Column(Modifier.fillMaxWidth().background(colors.background).padding(vertical = 4.dp).testTag("router_cards_list"),
                 verticalArrangement = Arrangement.spacedBy(DesignV1.list)) {
-                if (current && pendingRef == null && scanListener != null) {
-                    OutlinedButton(onClick = { scanListener?.run() }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (hasClients()) "Atualizar aparelhos" else "Consultar aparelhos")
-                    }
-                    if (incomplete) Text("Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
-                    clients?.let { list ->
-                        Text("Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
-                        list.forEach { client ->
-                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
-                                colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(client.name, color = colors.onSurface, fontWeight = FontWeight.Bold)
-                                        Text(client.network + " · " + client.ip.ifBlank { "IPv4 indisponível" }, color = colors.onSurfaceVariant, fontSize = 13.sp)
-                                        Text(when (client.rule) {
-                                            -1 -> "Sem regra para este MAC"
-                                            in rows.indices -> "Regra · " + rows[client.rule].name
-                                            else -> "Identificação ambígua"
-                                        }, fontSize = 13.sp, color = colors.onSurfaceVariant)
-                                    }
-                                    if (client.rule == -1) TextButton({ newClient = client }) { Text("Preparar") }
-                                }
-                            }
-                        }
-                        Text("Criar regra no roteador ainda está indisponível.", color = colors.onSurfaceVariant, fontSize = 13.sp)
-                    }
-                    Text("Regras cadastradas", color = colors.onSurface, fontWeight = FontWeight.Bold)
-                }
-                if (rows.isEmpty() && current) {
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
-                        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-                        Text("Nenhuma regra cadastrada.",
-                            Modifier.padding(18.dp), color = colors.onSurfaceVariant)
-                    }
-                }
-                rows.forEachIndexed { index, row ->
+                @Composable fun Rule(index: Int, client: Client? = null) {
+                    val row = rows[index]
+                    val name = client?.name ?: row.name
                     key(row.ref.ifEmpty { "row-$index" }) {
                         val editing = pendingRef != null && pendingRef == row.ref
                         val known = current && row.state in listOf("ligado", "desligado")
@@ -158,10 +138,10 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !current -> "Último estado consultado"
                             row.kind == "sites" -> "Filtro de sites · somente leitura"
                             !row.editable -> "Somente leitura"
-                            row.state == "desligado" -> "Desbloqueado"
+                            row.state == "desligado" -> if (client == null) "Desbloqueado" else "Regra desativada"
                             row.state == "ligado" && row.period == "integral" -> "Bloqueado"
                             row.state == "ligado" && row.period == "agendado" -> "Agendado"
-                            row.state == "ligado" -> "Bloqueio ativo"
+                            row.state == "ligado" -> "Regra ativa"
                             else -> "Estado não confirmado"
                         }
                         val tint = when {
@@ -198,25 +178,80 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
                                 val openSchedule = if (current && pendingRef == null && row.editable)
-                                    Modifier.clickable(onClickLabel = "Abrir agendamento") { draft = row }
+                                    Modifier.clickable(onClickLabel = "Abrir agendamento") { draft = row.copy(name = name) }
                                 else Modifier
                                 Column(Modifier.weight(1f).then(openSchedule).heightIn(min = 48.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                                    Text(row.name, color = colors.onSurface, fontSize = 16.sp, lineHeight = 22.sp,
+                                    Text(name, color = colors.onSurface, fontSize = 16.sp, lineHeight = 22.sp,
                                         letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+                                    if (client != null) Text(client.connection, color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
                                     Text(label, color = tint, fontSize = 13.sp, lineHeight = 18.sp,
                                         letterSpacing = 0.sp, fontWeight = FontWeight.Normal)
                                 }
                                 PureToggle(checked = if (editing) desired else row.state == "ligado",
                                     onCheckedChange = { next -> listener?.request(row.item, next) },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Regra de bloqueio de ${row.name}"
+                                        contentDescription = "Regra de bloqueio de $name"
                                     },
                                     enabled = current && pendingRef == null && row.editable, palette = togglePalette)
                             }
                         }
                     }
                 }
+                val paired = clients.orEmpty().filter { it.rule in rows.indices }
+                    .groupBy { it.rule }.filterValues { it.size == 1 }.keys
+                if (current && pendingRef == null && scanListener != null) {
+                    OutlinedButton(onClick = { scanListener?.run() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (hasClients()) "Atualizar aparelhos" else "Consultar aparelhos")
+                    }
+                    if (expired) Text("Consulta expirada. Consulte os aparelhos novamente.", color = colors.onSurfaceVariant)
+                    if (incomplete) Text("Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
+                    clients?.let { list ->
+                        Text("Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
+                        list.forEach { client ->
+                            if (client.rule in paired) {
+                                Rule(client.rule, client)
+                                return@forEach
+                            }
+                            Card(Modifier.fillMaxWidth(), shape = DesignV1.shape,
+                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    val available = client.rule == -1
+                                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                                        .background(if (available) DesignV1.tonal(dark) else colors.surfaceVariant),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(painterResource(R.drawable.v1_icon_wifi), null, Modifier.size(30.dp),
+                                            tint = if (available) colors.primary else colors.onSurfaceVariant)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(client.name, color = colors.onSurface, fontWeight = FontWeight.Bold)
+                                        Text(client.connection, color = colors.onSurfaceVariant, fontSize = 13.sp)
+                                        Text(when (client.rule) {
+                                            -1 -> "Sem regra configurada"
+                                            else -> "Identificação ambígua"
+                                        }, fontSize = 13.sp, color = colors.onSurfaceVariant)
+                                    }
+                                    if (client.rule == -1) TextButton({ newClient = client }) { Text("Adicionar") }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (rows.isEmpty() && current && !hasClients()) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
+                        Text("Nenhuma regra cadastrada.",
+                            Modifier.padding(18.dp), color = colors.onSurfaceVariant)
+                    }
+                }
+                val remaining = rows.indices.filterNot { it in paired }
+                if (current && remaining.isNotEmpty() && scanListener != null) {
+                    Text(if (hasClients()) "Regras sem aparelho conectado" else "Regras cadastradas",
+                        color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                }
+                remaining.forEach { Rule(it) }
             }
         }
     }

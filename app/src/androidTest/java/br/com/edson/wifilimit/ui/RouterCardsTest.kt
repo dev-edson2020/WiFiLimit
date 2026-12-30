@@ -88,7 +88,7 @@ class RouterCardsTest {
                 uncertain.getJSONObject(3).put("periodo","incerto")
                 setRows.invoke(cards,uncertain)
             }
-            compose.onNodeWithText("Bloqueio ativo").assertIsDisplayed()
+            compose.onNodeWithText("Regra ativa").assertIsDisplayed()
             compose.onNodeWithText("Bloqueado").assertDoesNotExist()
             assertEquals(neutralBackground, iconColor(3))
             compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertDoesNotExist()

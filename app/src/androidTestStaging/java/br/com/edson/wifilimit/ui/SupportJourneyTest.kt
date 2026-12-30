@@ -159,36 +159,68 @@ class SupportJourneyTest {
             val theme = if (dark) "dark" else "light"
             ActivityScenario.launch<Activity>(launcher).use { scenario ->
                 var writes = 0
+                lateinit var cards: RouterCardsView
                 scenario.onActivity { activity ->
-                    val cards = RouterCardsView(activity, dark)
+                    cards = RouterCardsView(activity, dark)
                     activity.setContentView(ScrollView(activity).apply { addView(cards) })
-                    cards.setRows(JSONArray().put(JSONObject().put("nome","Regra da sala").put("tipo","internet")
-                        .put("estado","desligado").put("periodo","integral").put("ref","fixture")))
-                    cards.setToggleListener { _, _ -> writes++; false }
+                    val rules = JSONArray()
+                    listOf("Sala","Quarto","Estudo","Visitas").forEachIndexed { i,name ->
+                        rules.put(JSONObject().put("nome",name).put("tipo","internet")
+                            .put("estado",if (i==0) "desligado" else "ligado")
+                            .put("periodo",if(i==2) "agendado" else "integral").put("ref","fixture-$i"))
+                    }
+                    cards.setRows(rules)
+                    cards.setToggleListener { item, desired ->
+                        assertEquals("fixture-0",item.getString("ref"))
+                        assertTrue(desired)
+                        writes++
+                        false
+                    }
                     cards.setScanListener {
                         val sample = JSONArray()
-                        listOf("TV","Notebook","Impressora","Console").forEachIndexed { i, name ->
+                        listOf("TV","Tablet","Notebook","Console","Impressora").forEachIndexed { i, name ->
                             sample.put(JSONObject().put("nome",name).put("rede",if(i==3) "LAN" else "Wi-Fi")
                                 .put("ip",if(i==3) "" else "192.0.2." + (10+i))
-                                .put("regra",listOf(0,-1,-2,-1)[i]))
+                                .put("regra",listOf(0,1,2,-1,-2)[i]))
                         }
                         cards.setClients(sample)
                     }
                     cards.setInteractivity(true, null, false)
                 }
                 tap("Consultar aparelhos")
-                ui.onNodeWithText("Regra · Regra da sala").assertExists()
+                ui.onNodeWithText("Sala").assertDoesNotExist()
+                ui.onNodeWithText("Visitas").assertExists()
+                ui.onNodeWithText("Regras sem aparelho conectado").assertExists()
                 ui.onNodeWithText("Identificação ambígua").assertExists()
-                ui.onNodeWithText("LAN · IPv4 indisponível").assertExists()
-                ui.onAllNodesWithText("Preparar").assertCountEquals(2)
-                ui.onNodeWithContentDescription("Regra de bloqueio de Regra da sala").assertIsOff().assertIsEnabled()
+                ui.onNodeWithText("LAN").assertExists()
+                ui.onNodeWithText("Sem regra configurada").assertExists()
+                ui.onNodeWithText("Agendado").assertExists()
+                ui.onNodeWithTag("router_wifi_glyph_locked_2",useUnmergedTree=true).assertDoesNotExist()
+                ui.onNodeWithContentDescription("Regra de bloqueio de TV").assertIsOff().assertIsEnabled().performClick()
+                ui.waitForIdle()
+                assertEquals(1,writes)
                 save("clients-$theme")
-                ui.onAllNodesWithText("Preparar")[0].performClick()
+                scenario.onActivity {
+                    cards.setClients(JSONArray().apply {
+                        for (n in 1..2) put(JSONObject().put("nome","Duplicado $n").put("rede","Wi-Fi").put("regra",0))
+                    })
+                }
+                ui.onAllNodesWithText("Identificação ambígua").assertCountEquals(2)
+                ui.onNodeWithText("Sala").assertExists()
+                ui.onNodeWithText("Adicionar").assertDoesNotExist()
+                save("clients-duplicate-$theme")
+                scenario.onActivity { cards.setClients(null) }
+                ui.onNodeWithText("Regras cadastradas").assertExists()
+                ui.onNodeWithText("Regras sem aparelho conectado").assertDoesNotExist()
+                ui.onNodeWithText("Sala").assertExists()
+                save("clients-partial-$theme")
+                tap("Consultar aparelhos")
+                tap("Adicionar")
                 tap("Por horário")
                 tap("Seg")
                 ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
                 save("client-draft-$theme",ui.onNodeWithTag("schedule_page"))
-                assertEquals(0,writes)
+                assertEquals(1,writes)
             }
         }
     }
