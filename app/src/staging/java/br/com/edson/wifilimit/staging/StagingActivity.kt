@@ -534,8 +534,8 @@ class StagingActivity : ComponentActivity() {
                 val colors = MaterialTheme.colorScheme
                 // Keep operational feedback visible. Repeated successful reads do
                 // not introduce a status banner where the approved layout is quiet.
-                if ((page == FamilyPage.DETAIL || notice != "Regra enviada. Aguardando confirmação do aparelho.") &&
-                    notice !in listOf("Acesso confirmado.", "Dados consultados.",
+                // The selected card derives pending/confirmed from its own report and revision.
+                if (notice !in listOf("Acesso confirmado.", "Dados consultados.",
                         "Ambiente fechado: use apenas dados fictícios."))
                     Text(notice, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (role == FamilyRole.PARENT) {
@@ -578,7 +578,7 @@ class StagingActivity : ComponentActivity() {
                                 key(device.id, policy.revision) {
                                     SchedulePage(title, policy, canEdit) { plan, pause ->
                                         api {
-                                            command("Regra enviada. Aguardando confirmação do aparelho.") {
+                                            command("Dados consultados.") {
                                                 it.publishPolicy(device.id, policy.revision, policy.limitMinutes, plan, pause)
                                             }
                                             val read = links.singleOrNull { it.id == device.id }?.policy
@@ -596,7 +596,7 @@ class StagingActivity : ComponentActivity() {
                             if (device == null) Text("Aparelho indisponível.") else {
                                 val policy = device.policy
                                 fun publish(minutes: Int, paused: Boolean) {
-                                    api { command("Regra enviada. Aguardando confirmação do aparelho.") {
+                                    api { command("Dados consultados.") {
                                         it.publishPolicy(device.id, policy?.revision ?: 0L, minutes,
                                             policy?.schedule ?: WeeklySchedule(), paused)
                                     } }
