@@ -1,6 +1,7 @@
 package br.com.edson.wifilimit.staging
 
-import com.sun.net.httpserver.HttpServer
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
@@ -8,36 +9,42 @@ import org.junit.Test
 
 class SpeedProbeTest {
     private fun server(mode: String, test: (SpeedProbe, AtomicInteger) -> Unit) {
-        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val http = ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", 0)) }
         val count = AtomicInteger()
-        http.createContext("/") { req ->
-            req.use {
-                count.incrementAndGet()
-                when (req.requestURI.path) {
-                    "/ping" -> {
-                        if (mode == "slow") Thread.sleep(150)
-                        if (mode == "redirect") req.responseHeaders.add("Location", "/download")
-                        req.sendResponseHeaders(if (mode == "redirect") 302 else 204, -1)
+        val worker = thread(isDaemon = true) {
+            try {
+                while (!http.isClosed) http.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    val input = java.io.DataInputStream(socket.getInputStream().buffered())
+                    @Suppress("DEPRECATION")
+                    fun line() = input.readLine() ?: throw java.io.EOFException()
+                    val request = line()
+                    var size = 0
+                    while (true) {
+                        val header = line()
+                        if (header.isEmpty()) break
+                        if (header.startsWith("Content-Length:", true)) size = header.substringAfter(':').trim().toInt()
                     }
-                    "/download" -> {
-                        val bytes = ByteArray(if (mode == "short") 100 else 1024 * 1024)
-                        req.sendResponseHeaders(200, bytes.size.toLong())
-                        req.responseBody.write(bytes)
+                    require(size in 0..262144)
+                    input.readFully(ByteArray(size))
+                    count.incrementAndGet()
+                    val download = request.startsWith("GET /download ")
+                    val upload = request.startsWith("POST /upload ")
+                    if (mode == "slow") Thread.sleep(150)
+                    val bytes = ByteArray(if (!download) 0 else if (mode == "short") 100 else 1048576)
+                    val status = when {
+                        mode == "redirect" -> "302 Found\r\nLocation: /download"
+                        download -> "200 OK"
+                        else -> "204 No Content"
                     }
-                    "/upload" -> {
-                        val size = req.requestBody.readBytes().size
-                        if (req.requestMethod == "POST" && mode != "missing") {
-                            req.responseHeaders.add("X-Received-Bytes", size.toString())
-                        }
-                        req.sendResponseHeaders(204, -1)
-                    }
-                    else -> req.sendResponseHeaders(404, -1)
+                    val ack = if (upload && mode != "missing") "X-Received-Bytes: $size\r\n" else ""
+                    val response = "HTTP/1.1 $status\r\nConnection: close\r\n${ack}Content-Length: ${bytes.size}\r\n\r\n"
+                    socket.getOutputStream().apply { write(response.toByteArray()); write(bytes); flush() }
                 }
-            }
+            } catch (e: java.io.IOException) { if (!http.isClosed && mode != "slow") throw e }
         }
-        http.start()
-        try { test(SpeedProbe(http.address.port, if (mode == "slow") 40 else 3000), count) }
-        finally { http.stop(0) }
+        try { test(SpeedProbe(http.localPort, if (mode == "slow") 40 else 3000), count) }
+        finally { http.close(); worker.join(3500) }
     }
 
     @Test fun measuresOnlyCompleteTransfers() = server("ok") { probe, calls ->
