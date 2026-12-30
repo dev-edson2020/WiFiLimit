@@ -233,9 +233,12 @@ class StagingActivity : ComponentActivity() {
                 val issued = withContext(Dispatchers.IO) {
                     requireNotNull(LabIdentity.client).issueInvite()
                 }
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                ticket = issued
-                notice = "Convite gerado. Válido por cinco minutos."
+                // Protect the window on its owner thread before exposing the QR to Compose.
+                withContext(Dispatchers.Main.immediate) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    ticket = issued
+                    notice = "Convite gerado. Válido por cinco minutos."
+                }
             }
         }
         fun startAuthorized() {
