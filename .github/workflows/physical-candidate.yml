@@ -1,0 +1,79 @@
+# Deliberate, non-installable build handoff for the authorized closed physical test.
+# Keep the signing key out of GitHub. No build runs until an explicitly approved
+# QA commit adds/changes qa/physical-candidate.json.
+name: QA - candidato físico não assinado
+on:
+  push:
+    branches: [qa/pairing-guard]
+    paths: ['qa/physical-candidate.json']
+permissions:
+  contents: read
+jobs:
+  unsigned-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validar configuração autorizada
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          data=json.loads(Path('qa/physical-candidate.json').read_text())
+          assert set(data)=={'enabled','purpose','origin','webClientId','packageId'},'Unexpected config shape'
+          assert data['enabled'] is True and data['purpose']=='closed-physical-test'
+          assert data['packageId']=='br.com.edson.wifilimit'
+          assert data['origin']=='https://wifilimit-auth-test-api.vercel.app'
+          assert data['webClientId']=='718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com'
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('WFL_TEST_ORIGIN='+data['origin']+'\nWFL_TEST_AUDIENCE='+data['webClientId']+'\n')
+          PY
+      - name: Compilar candidato fechado, sem assinar
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:testCommercialUnitTest :app:lintCommercial :app:assembleCommercial \
+            -PwifiCommercialCandidate=true -PwifiSafeSession=true \
+            "-PwifiCommercialOrigin=$WFL_TEST_ORIGIN" "-PwifiGoogleClientId=$WFL_TEST_AUDIENCE"
+      - name: Verificar candidato não instalável
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/commercial/app-commercial-unsigned.apk
+          python3 scripts/verify_debug_manifest.py --commercial --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          if "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"; then
+            echo 'Unexpected signature'; exit 1
+          fi
+          export WFL_UNSIGNED_APK="$apk"
+          python3 - <<'PY'
+          import os,glob,hashlib,json,zipfile,xml.etree.ElementTree as E
+          from pathlib import Path
+          tests=[E.parse(fn).getroot() for fn in glob.glob('app/build/test-results/testCommercialUnitTest/TEST-*.xml')]
+          counts={k:sum(int(x.get(k,0)) for x in tests) for k in ('tests','failures','errors','skipped')}
+          print(counts);assert counts['tests']>=148 and not any(counts[k] for k in ('failures','errors','skipped'))
+          p=Path(os.environ['WFL_UNSIGNED_APK'])
+          with zipfile.ZipFile(p) as archive:
+              assert not any(n.startswith('META-INF/') and n.upper().endswith(('.RSA','.DSA','.EC','.SF')) for n in archive.namelist())
+              dex=b''.join(archive.read(n) for n in archive.namelist() if n.startswith('classes') and n.endswith('.dex'))
+              for bad in [b'br-quiet-band-blj5q9n0-wifilimitstaging',b'Acesso de teste',b'Credencial tempor',b'Espelhar para testes']:
+                  assert bad not in dex
+              for required in [os.environ['WFL_TEST_ORIGIN'].encode(),os.environ['WFL_TEST_AUDIENCE'].encode(),b'/v1/auth/renew-safe',b'/v1/auth/account-delete']:
+                  assert required in dex
+          with p.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          out=Path(os.environ['RUNNER_TEMP'])/'unsigned-candidate';out.mkdir()
+          import shutil
+          shutil.copyfile(p,out/'WiFiLimit-unsigned.apk')
+          (out/'verified.json').write_text(json.dumps({'commit':os.environ['GITHUB_SHA'],'package':'br.com.edson.wifilimit','sha256':digest,'signed':False,'testPurpose':'closed-physical-test','unitTests':counts},indent=2)+'\n')
+          print('Verified unsigned payload SHA-256:',digest)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wifilimit-unsigned-closed-test
+          path: ${{ runner.temp }}/unsigned-candidate/
+          if-no-files-found: error
+          retention-days: 1
