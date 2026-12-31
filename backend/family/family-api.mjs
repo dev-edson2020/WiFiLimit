@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt, createHmac } from 'node:crypto';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = value => typeof value === 'string' && UUID.test(value);
@@ -57,7 +57,10 @@ function requireInput(value) { if (!value) throw new HttpProblem(400,'invalid_in
  * authentic verified sessions and a privileged, server-only DB connection.
  * No default authentication, no local fake login, no service key in code.
  */
-export function createFamilyHandler({ authenticate, commands }) {
+export function createFamilyHandler({ authenticate, commands, labCodeKey }) {
+  if(labCodeKey && (!Buffer.isBuffer(labCodeKey)||labCodeKey.length!==32)) throw Error('invalid lab key');
+  const tag=code=>createHmac('sha256',labCodeKey).update(code).digest();
+  let deadline=0, attempts=0;
   if (typeof authenticate !== 'function' || !commands) throw new TypeError('Explicit adapters required');
   return async function handle(request) {
     try {
@@ -110,7 +113,22 @@ export function createFamilyHandler({ authenticate, commands }) {
           const token=randomBytes(24).toString('base64url');
           const id=await commands.issueInvite(actor.uid,hash(token));
           if (!id) return reply(409,{error:'invite_not_created'});
-          return reply(201,{inviteId:id,token,expiresInSeconds:300});
+          let code;
+          if(labCodeKey){
+            const candidate=String(randomInt(1000000)).padStart(6,'0');
+            if(await commands.attachCode(id,actor.uid,tag(candidate))) code=candidate;
+          }
+          return reply(201,{inviteId:id,token,expiresInSeconds:300,code});
+        }
+        case '/v1/pairing/claim-code': {
+          authorize(actor,'device');
+          if(!labCodeKey) return reply(404,{error:'unavailable'});
+          const b=await jsonBody(request,['code','consent']);
+          requireInput(typeof b.code==='string'&&/^[0-9]{6}$/.test(b.code)&&b.consent===true);
+          if(Date.now()>=deadline){deadline=Date.now()+300000;attempts=0}
+          if(++attempts>30)return reply(429,{error:'rate_limit'});
+          const ok=await commands.claimCode(actor.uid,tag(b.code));
+          return ok?reply(200,{state:'claimed',pendingParentApproval:true}):reply(409,{error:'invite_not_claimed'});
         }
         case '/v1/pairing/claim': {
           authorize(actor,'device');
@@ -194,6 +212,11 @@ export function createFamilyCommands(query) {
       order by c.created_at,c.id
       limit 50
     `,[uid])).rows,
+    attachCode:async(id,uid,tag)=>{
+      try{return await value("update family_private.invites set short_tag=$3 where id=$1 and parent_uid=$2 and state='open' and short_tag is null returning true as result",[id,uid,tag])}
+      catch(e){if(e.code==='23505')return false;throw e}
+    },
+    claimCode:(uid,tag)=>value('select family_private.claim_short($1,$2) as result',[uid,tag]),
     issueInvite:(uid,digest)=>value('select family_private.issue_invite($1,$2) as result',[uid,digest]),
     claimInvite:(id,uid,digest,consent)=>value('select family_private.claim_invite($1,$2,$3,$4) as result',[id,uid,digest,consent]),
     approveInvite:(id,uid)=>value('select family_private.approve_invite($1,$2) as result',[id,uid]),
@@ -220,7 +243,7 @@ export function createFamilyCommands(query) {
         case when to_jsonb(s)->>'clock_sequence'=s.report_seq::text and s.reported_at>clock_timestamp()-interval '90 seconds'
               and s.applied_revision=p.revision and s.status in ('counting','blocked','paused')
              then to_jsonb(s)->>'bonus_day' end as eligible_day,
-        s.applied_revision::text as applied_revision,s.used_seconds,s.status,s.reported_at
+        case when (to_jsonb(p)->>'bonus_until')::timestamptz>clock_timestamp() and to_jsonb(s)->>'clock_sequence' is distinct from s.report_seq::text then null else s.applied_revision::text end as applied_revision,s.used_seconds,s.status,s.reported_at
       from public.family_links l
       left join public.family_policies p on p.link_id=l.id
       left join public.family_device_status s on s.link_id=l.id

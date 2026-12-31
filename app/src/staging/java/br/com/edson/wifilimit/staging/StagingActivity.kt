@@ -652,6 +652,7 @@ class StagingActivity : ComponentActivity() {
                                         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
                                             Image(invitationQr.asImageBitmap(),"QR Code do convite",Modifier.size(200.dp).testTag("invite_qr"))
                                         }
+                                        t.shortCode?.let { Text(it, style=MaterialTheme.typography.titleLarge) }
                                         Text("Válido por 5 minutos.",style=MaterialTheme.typography.bodySmall,
                                             color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         OutlinedButton(onClick = {
@@ -785,8 +786,9 @@ class StagingActivity : ComponentActivity() {
                                     Text("Peça o convite ao responsável.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text("Escaneie o QR Code do responsável.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                                     val parsed=remember(code) { PairingInput.parse(code) }
+                                    val short = commercialOrigin == null && code.matches(Regex("[0-9]{6}"))
                                     if(parsed!=null) LabStatePill("Convite lido",StateTone.POSITIVE)
-                                    else if(code.isNotEmpty()) Text("Convite inválido. Tente novamente.",color=MaterialTheme.colorScheme.error,
+                                    else if(code.isNotEmpty() && !code.matches(Regex("[0-9]{1,6}"))) Text("Convite inválido. Tente novamente.",color=MaterialTheme.colorScheme.error,
                                         style=MaterialTheme.typography.bodySmall)
                                     Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                         shape = RoundedCornerShape(14.dp), enabled=!busy && !scanningInvite, onClick={
@@ -822,15 +824,25 @@ class StagingActivity : ComponentActivity() {
                                             code=pasted
                                         } else notice="Nenhum convite válido copiado."
                                     }) { Text("Colar convite") }
+                                    if(commercialOrigin == null && parsed == null) OutlinedTextField(code, { input ->
+                                        if(input.matches(Regex("[0-9]{0,6}"))) code=input
+                                    }, Modifier.fillMaxWidth().onFocusChanged {
+                                        codeFocused=it.isFocused
+                                        if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                    }, enabled=!busy, label={ Text("Código de 6 dígitos, se disponível") },
+                                        singleLine=true, visualTransformation=PasswordVisualTransformation())
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(pairingConsent, { pairingConsent = it })
                                         Text("Aceito as regras de Wi-Fi e posso parar o controle.")
                                     }
-                                    Button(enabled = !busy && pairingConsent && parsed != null, modifier = Modifier.fillMaxWidth(), onClick = {
-                                        val supplied = requireNotNull(parsed)
+                                    Button(enabled = !busy && pairingConsent && (parsed != null || short), modifier = Modifier.fillMaxWidth(), onClick = {
+                                        val digits = code
                                         api {
                                             val client = requireNotNull(LabIdentity.client)
-                                            withContext(Dispatchers.IO) { client.claimInvite(supplied.id, supplied.secretForClaim(), true) }
+                                            withContext(Dispatchers.IO) {
+                                                if(short) client.claimShort(digits,true)
+                                                else requireNotNull(parsed).let { client.claimInvite(it.id,it.secretForClaim(),true) }
+                                            }
                                             code = ""; codeFocused=false; claimPending = true
                                             notice = "Convite aceito. Aguarde aprovação do responsável."
                                             refresh()

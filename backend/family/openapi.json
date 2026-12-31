@@ -903,6 +903,174 @@
           }
         }
       }
+    },
+    "/v1/bonus": {
+      "post": {
+        "description": "Responsável. Repetir o mesmo requestId e corpo após falha de transporte. Aguardar revisão do aparelho.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "linkId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedRevision": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "day": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "minutes": {
+                    "enum": [
+                      15,
+                      30,
+                      60
+                    ]
+                  }
+                },
+                "required": [
+                  "linkId",
+                  "expectedRevision",
+                  "requestId",
+                  "day",
+                  "minutes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aceito"
+          },
+          "409": {
+            "description": "Conflito ou convite inválido"
+          }
+        }
+      }
+    },
+    "/v1/report-clock": {
+      "post": {
+        "description": "Supervisionado. Dia local e fuso IANA.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "linkId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "appliedRevision": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "reportSeq": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "usedSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400
+                  },
+                  "status": {
+                    "enum": [
+                      "inactive",
+                      "counting",
+                      "blocked",
+                      "paused",
+                      "error"
+                    ]
+                  },
+                  "zone": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "day": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "extraMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "linkId",
+                  "appliedRevision",
+                  "reportSeq",
+                  "usedSeconds",
+                  "status",
+                  "zone",
+                  "day",
+                  "extraMinutes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aceito"
+          },
+          "409": {
+            "description": "Conflito ou convite inválido"
+          }
+        }
+      }
+    },
+    "/v1/pairing/claim-code": {
+      "post": {
+        "description": "Somente laboratório habilitado. Requer aprovação adulta posterior.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  },
+                  "consent": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "code",
+                  "consent"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aceito"
+          },
+          "409": {
+            "description": "Conflito ou convite inválido"
+          }
+        }
+      }
     }
   }
 }

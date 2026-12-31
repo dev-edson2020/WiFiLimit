@@ -79,7 +79,7 @@ before(async () => {
     grant usage on schema auth to anon,authenticated,service_role,family_backend;
     grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
   `);
-  for (const file of ['schema.prototype.sql','schema.bonus.sql']) await db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
+  for (const file of ['schema.prototype.sql','schema.bonus.sql','schema.pair-code.sql']) await db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
 });
 after(async () => { if (db) await db.close(); });
 
@@ -202,14 +202,14 @@ test('failed claims exhaust device budget; cooldown resets it', async () => {
 import { createFamilyHandler, createFamilyCommands, createSupabaseAuthenticator } from './family-api.mjs';
 const apiPolicy = linkId => ({linkId,expectedRevision:'0',limitMinutes:120,scheduleEnabled:true,
   dayMask:127,startMinute:1320,endMinute:420,manualPause:false});
-function apiFor(f) {
+function apiFor(f,labCodeKey) {
   const tokens = new Map([
     ['parent-session',{ uid:f.parent,kind:'parent' }],
     ['device-session',{ uid:f.device,kind:'device' }],
     ['stranger-session',{ uid:f.other,kind:'parent' }],
   ]);
   const commands=createFamilyCommands((sql,params)=>service(null,()=>db.query(sql,params)));
-  return createFamilyHandler({authenticate:async token=>tokens.get(token)??null,commands});
+  return createFamilyHandler({authenticate:async token=>tokens.get(token)??null,commands,labCodeKey});
 }
 async function call(api,path,token,body,method='POST') {
   const headers={};
@@ -477,4 +477,22 @@ test('bonus requires owner, current device clock and acknowledged revision; retr
   await as('authenticated',f.parent,()=>assert.rejects(()=>db.query('select * from family_private.daily_grants')));
   await call(api,'/v1/links/revoke','parent-session',{linkId});
   assert.equal((await post()).status,409);
+});
+
+test('Short pairing requires consent, single use and adult confirmation, or fails closed',async()=>{
+  for(const mode of ['valid','expired','budget']){
+    const f=await fixture(),api=apiFor(f,randomBytes(32));
+    const {body:{code,inviteId}}=await call(api,'/v1/pairing/invite','parent-session',{});
+    assert.ok(/^[0-9]{6}$/.test(code));
+    const claim=(value=code,consent=true)=>call(api,'/v1/pairing/claim-code','device-session',{code:value,consent});
+    assert.ok((await claim(code,false)).status>=400);
+    if(mode==='expired')await db.query("update family_private.invites set issued_at=now()-interval '6 minutes',expires_at=now()-interval '1 minute' where id=$1",[inviteId]);
+    if(mode==='budget')for(let n=0;n<10;n++)await claim(code==='000000'?'000001':'000000');
+    const res=await claim();
+    if(mode==='valid'){
+      assert.equal(res.body.pendingParentApproval,true);
+      assert.equal((await claim()).status,409);
+      assert.equal((await call(api,'/v1/pairing/approve','parent-session',{inviteId})).status,200);
+    }else assert.equal(res.status,409);
+  }
 });

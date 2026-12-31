@@ -4,7 +4,7 @@ import { createScopedQuery } from './transport.mjs';
 import { parseStagingConfig } from './staging-server.mjs';
 import { stagingHealth } from './staging-db.mjs';
 
-const paths=new Set(['/health','/v1/links','/v1/children','/v1/register','/v1/children/create','/v1/children/rename','/v1/children/assign','/v1/pairing/invite','/v1/pairing/claim','/v1/pairing/approve','/v1/pairing/revoke','/v1/links/revoke','/v1/policy','/v1/report','/v1/bonus','/v1/report-clock']);
+const paths=new Set(['/health','/v1/links','/v1/children','/v1/register','/v1/children/create','/v1/children/rename','/v1/children/assign','/v1/pairing/invite','/v1/pairing/claim','/v1/pairing/claim-code','/v1/pairing/approve','/v1/pairing/revoke','/v1/links/revoke','/v1/policy','/v1/report','/v1/bonus','/v1/report-clock']);
 const json=(status,value)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 
 /** Request-scoped HTTP entrypoint, without a persistent HTTP listener.

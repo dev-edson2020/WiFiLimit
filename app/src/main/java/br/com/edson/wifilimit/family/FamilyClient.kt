@@ -38,7 +38,7 @@ data class LinkedDevice(
     val eligibleDay: LocalDate? = null,
     val serverTime: Instant? = null,
 )
-class PairingTicket(val id: UUID, private val token: String, val expiresInSeconds: Int) {
+class PairingTicket(val id: UUID, private val token: String, val expiresInSeconds: Int, val shortCode: String? = null) {
     init { require(PairingSecret.acceptable(token) && expiresInSeconds == 300) }
     fun secretForTransfer(): String = token
     override fun toString() = "PairingTicket(id=$id, expiresInSeconds=$expiresInSeconds)"
@@ -108,7 +108,7 @@ class HttpsFamilyTransport(origin: URI) : FamilyTransport {
 
 private val PATHS = setOf(
     "/v1/register", "/v1/children", "/v1/children/create", "/v1/children/rename", "/v1/children/assign",
-    "/v1/pairing/invite", "/v1/pairing/claim", "/v1/pairing/approve", "/v1/pairing/revoke",
+    "/v1/pairing/invite", "/v1/pairing/claim", "/v1/pairing/claim-code", "/v1/pairing/approve", "/v1/pairing/revoke",
     "/v1/links", "/v1/links/revoke", "/v1/policy", "/v1/report", "/v1/bonus", "/v1/report-clock",
 )
 private fun validAccessToken(token: String) =
@@ -207,7 +207,14 @@ class FamilyClient(private val transport: FamilyTransport, private val sessionTo
     fun assignChild(childId: UUID, linkId: UUID) =
         request("/v1/children/assign", json("childId" to childId.toString(), "linkId" to linkId.toString())) { require(it.flag("assigned")) }
     fun issueInvite(): PairingTicket = request("/v1/pairing/invite", JSONObject()) {
-        PairingTicket(it.uuid("inviteId"), it.text("token"), it.intExact("expiresInSeconds"))
+        PairingTicket(it.uuid("inviteId"), it.text("token"), it.intExact("expiresInSeconds"),
+            if (it.has("code")) it.text("code").also { value -> require(value.matches(Regex("[0-9]{6}"))) } else null)
+    }
+    fun claimShort(code: String, consent: Boolean) {
+        require(consent && code.matches(Regex("[0-9]{6}")))
+        request("/v1/pairing/claim-code", json("code" to code, "consent" to true)) {
+            require(it.text("state") == "claimed" && it.flag("pendingParentApproval"))
+        }
     }
     fun claimInvite(inviteId: UUID, token: String, consent: Boolean) {
         require(consent && PairingSecret.acceptable(token))
