@@ -1,0 +1,42 @@
+name: QA - compilar Android para Google fechado
+on:
+  push:
+    branches: [qa/pairing-guard]
+    paths: ['.github/workflows/closed-google-build.yml', 'app/**']
+permissions:
+  contents: read
+jobs:
+  compile-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar com origem e audiência públicas autorizadas
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:lintStaging :app:assembleStaging \
+            -PwifiCommercialOrigin=https://wifilimit-auth-test-api.vercel.app \
+            -PwifiGoogleClientId=718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com
+      - name: Verificar manifesto, configuração e assinatura do intermediário
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/staging/app-staging.apk
+          python3 scripts/verify_debug_manifest.py --staging --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          python3 - <<'PY'
+          import glob,zipfile,xml.etree.ElementTree as E
+          reports=[E.parse(f).getroot() for f in glob.glob('app/build/test-results/testStagingUnitTest/TEST-*.xml')]
+          counts={k:sum(int(r.get(k,0)) for r in reports) for k in ('tests','failures','errors','skipped')}
+          print(counts); assert counts['tests']>=148 and not any(counts[k] for k in ('failures','errors','skipped'))
+          with zipfile.ZipFile('app/build/outputs/apk/staging/app-staging.apk') as z:
+              dex=b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+              for value in (b'https://wifilimit-auth-test-api.vercel.app',b'718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com'):
+                  assert value in dex, 'Missing public test configuration'
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          echo 'CI compilation only: ephemeral signing key. Do not distribute or install over the previous app.'
