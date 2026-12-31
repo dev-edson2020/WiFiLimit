@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import { withReleaseOnly } from './qa/account-deletion-fixture.mjs';
+import { qaRenewalHandler } from './qa/session-renewal-fixture.mjs';
 import { PGlite } from '@electric-sql/pglite';
 import { createCommercialAuthHandler,createCommercialAuthStore,createGoogleIdVerifier } from './commercial-auth.mjs';
 import { createFamilyCommands,createFamilyHandler } from './family-api.mjs';
 
 let db,store,handler,family;
+let renewalAllowed=true, renewalFails=false;
 const known=new Map();
 const req=(path,value,token=null)=>new Request('https://fixture.invalid'+path,{
   method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(value)
@@ -54,10 +56,13 @@ before(async()=>{
   await db.exec(await readFile(new URL('./schema.commercial-auth.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('./schema.bonus.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('./qa/schema.account-deletion.qa.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('./qa/schema.session-renewal.qa.sql',import.meta.url),'utf8'));
   await db.exec('set role family_backend');
   const query=(sql,params)=>db.query(sql,params);
   store=createCommercialAuthStore(query);
-  handler=createCommercialAuthHandler({store,verifyGoogle:async token=>known.get(token)??null,allowAttempt:async()=>true});
+  handler=qaRenewalHandler({query:(sql,args)=>{if(renewalFails)throw Error('fixture unavailable');return query(sql,args);},
+    allowAttempt:async()=>renewalAllowed,
+    handler:createCommercialAuthHandler({store,verifyGoogle:async token=>known.get(token)??null,allowAttempt:async()=>true})});
   family=withReleaseOnly({query,handler:createFamilyHandler({authenticate:store.authenticate,commands:createFamilyCommands(query)})});
 });
 after(async()=>{if(db)await db.close();});
@@ -270,4 +275,69 @@ test('device subsequently linked to another family keeps its active identity and
   assert.equal((await api('/v1/links',f.deviceToken)).data.links[0].link_id,link);
   assert.equal((await api('/v1/links',other.token)).data.links[0].manual_pause,true);
   assert.equal((await db.query('select 1 from family_private.qa_release_only where digest=$1',[qaHash(f.deviceToken)])).rows.length,0);
+});
+
+const newOpaque=()=>randomBytes(32).toString('base64url');
+test('renewal recovers lost response only using the same pair; old token no longer authenticates',async()=>{
+  const f=await login('google-fixture-renew-safe'), candidate=newOpaque();
+  const identity=await store.authenticate(f.token);
+  const first=await send('/v1/auth/renew-safe',{candidate},f.token);
+  assert.equal(first.status,200);
+  assert.equal(first.data.role,'parent');
+  assert.equal(await store.authenticate(f.token),null);
+  assert.equal((await api('/v1/links',f.token)).status,401);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:newOpaque()},f.token)).status,401);
+  // Simulate loss of the successful response. Client had persisted candidate.
+  const retry=await send('/v1/auth/renew-safe',{candidate},f.token);
+  assert.deepEqual(retry,first);
+  assert.deepEqual(await send('/v1/auth/session-status',{},candidate),first);
+  assert.deepEqual(await store.authenticate(candidate),identity);
+  assert.equal((await send('/v1/auth/session-status',{},f.token)).status,401);
+  const next=newOpaque();
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:next},candidate)).status,200);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},f.token)).status,401);
+  assert.equal((await send('/v1/auth/session-status',{},candidate)).status,401);
+  assert.equal((await send('/v1/auth/logout',{},next)).status,200);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:next},candidate)).status,401);
+});
+test('expired receipt permits status recovery only via still-active candidate',async()=>{
+  const f=await login('google-fixture-renew-expiry'),candidate=newOpaque();
+  const proof=await send('/v1/auth/renew-safe',{candidate},f.token);
+  assert.equal(proof.status,200);
+  await db.exec('reset role');
+  await db.query("update family_private.qa_rotation_receipts set expires_at=clock_timestamp()-interval '1 second' where old_digest=$1",[qaHash(f.token)]);
+  await db.exec('set role family_backend');
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},f.token)).status,401);
+  assert.deepEqual(await send('/v1/auth/session-status',{},candidate),proof);
+  assert.equal((await send('/v1/auth/logout',{},candidate)).status,200);
+  assert.equal((await send('/v1/auth/session-status',{},candidate)).status,401);
+});
+test('renewal failures do not mutate live identity; collision and invalid candidate denied',async()=>{
+  const f=await login('google-fixture-renew-errors'), other=await login('google-fixture-collision');
+  const candidate=newOpaque();
+  renewalAllowed=false;
+  try{assert.equal((await send('/v1/auth/renew-safe',{candidate},f.token)).status,429);}
+  finally{renewalAllowed=true;}
+  renewalFails=true;
+  try{assert.equal((await send('/v1/auth/renew-safe',{candidate},f.token)).status,503);}
+  finally{renewalFails=false;}
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:other.token},f.token)).status,401);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:f.token},f.token)).status,400);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:'A'.repeat(42)+'B'},f.token)).status,400);
+  assert.ok(await store.authenticate(f.token));
+  assert.ok(await store.authenticate(other.token));
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},f.token)).status,200);
+  await db.exec('reset role; set role authenticated;');
+  try{await assert.rejects(()=>db.query('select * from family_private.qa_rotation_receipts'));}
+  finally{await db.exec('reset role; set role family_backend;');}
+});
+test('device renewal preserves role and expired session cannot be resurrected',async()=>{
+  const f=await pairedBlocked('renew-device');
+  const candidate=newOpaque();
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},f.deviceToken)).data.role,'device');
+  assert.equal((await api('/v1/links',candidate)).data.links[0].link_id,f.linkId);
+  assert.equal((await api('/v1/children',candidate)).status,403);
+  await db.query("update family_private.commercial_sessions set expires_at=clock_timestamp()-interval '1 second' where digest=$1",[qaHash(candidate)]);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},f.deviceToken)).status,401);
+  assert.equal((await send('/v1/auth/session-status',{},candidate)).status,401);
 });
