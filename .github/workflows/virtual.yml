@@ -33,7 +33,27 @@ jobs:
             export BIOS="$PWD/root/usr/share/seabios/bios-256k.bin"
           fi
           qemu-system-x86_64 --version
-          curl -fsS --max-time 120 --retry 1 --retry-max-time 135 https://downloads.openwrt.org/releases/24.10.5/targets/x86/64/openwrt-24.10.5-x86-64-generic-ext4-combined.img.gz -o disk.gz
+          url=https://downloads.openwrt.org/releases/24.10.5/targets/x86/64/openwrt-24.10.5-x86-64-generic-ext4-combined.img.gz
+          for start in 0 3145728 6291456 9437184 12582912; do
+            end=$((start+3145727))
+            if (( end >= 13704852 )); then end=13704851; fi
+            curl --http1.1 -fsS --max-time 25 --range "$start-$end" "$url" -o part
+            size=$(stat -c%s part)
+            if (( size == 13704852 )); then mv part disk.gz; break; fi
+            test "$size" = "$((end-start+1))"
+            cat part >> disk.gz
+          done
           echo '5b854a7a2909a0b21887ba9be773b0964eb28fef81d6b8399d32a0f270a5d8ff  disk.gz' | sha256sum -c -
           gzip -d disk.gz
           timeout 260 python3 -u "$GITHUB_WORKSPACE/tests/virtual/openwrt.py"
+  demos:
+    if: github.event.repository.private == false && github.repository == 'dev-edson2020/WiFiLimit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/demo" --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          CHROME="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/demo/node_modules" timeout 440 node tests/virtual/demo.cjs

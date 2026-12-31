@@ -1,0 +1,107 @@
+{"family": "Mercusys", "model": "AC10", "revision": "V1", "build": "180716(EU)_Router", "region": "EU", "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/ac10-router/index.html"}
+{"family": "Mercusys", "model": "AC10", "revision": "V1", "build": "180716(EU)_AP", "region": "EU", "mode": "AP", "url": "https://www.mercusys.com/simulator/ac10-ap/index.html"}
+{"family": "Mercusys", "model": "AC12G", "revision": "V1", "build": "AC12G(EU)1.0", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/ac12g-eu-v1/web/common/Index.htm"}
+{"family": "Mercusys", "model": "AC12G", "revision": "V1", "build": "200918(EU)", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/AC12G(EU)1.0_Emulator/index.html"}
+{"family": "Mercusys", "model": "AC12G", "revision": "V2", "build": "211203(EU)_Router", "region": "EU", "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/emulator_AC12G(EU)2.0_router/emulator_AC12G(EU)2.0_router/index.html"}
+{"family": "Mercusys", "model": "AC12G", "revision": "V2", "build": "211203(EU)_AP", "region": "EU", "mode": "AP", "url": "https://www.mercusys.com/simulator/emulator_AC12G(EU)2.0_ap/emulator_AC12G(EU)2.0_ap/index.html"}
+{"family": "Mercusys", "model": "AC12G", "revision": "V3", "build": "211227(EU)_Router", "region": "EU", "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/emulator_AC12G(EU)3.0_router/emulator_EU_router/index.html"}
+{"family": "Mercusys", "model": "MR30G", "revision": "V1", "build": "180716(EU)_AP", "region": "EU", "mode": "AP", "url": "https://www.mercusys.com/simulator/mr30g-eu-ap/index.html"}
+{"family": "Mercusys", "model": "MR30G", "revision": "V1", "build": "180716(EU)_Router", "region": "EU", "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/mr30g-eu-router/index.html"}
+{"family": "Mercusys", "model": "MR30G", "revision": "V1", "build": "220315_AP", "region": null, "mode": "AP", "url": "https://www.mercusys.com/simulator/mr30g_eu_ap/index.html"}
+{"family": "Mercusys", "model": "MR30G", "revision": "V2", "build": "220315_AP", "region": null, "mode": "AP", "url": "https://www.mercusys.com/simulator/mr30g_eu_ap/index.html"}
+{"family": "Mercusys", "model": "MR30G", "revision": "V1", "build": "220315_ Router", "region": null, "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/mr30g_eu_router/"}
+{"family": "Mercusys", "model": "MR50G", "revision": "V1", "build": "200716(EU)_Router", "region": "EU", "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/mr50_router/index.html"}
+{"family": "Mercusys", "model": "MR50G", "revision": "V1", "build": "200716(EU)_AP", "region": "EU", "mode": "AP", "url": "https://www.mercusys.com/simulator/mr50_ap/index.html"}
+{"family": "Mercusys", "model": "MR50G", "revision": "V1", "build": "220304_AP", "region": null, "mode": "AP", "url": "https://www.mercusys.com/simulator/mr50g_eu_ap/"}
+{"family": "Mercusys", "model": "MR50G", "revision": "V1", "build": "220304_Router", "region": null, "mode": "ROUTER", "url": "https://www.mercusys.com/simulator/mr50g_eu_router/"}
+{"family": "Mercusys", "model": "MR70X", "revision": "V1", "build": "20201103(EU)", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/webpages_mr70x/index.html"}
+{"family": "Mercusys", "model": "MR70X", "revision": "V2.30", "build": "20260427", "region": null, "mode": null, "url": "https://www.mercusys.com/simulator/MR70Xv2.3_emulator/development/index.html"}
+{"family": "Mercusys", "model": "MR80X", "revision": "V1", "build": "220114(EU)", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/MR80X(EU)1.0&2.0_Emulator/MR80X/index.html"}
+{"family": "Mercusys", "model": "MR80X", "revision": "V2", "build": "220114(EU)", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/MR80X(EU)1.0&2.0_Emulator/MR80X/index.html"}
+{"family": "Mercusys", "model": "MR80X", "revision": "V2.20", "build": "220114(EU)", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/MR80X(EU)1.0&2.0_Emulator/MR80X/index.html"}
+{"family": "Mercusys", "model": "MR80X", "revision": "V3", "build": "20230719(EU)", "region": "EU", "mode": null, "url": "https://www.mercusys.com/simulator/mr80xv3-emulator/index.html"}
+{"family": "Mercusys", "model": "MR80X", "revision": "V2.30", "build": "20260427", "region": null, "mode": null, "url": "https://www.mercusys.com/simulator/MR80Xv2.3_emulator/development/index.html"}
+{"family": "Tenda", "model": "V12", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/ff660fc35f4441bb9dc64055935bd4af/V12Emulator/index.html"}
+{"family": "Tenda", "model": "TX2 Pro", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/449f905e7409408e8f164d132fde0491/TX2ProEmulator/index.html"}
+{"family": "Tenda", "model": "RX27 Pro", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/3837ad9b4a3a481c843f7c138ec5984f/RX27ProEmulator/index.html"}
+{"family": "Tenda", "model": "RX3", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/797e8142a70c41dd9229a6952d213404/RX3Emulator/index.html"}
+{"family": "Tenda", "model": "RX2 Pro", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/91aca8528f3c4da7bf017ed53f9195b2/RX2ProEmulator/index.html"}
+{"family": "Tenda", "model": "N301", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/0e07a041d0cf4d10ab71bda5bdda061b/N301v2Emulator/index.html"}
+{"family": "Tenda", "model": "FH456", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/aefc09e81df14374a1eda3fa988513e7/FH456v4Emulator/index.html"}
+{"family": "Tenda", "model": "F300", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/404d41c0e3eb45a4b535b6ed32228aa1/F300v2Emulator/index.html"}
+{"family": "Tenda", "model": "F6", "revision": "V3", "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/fe1d0216b834477fa942610b662ac392/F6Emulator/index.html"}
+{"family": "Tenda", "model": "F3", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/cb5b4dfe23d04540968b4da58fd046ac/F3v3Emulator/index.html"}
+{"family": "Tenda", "model": "D301", "revision": "V2.0", "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/6a7a8c7d22524446b314372452b2009d/D301v2Emulator/index.html"}
+{"family": "Tenda", "model": "AC23", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/9324d0d067cf47dd9708a6e55ebac08a/AC23Emulator/index.html"}
+{"family": "Tenda", "model": "AC21", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/f20f6ba958ef45a392258ed0e5a76350/AC21Emulator/index.html"}
+{"family": "Tenda", "model": "AC18", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/bdc5ff01f82e4e15a36fecc7ec4cb3e9/AC18/index.html"}
+{"family": "Tenda", "model": "AC10", "revision": "V1.0", "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/8c182a9fd98b4982b1d407e8bc9f4002/AC10v1Emulator/index.html"}
+{"family": "Tenda", "model": "AC10U", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/4459773e49c84c518c0e1cc4606e3811/AC10Uv1Emulator/index.html"}
+{"family": "Tenda", "model": "AC9", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/e43cf7474e374572b1d937c7f9e198fa/AC9v3Emulator/index.html"}
+{"family": "Tenda", "model": "AC8", "revision": "V1.0", "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/80fcc5ff572b4e7da5bb72544ceb114d/AC8v2Emulator/index.html", "warning": "v1 catalog vs v2 URL"}
+{"family": "Tenda", "model": "AC7", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/f1c806cf73214639be7bdc3fa3549a39/AC7v1Emulator/index.html"}
+{"family": "Tenda", "model": "AC5", "revision": "V1.0", "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/d06004e0c0ae4d289bfd5d9b3b1153ed/AC5V1Emulator/index.html"}
+{"family": "Tenda", "model": "AC19", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/b4c56c7f6cce48be9f7324f3074dc44e/AC19Emulator/index.html"}
+{"family": "Tenda", "model": "MW5 3-Pack", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/746f8469a7ae4ad390c4d8fda76b9611/MW5Emulator/index.html"}
+{"family": "Tenda", "model": "MX12 3-Pack", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/72a065ece6794b8d9e24eac90d98505d/MX12Emulator/index.html"}
+{"family": "Tenda", "model": "MW12 3-Pack", "revision": null, "build": null, "region": null, "mode": null, "url": "https://static.tenda.com.cn/doc/2025/05/21/89babdbff8af43f1b00599a9bf6f7f6a/MW12Emulator/index.html"}
+{"family": "Cudy", "model": "WR11000", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR11000/"}
+{"family": "Cudy", "model": "WR6500H", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR6500H/"}
+{"family": "Cudy", "model": "WR6500", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR6500/"}
+{"family": "Cudy", "model": "WR3600E", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3600E/"}
+{"family": "Cudy", "model": "WR3600H", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3600H/"}
+{"family": "Cudy", "model": "WR3600", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3600/"}
+{"family": "Cudy", "model": "WR3000S", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000S/"}
+{"family": "Cudy", "model": "WR3000E", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000E/"}
+{"family": "Cudy", "model": "WR3000E", "revision": "V2.0", "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000EV2/"}
+{"family": "Cudy", "model": "WR3000P", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000P/"}
+{"family": "Cudy", "model": "WR3000", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000/"}
+{"family": "Cudy", "model": "WR3000", "revision": "V2.0", "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000V2/"}
+{"family": "Cudy", "model": "WR3000U-256MB", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR3000U-256MB/"}
+{"family": "Cudy", "model": "X6", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/X6/"}
+{"family": "Cudy", "model": "WR1500", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1500/"}
+{"family": "Cudy", "model": "WR1300", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1300/"}
+{"family": "Cudy", "model": "WR1300", "revision": "V4.0", "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1300V4.0/"}
+{"family": "Cudy", "model": "WR1300S", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1300S/"}
+{"family": "Cudy", "model": "WR1300E", "revision": "V1.0", "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1300E/"}
+{"family": "Cudy", "model": "WR1300E", "revision": "V2.0", "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1300EV2/"}
+{"family": "Cudy", "model": "WR1200E", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1200E/"}
+{"family": "Cudy", "model": "WR1200", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR1200/"}
+{"family": "Cudy", "model": "WR300S", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR300S/"}
+{"family": "Cudy", "model": "WR300", "revision": null, "build": null, "region": null, "mode": null, "url": "https://support.cudy.com/emulator/WR300/"}
+{"family": "TP-Link", "model": "Archer AX23", "revision": "V2", "build": "20250814", "region": null, "mode": null, "url": "https://emulator.tp-link.com/AX23v2_Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer AX23", "revision": "V1", "build": "210609", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Emulator_AX23v1/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer AX23", "revision": "V1.20", "build": "210609", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Emulator_AX23v1/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer AX53", "revision": "V1", "build": "20220114(US)", "region": "US", "mode": null, "url": "https://emulator.tp-link.com/Archer_AX53v1_US_simulator_20220222/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer AX53", "revision": "V1", "build": "20220114(EU)", "region": "EU", "mode": null, "url": "https://emulator.tp-link.com/Archer_AX53v1_EU_simulator_20220222/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer AX53", "revision": "V2", "build": "20240306", "region": null, "mode": null, "url": "https://emulator.tp-link.com/AX53v2/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer AX72", "revision": "V1", "build": "210528(US)", "region": "US", "mode": null, "url": "https://emulator.tp-link.com/Archer_AX72v1_US_simulator_20220120/index.html", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer AX72", "revision": "V1", "build": "210528(EU)", "region": "EU", "mode": null, "url": "https://emulator.tp-link.com/Archer_AX72v1_EU_simulator_20220120/index.html", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C20", "revision": "V5", "build": "181213(BR)", "region": "BR", "mode": null, "url": "https://emulator.tp-link.com/c20-v5-br/index.htm", "language": "Português"}
+{"family": "TP-Link", "model": "Archer C20", "revision": "V4", "build": "161130(V4)", "region": null, "mode": null, "url": "https://emulator.tp-link.com/C20V4_EU/index.htm", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C20", "revision": "V2", "build": "160708", "region": null, "mode": null, "url": "https://emulator.tp-link.com/ArcherC20v2(UN)_Emulator/index.html", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C20", "revision": "V1", "build": "140218", "region": null, "mode": null, "url": "https://emulator.tp-link.com/Archer%20C20/index.htm", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C50", "revision": "V6", "build": "200730(BR)", "region": "BR", "mode": null, "url": "https://emulator.tp-link.com/Archer%20C50(BR)%206.0_Emulator/Emulator/index.htm", "language": "Português"}
+{"family": "TP-Link", "model": "Archer C50", "revision": "V4", "build": "180313(BR)", "region": "BR", "mode": null, "url": "https://emulator.tp-link.com/C50V4_BR_Emulator/Emulator/index.htm", "language": "Português"}
+{"family": "TP-Link", "model": "Archer C50", "revision": "V3", "build": "161130", "region": null, "mode": null, "url": "https://emulator.tp-link.com/C50V3_EU/index.htm", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C50", "revision": "V2", "build": "151203", "region": null, "mode": null, "url": "https://emulator.tp-link.com/Archer_C50(US)_2.0emulater/index.htm", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C50", "revision": "V1", "build": "140218", "region": null, "mode": null, "url": "https://emulator.tp-link.com/Archer_C50_V1/index.htm", "language": "Inglês"}
+{"family": "TP-Link", "model": "Archer C64", "revision": "V1", "build": ".221212._Router", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C64%201.0-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C64", "revision": "V1.80", "build": ".221212._Router", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C64%201.0-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C64", "revision": "V1", "build": ".221212._AP", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C64%201.0-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C64", "revision": "V1.80", "build": ".221212._AP", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C64%201.0-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2", "build": "221212.._Router", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2.20", "build": "221212.._Router", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2.60", "build": "221212.._Router", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2.26", "build": "221212.._Router", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2", "build": "221212.._AP", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2.20", "build": "221212.._AP", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2.26", "build": "221212.._AP", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V2.60", "build": "221212.._AP", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C80%202.20-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1", "build": "221212_.Router.", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C80%201.0-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1.60", "build": "221212_.Router.", "region": null, "mode": "ROUTER", "url": "https://emulator.tp-link.com/Archer%20C80%201.0-Router-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1", "build": "221212_.AP.", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C80%201.0-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1.60", "build": "221212_.AP.", "region": null, "mode": "AP", "url": "https://emulator.tp-link.com/Archer%20C80%201.0-AP-Emulator/index.html", "language": "Vários idiomas"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1", "build": "191011(BR)_Router", "region": "BR", "mode": "ROUTER", "url": "https://emulator.tp-link.com/c80_br_router/index.html", "language": "Português"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1", "build": "191011(BR)_AP", "region": "BR", "mode": "AP", "url": "https://emulator.tp-link.com/c80_br_ap/index.html", "language": "Português"}
+{"family": "TP-Link", "model": "Archer C80", "revision": "V1", "build": "191119(US)", "region": "US", "mode": null, "url": "https://emulator.tp-link.com/c80/index.html#firmware", "language": "Inglês"}
