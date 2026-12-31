@@ -75,6 +75,13 @@ jobs:
               assert data[:8]==b'\x89PNG\r\n\x1a\n'
               print(p,struct.unpack('>II',data[16:24]))
           PY
+          adb shell wm size 640x1440
+          timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.SupportJourneyTest#scheduleDraftNeverSubmits" "$component" | tee /tmp/narrow.txt
+          grep -Fq 'OK (1 test)' /tmp/narrow.txt
+          for theme in dark light; do
+            adb exec-out run-as br.com.edson.wifilimit.staging cat "files/schedule-$theme.png" > "repair/compact-$theme.png"
+          done
+          adb shell wm size 780x1688
           ./gradlew --no-daemon :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true \
             -PwifiCommercialCandidate=true -PwifiSafeSession=true -PwifiQaScreenCapture=true \
             -PwifiCommercialOrigin=https://127.0.0.1 -PwifiGoogleClientId=offline.apps.googleusercontent.com

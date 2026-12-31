@@ -67,7 +67,8 @@ class FamilyJourneyTest {
         val secret = "492815"
         val record = requireNotNull(pins.save(secret))
         val journal = EncryptedRenewalJournal(context,java.net.URI(BuildConfig.FAMILY_COMMERCIAL_ORIGIN))
-        check(journal.seedLegacy(CommercialFamilySession(FamilyRole.PARENT,"P".repeat(43),Instant.now().plusSeconds(86400))))
+        // Leave the seven-day renewal window to the transport tests.
+        check(journal.seedLegacy(CommercialFamilySession(FamilyRole.PARENT,"P".repeat(43),Instant.now().plusSeconds(14L*86400))))
         val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
         try {
             for (target in listOf("Limite diário","Família")) {
@@ -94,6 +95,9 @@ class FamilyJourneyTest {
                     enter(secret)
                     val empty = if (target=="Família") "+  Adicionar perfil" else "Vincular aparelho"
                     ready(empty)
+                    ui.waitUntil(10000) {
+                        ui.onAllNodesWithText("Verifique a conexão", substring=true).fetchSemanticsNodes().isNotEmpty()
+                    }
                     secure(false)
                     save(if (target=="Família") "verified-family" else "verified-limit")
                     back()
