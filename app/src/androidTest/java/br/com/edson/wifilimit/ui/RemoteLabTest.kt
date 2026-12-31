@@ -350,6 +350,8 @@ class RemoteLabTest {
                 ui.pressBack()
                 ui.waitForIdle()
             }
+            val pinStore=br.com.edson.wifilimit.security.ParentPinStore(target)
+            val record=requireNotNull(pinStore.save("583729"))
             try {
                 await("Expected physical Wi-Fi",30_000) { NetworkReader.read(target).quotaConnection == Connection.WIFI }
                 probe(true)
@@ -403,6 +405,38 @@ class RemoteLabTest {
                     QuotaRuntime.state.value.running && QuotaRuntime.state.value.blocking
                 }
                 probe(false)
+                // A protected supervised device must reject the old boolean shortcut.
+                scenario.onActivity {
+                    it.startService(Intent(it,WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP)
+                        .putExtra(WifiUsageService.EXTRA_AUTHORIZED_STOP,true))
+                }
+                Thread.sleep(2_000)
+                assertTrue(QuotaRuntime.state.value.running && QuotaRuntime.state.value.blocking)
+                probe(false)
+                assertTrue(pinStore.verify("583728") is br.com.edson.wifilimit.security.PinResult.Incorrect)
+                val verified=pinStore.verify("583729") as br.com.edson.wifilimit.security.PinResult.Success
+                val grant=br.com.edson.wifilimit.security.StagingStopAuthorization.issue(verified)
+                scenario.onActivity {
+                    it.startService(Intent(it,WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP)
+                        .putExtra(WifiUsageService.EXTRA_STOP_GRANT,grant))
+                }
+                await("Verified local PIN did not release VPN") { !QuotaRuntime.state.value.running && !QuotaRuntime.state.value.blocking }
+                probe(true)
+                // Restart on the still-approved link; the consumed grant is not reusable.
+                scenario.onActivity {
+                    RemoteMonitorSession.begin(child,DeviceCheckpointStore(target),link,leaseClock::get)
+                    assertTrue(QuotaRuntime.pendingStart())
+                    ContextCompat.startForegroundService(it,Intent(it,WifiUsageService::class.java)
+                        .setAction(WifiUsageService.ACTION_START).putExtra(WifiUsageService.EXTRA_PROTECTION,true))
+                }
+                await("Restart did not restore authenticated rule") { QuotaRuntime.state.value.blocking }
+                scenario.onActivity {
+                    it.startService(Intent(it,WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP)
+                        .putExtra(WifiUsageService.EXTRA_STOP_GRANT,grant))
+                }
+                Thread.sleep(2_000)
+                assertTrue(QuotaRuntime.state.value.running && QuotaRuntime.state.value.blocking)
+                probe(false)
                 parent.revokeLink(link)
                 await("Remote revocation did not stop the monitor") { !QuotaRuntime.state.value.running && !QuotaRuntime.state.value.blocking }
                 probe(true)
@@ -412,6 +446,7 @@ class RemoteLabTest {
             } finally {
                 target.stopService(Intent(target,WifiUsageService::class.java))
                 RemoteMonitorSession.end()
+                pinStore.remove(record)
             }
         }
     }

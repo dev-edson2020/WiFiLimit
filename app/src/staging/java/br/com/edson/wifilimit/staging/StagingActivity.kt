@@ -56,6 +56,13 @@ import br.com.edson.wifilimit.family.*
 import br.com.edson.wifilimit.monitor.NetworkReader
 import br.com.edson.wifilimit.monitor.QuotaRuntime
 import br.com.edson.wifilimit.monitor.WifiUsageService
+import br.com.edson.wifilimit.security.ParentPinStore
+import br.com.edson.wifilimit.security.PinResult
+import br.com.edson.wifilimit.security.PinPolicy
+import br.com.edson.wifilimit.security.StagingStopAuthorization
+import br.com.edson.wifilimit.ui.dashboard.ParentPinDialog
+import br.com.edson.wifilimit.ui.dashboard.PinPrompt
+import br.com.edson.wifilimit.ui.dashboard.PinPromptMode
 import br.com.edson.wifilimit.ui.components.PureToggle
 import br.com.edson.wifilimit.ui.components.PureActionButton
 import br.com.edson.wifilimit.ui.theme.WiFiLimitTheme
@@ -141,10 +148,13 @@ class StagingActivity : ComponentActivity() {
         var selectedChild by remember { mutableStateOf<UUID?>(null) }
         var selectedLink by remember { mutableStateOf<UUID?>(null) }
         var busy by remember { mutableStateOf(false) }
+        val recoveryPins = remember { ParentPinStore(this@StagingActivity) }
+        var recoveryPrompt by remember { mutableStateOf<PinPrompt?>(null) }
+        var recoveryLink by remember { mutableStateOf<UUID?>(null) }
         // Opt-in previews extend to family screens only while no secret is present
         // or being entered. Read these values in composition so flags follow state.
         val canMirror=mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
-            ticket==null && !tokenFocused && !codeFocused && !(role==null && busy)
+            ticket==null && !tokenFocused && !codeFocused && recoveryPrompt==null && !(role==null && busy)
         SideEffect {
             if(canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -178,7 +188,10 @@ class StagingActivity : ComponentActivity() {
         DisposableEffect(lifecycle) {
             var pausedAt=0L
             val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
-                if(event==Lifecycle.Event.ON_STOP) pausedAt=android.os.SystemClock.elapsedRealtime()
+                if(event==Lifecycle.Event.ON_STOP) {
+                    pausedAt=android.os.SystemClock.elapsedRealtime()
+                    recoveryPrompt=null; recoveryLink=null
+                }
                 if(event==Lifecycle.Event.ON_START && commercialOrigin!=null && role==FamilyRole.PARENT &&
                     pausedAt!=0L && android.os.SystemClock.elapsedRealtime()-pausedAt>=30_000L) {
                     commercialGate.lock()
@@ -253,6 +266,7 @@ class StagingActivity : ComponentActivity() {
                     // Recheck the approved link after the OS dialogs; no implicit enrollment.
                     val activeLinks = withContext(Dispatchers.IO) { client.links() }
                     require(activeLinks.any { it.id == id && it.role == FamilyRole.DEVICE })
+                    require(recoveryPins.configured())
                     require(VpnService.prepare(this@StagingActivity) == null)
                     val checkpoint = DeviceCheckpointStore(this@StagingActivity)
                     val previous = checkpoint.read()
@@ -290,6 +304,31 @@ class StagingActivity : ComponentActivity() {
             if (granted) requestVpn()
             else { startLink = null; notice = "Notificações obrigatórias para controle visível." }
         }
+        fun launchChildStart(id: UUID) {
+            startLink=id
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@StagingActivity,
+                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else requestVpn()
+        }
+        fun requestChildStart(id: UUID) {
+            if (recoveryPins.configured()) launchChildStart(id)
+            else {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                recoveryLink=id
+                recoveryPrompt=PinPrompt(PinPromptMode.CREATE,"PIN de recuperação neste aparelho")
+            }
+        }
+        fun requestChildStop() {
+            if (!recoveryPins.configured()) {
+                // Older test sessions without a PIN must not strand the user.
+                startService(Intent(this@StagingActivity,WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP))
+            } else {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                recoveryLink=null
+                recoveryPrompt=PinPrompt(PinPromptMode.VERIFY,"Confirme o PIN do responsável para liberar o Wi-Fi.")
+            }
+        }
         LaunchedEffect(role) {
             while (role != null) {
                 if (!busy) api { refresh() }
@@ -300,7 +339,7 @@ class StagingActivity : ComponentActivity() {
             while (true) { now = Instant.now(); delay(5_000) }
         }
 
-        val canExit = !monitor.running && !monitor.pending && startLink == null && !busy
+        val canExit = !monitor.running && !monitor.pending && startLink == null && !busy && recoveryPrompt==null
         fun logout() {
             if (!canExit) return
             val commercial=LabIdentity.commercialSession
@@ -857,11 +896,7 @@ class StagingActivity : ComponentActivity() {
                             Text("Vínculo aprovado · " + link.id.toString().takeLast(6))
                             Text(link.policy?.let { "Limite recebido: ${it.limitMinutes} min" } ?: "Aguardando regra")
                             Button(enabled = fresh && !busy && !monitor.running && !monitor.pending && startLink == null, onClick = {
-                                startLink = link.id
-                                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@StagingActivity,
-                                        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                else requestVpn()
+                                requestChildStart(link.id)
                             }) { Text("Autorizar controle neste aparelho") }
                             TextButton(enabled = fresh && !busy && !monitor.running && !monitor.pending, onClick = { selectedLink = link.id }) {
                                 Text("Desvincular")
@@ -901,10 +936,7 @@ class StagingActivity : ComponentActivity() {
                     } else Text("Controle desligado", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (monitor.running || monitor.pending) {
                         FamilySurfaceAction("Parar controle e liberar Wi-Fi", modifier = Modifier.fillMaxWidth(), onClick = {
-                            // The service closes the tunnel before ending the remote session.
-                            startService(Intent(this@StagingActivity, WifiUsageService::class.java)
-                                .setAction(WifiUsageService.ACTION_STOP)
-                                .putExtra(WifiUsageService.EXTRA_AUTHORIZED_STOP, true))
+                            requestChildStop()
                         })
                     }
                     TextButton(enabled = canExit, modifier = Modifier.fillMaxWidth(), onClick = { logout() }) {
@@ -999,6 +1031,39 @@ class StagingActivity : ComponentActivity() {
                     }) { Text("Salvar limite") } },
                     dismissButton = { TextButton(onClick = { editLink = null }) { Text("Fechar") } })
             }
+        }
+        recoveryPrompt?.let { prompt ->
+            ParentPinDialog(prompt,onCancel={recoveryPrompt=null;recoveryLink=null},onSubmit={pin,repeat ->
+                if (prompt.busy) return@ParentPinDialog
+                val pending=prompt.copy(busy=true,error=null)
+                recoveryPrompt=pending
+                val link=recoveryLink
+                scope.launch {
+                    if (prompt.mode == PinPromptMode.CREATE) {
+                        val saved = withContext(Dispatchers.IO) {
+                            pin==repeat && PinPolicy.acceptableNew(pin) && recoveryPins.save(pin)!=null
+                        }
+                        if (recoveryPrompt !== pending) return@launch
+                        if (saved && link!=null && LabIdentity.role==FamilyRole.DEVICE) {
+                            recoveryPrompt=null;recoveryLink=null;launchChildStart(link)
+                        } else recoveryPrompt=prompt.copy(error="Use seis números não sequenciais e confirme o PIN.")
+                    } else {
+                        val result=withContext(Dispatchers.IO) { recoveryPins.verify(pin) }
+                        if (recoveryPrompt !== pending) return@launch
+                        if(result is PinResult.Success && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            recoveryPrompt=null;recoveryLink=null
+                            val token=StagingStopAuthorization.issue(result)
+                            startService(Intent(this@StagingActivity,WifiUsageService::class.java)
+                                .setAction(WifiUsageService.ACTION_STOP)
+                                .putExtra(WifiUsageService.EXTRA_STOP_GRANT,token))
+                        } else recoveryPrompt=prompt.copy(error=when(result){
+                            is PinResult.Incorrect -> "PIN incorreto. Restam ${result.attemptsLeft} tentativas."
+                            is PinResult.Locked -> "Tente novamente em ${result.seconds} s."
+                            else -> "PIN não verificado. Tente novamente."
+                        })
+                    }
+                }
+            })
         }
         selectedLink?.let { id ->
             AlertDialog(onDismissRequest = { selectedLink = null }, title = { Text("Desvincular aparelho?") },

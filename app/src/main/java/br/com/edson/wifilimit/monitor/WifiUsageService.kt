@@ -29,6 +29,7 @@ import br.com.edson.wifilimit.domain.BlockPolicy
 import br.com.edson.wifilimit.domain.RestrictionReason
 import br.com.edson.wifilimit.domain.TimeNotice
 import br.com.edson.wifilimit.security.ParentPinStore
+import br.com.edson.wifilimit.security.StagingStopAuthorization
 
 /**
  * Explicitly user-started quota control. A local VPN interface exists only
@@ -43,6 +44,7 @@ class WifiUsageService : VpnService() {
         const val ACTION_RECHECK = "br.com.edson.wifilimit.RECHECK_MONITOR"
         const val EXTRA_PROTECTION = "protection"
         const val EXTRA_AUTHORIZED_STOP = "authorized_stop"
+        const val EXTRA_STOP_GRANT = "verified_stop_grant"
         private const val ID = 410
 
         fun notificationsAvailable(context: Context): Boolean {
@@ -153,7 +155,11 @@ class WifiUsageService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                if (ParentPinStore.hasPin(this) && intent?.getBooleanExtra(EXTRA_AUTHORIZED_STOP, false) != true) {
+                val pinRequired = ParentPinStore.hasPin(this)
+                val verified = if (!pinRequired) true else if (BuildConfig.FAMILY_STAGING) {
+                    StagingStopAuthorization.consume(intent?.getStringExtra(EXTRA_STOP_GRANT), ParentPinStore(this)::matchesRecord)
+                } else intent?.getBooleanExtra(EXTRA_AUTHORIZED_STOP, false) == true
+                if (!verified) {
                     QuotaRuntime.note("Abra o WiFi Limit e confirme o PIN para parar.")
                     if (active) updateNotice()
                     return START_NOT_STICKY

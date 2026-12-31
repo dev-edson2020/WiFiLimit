@@ -645,7 +645,7 @@ private fun ExtraTimeDialog(currentExtra: Int, onAdd: (Int) -> Unit, onRemove: (
 }
 
 @Composable
-private fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Unit, onCancel: () -> Unit) {
+internal fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Unit, onCancel: () -> Unit) {
     var pin by remember(prompt.mode, prompt.label) { mutableStateOf("") }
     var repeated by remember(prompt.mode, prompt.label) { mutableStateOf("") }
     val create = prompt.mode != PinPromptMode.VERIFY
