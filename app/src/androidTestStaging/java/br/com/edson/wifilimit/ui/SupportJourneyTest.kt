@@ -145,10 +145,12 @@ class SupportJourneyTest {
                     Spacer(Modifier.height(60.dp))
                     FamilyChoices(true, { chosen = "parent" }, { chosen = "device" })
                 }
+                ui.onNodeWithText("Para pais e responsáveis.").assertIsDisplayed()
+                ui.onNodeWithText("Para o celular do filho.").assertIsDisplayed()
                 save("family-entry-$theme")
-                tap("Continuar com Google")
+                tap("Entrar com Google")
                 assertEquals("parent",chosen)
-                tap("Vincular este aparelho")
+                tap("Vincular aparelho")
                 assertEquals("device",chosen)
             }
         }

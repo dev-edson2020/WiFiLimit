@@ -229,16 +229,24 @@ internal fun CommercialEntry(
                 tint = MaterialTheme.colorScheme.primary)
         }
         Text("Cuide do Wi-Fi da família.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Para o responsável", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = onParent, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("Continuar com Google", fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = onParent, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+                Text("Entrar com Google", fontWeight = FontWeight.Bold)
+            }
+            Text("Para pais e responsáveis.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("Para o celular da criança", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilledTonalButton(onClick = onDevice, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
-            Icon(painterResource(R.drawable.v2_phone), null, Modifier.size(22.dp))
-            Text("Vincular este aparelho", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilledTonalButton(onClick = onDevice, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+                Icon(painterResource(R.drawable.v2_phone), null, Modifier.size(22.dp))
+                Text("Vincular aparelho", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
+            }
+            Text("Para o celular do filho.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton({ privacy = true }) { Text("Privacidade e termos de uso") }
     }
