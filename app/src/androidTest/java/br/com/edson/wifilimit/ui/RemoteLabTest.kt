@@ -45,7 +45,7 @@ import java.util.regex.Pattern
  * Production staging always uses HttpsFamilyTransport and rejects cleartext. */
 @RunWith(AndroidJUnit4::class)
 class RemoteLabTest {
-    private fun fixtureTransport() = FamilyTransport { path, token, body ->
+    private fun fixtureTransport(dropRenewalResponse:Boolean=false) = FamilyTransport { path, token, body ->
         require(path.startsWith("/v1/"))
         Socket().use { socket ->
             socket.connect(InetSocketAddress("10.0.2.2",8766),3500)
@@ -53,9 +53,11 @@ class RemoteLabTest {
             val payload = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
             val headers = (if(body == null) "GET" else "POST") + " $path HTTP/1.1\r\n" +
                 "Host: 10.0.2.2:8766\r\nAuthorization: Bearer $token\r\n" +
+                (if(dropRenewalResponse && path=="/v1/auth/renew-safe") "X-QA-Drop-Renewal-Response: 1\r\n" else "") +
                 "Connection: close\r\nContent-Type: application/json\r\nContent-Length: ${payload.size}\r\n\r\n"
             socket.getOutputStream().apply { write(headers.toByteArray(Charsets.US_ASCII)); write(payload); flush() }
             val result = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
+            if(result.isEmpty())throw java.io.IOException("Fixture socket closed before response")
             val status = result.substringBefore("\r\n").split(" ")[1].toInt()
             FamilyResponse(status,result.substringAfter("\r\n\r\n"))
         }
@@ -387,6 +389,71 @@ class RemoteLabTest {
         }finally{
             removeFixture(origin);removeFixture(other)
             clearLegacy.invoke(vault)
+        }
+    }
+
+    @Test fun renewalRecoversCommittedRotationAfterSocketLoss() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        assertTrue("Disposable emulator required",Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val origin=java.net.URI("https://renewal-loopback-${java.util.UUID.randomUUID()}.invalid")
+        val raw=fixtureTransport()
+        val auth=CommercialAuthClient(CommercialAuthTransport { path,bearer,body ->
+            raw.exchange(path,bearer?:"fixture-no-bearer",body)
+        })
+        val session=auth.google("fixture-assertion-"+auth.challenge(),true)
+        val old=session.tokenForServer()
+        val parent=FamilyClient(raw){old}
+        val profile=parent.createChild("Perfil renovação")
+        val journal=EncryptedRenewalJournal(context,origin)
+        assertTrue(journal.seedLegacy(session))
+        val namespace=java.security.MessageDigest.getInstance("SHA-256")
+            .digest(origin.toASCIIString().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+        // Force renewal due with an injected clock; server and OS keep real time.
+        val due=session.expiresAt.minusSeconds(86400)
+        var candidate:String?=null
+        fun proof(response:FamilyResponse):RenewalProof{
+            if(response.status!=200)throw FamilyApiException(response.status,"fixture response")
+            val j=JSONObject(response.json)
+            return RenewalProof(FamilyRole.valueOf(j.getString("role").uppercase(java.util.Locale.ROOT)),
+                java.time.Instant.parse(j.getString("expiresAt")))
+        }
+        fun transport(drop:Boolean)=object:SafeRenewalTransport{
+            override fun renew(old:String,candidate:String):RenewalProof{
+                assertEquals(candidate,EncryptedRenewalJournal(context,origin).read()?.pending?.tokenForServer())
+                return proof(fixtureTransport(drop).exchange("/v1/auth/renew-safe",old,
+                    JSONObject().put("candidate",candidate).toString()))
+            }
+            override fun status(candidate:String)=proof(raw.exchange("/v1/auth/session-status",candidate,"{}"))
+        }
+        try{
+            assertEquals(RenewalOutcome.RETRY_LATER,SessionRenewalCoordinator(journal,transport(true),{due}).renewIfDue())
+            val reopened=EncryptedRenewalJournal(context,origin)
+            candidate=requireNotNull(reopened.read()?.pending).tokenForServer()
+            val next=requireNotNull(candidate)
+            assertEquals(401,raw.exchange("/v1/children",old,null).status)
+            val committed=transport(false).status(next)
+            assertEquals(FamilyRole.PARENT,committed.role)
+            assertEquals(profile.id,FamilyClient(raw){next}.children().single().id)
+            assertEquals(RenewalOutcome.RENEWED,SessionRenewalCoordinator(reopened,transport(false),{due}).renewIfDue())
+            val current=requireNotNull(reopened.read())
+            assertEquals(next,current.session.tokenForServer())
+            assertEquals(committed.expiresAt,current.session.expiresAt)
+            assertNull(current.pending)
+            assertEquals(profile.id,FamilyClient(raw){current.session.tokenForServer()}.children().single().id)
+            auth.logout(current.session)
+            assertEquals(401,raw.exchange("/v1/children",next,null).status)
+            assertTrue(reopened.clear(current.version))
+            assertNull(reopened.read())
+        }finally{
+            // This is a disposable test account. Best-effort revoke in any failure path.
+            val pending=candidate?:runCatching{journal.read()?.pending?.tokenForServer()}.getOrNull()
+            if(pending!=null)runCatching{raw.exchange("/v1/auth/logout",pending,"{}")}
+            runCatching{raw.exchange("/v1/auth/logout",old,"{}")}
+            context.getSharedPreferences("family_renewal_journal_v1_"+namespace,android.content.Context.MODE_PRIVATE)
+                .edit().remove("sealed").commit()
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+                .deleteEntry("wifilimit.family.renewal.v1."+namespace)
         }
     }
 

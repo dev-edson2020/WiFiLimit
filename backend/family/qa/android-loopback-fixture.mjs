@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { createFamilyCommands, createFamilyHandler } from '../family-api.mjs';
+import { createCommercialAuthStore, createCommercialAuthHandler } from '../commercial-auth.mjs';
+import { qaRenewalHandler } from './session-renewal-fixture.mjs';
 
 const db = new PGlite();
 await db.exec(`
@@ -19,6 +21,8 @@ await db.exec(`
     grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
 `);
 await db.exec(await readFile(new URL('../schema.prototype.sql',import.meta.url),'utf8'));
+for (const schema of ['../schema.commercial-auth.sql','./schema.account-deletion.qa.sql','./schema.session-renewal.qa.sql'])
+    await db.exec(await readFile(new URL(schema,import.meta.url),'utf8'));
 let queue = Promise.resolve();
 const query = (sql,params=[]) => {
     const result = queue.then(async()=>{
@@ -34,7 +38,23 @@ const actors = new Map([
     ['fixture-device-not-a-credential',{uid:randomUUID(),kind:'device'}],
     ['fixture-other-parent-not-a-credential',{uid:randomUUID(),kind:'parent'}],
 ]);
-const handler=createFamilyHandler({authenticate:async token=>actors.get(token),commands:createFamilyCommands(query)});
+const store=createCommercialAuthStore(query);
+const family=createFamilyHandler({
+    authenticate:async token=>actors.get(token)??await store.authenticate(token),
+    commands:createFamilyCommands(query)
+});
+// Synthetic assertion only, never accepts a real Google token; each challenge
+// produces a separate disposable parent. Challenge consumption still uses SQL.
+const auth=createCommercialAuthHandler({
+    store,allowAttempt:async()=>true,
+    verifyGoogle:async assertion=>{
+        const nonce=/^fixture-assertion-([A-Za-z0-9_-]{43})$/.exec(assertion)?.[1];
+        return nonce?{sub:'loopback-'+nonce,nonce}:null;
+    }
+});
+const handler=qaRenewalHandler({query,allowAttempt:async()=>true,
+    handler:request=>new URL(request.url).pathname.startsWith('/v1/auth/')?auth(request):family(request)
+});
 const server=createServer({requestTimeout:10_000,headersTimeout:5_000},async(req,res)=>{
     try {
         if(req.url==='/health'){res.writeHead(200,{'Content-Length':'2'});res.end('OK');return;}
@@ -45,6 +65,12 @@ const server=createServer({requestTimeout:10_000,headersTimeout:5_000},async(req
             ...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})
         });
         const response=await handler(request);
+        // Deliberately sever the TEST socket only after a successful DB commit.
+        if(req.url==='/v1/auth/renew-safe' && req.headers['x-qa-drop-renewal-response']==='1' && response.status===200){
+            await response.arrayBuffer();
+            res.destroy();
+            return;
+        }
         const data=Buffer.from(await response.arrayBuffer());
         res.writeHead(response.status,{'Content-Type':'application/json','Content-Length':data.length,'Connection':'close'});
         res.end(data);
