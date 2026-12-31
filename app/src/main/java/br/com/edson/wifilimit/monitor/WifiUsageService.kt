@@ -66,12 +66,12 @@ class WifiUsageService : VpnService() {
     private var lastNotify = 0L
     private var lastText = ""
     private var lastPinRequired = false
-    private val remoteWorker = if (BuildConfig.FAMILY_STAGING) Executors.newSingleThreadExecutor() else null
+    private val remoteWorker = if (BuildConfig.FAMILY_REMOTE_ENABLED) Executors.newSingleThreadExecutor() else null
     private val remoteBusy = AtomicBoolean(false)
     private var lastRemotePoll: Long? = null
 
     private fun syncFamily() {
-        if (!BuildConfig.FAMILY_STAGING || !active) return
+        if (!BuildConfig.FAMILY_REMOTE_ENABLED || !active) return
         val session = RemoteMonitorSession.get() ?: return
         RemoteMonitorSession.observe(QuotaRuntime.state.value)
         val now = SystemClock.elapsedRealtime()
@@ -156,7 +156,7 @@ class WifiUsageService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> {
                 val pinRequired = ParentPinStore.hasPin(this)
-                val verified = if (!pinRequired) true else if (BuildConfig.FAMILY_STAGING) {
+                val verified = if (!pinRequired) true else if (BuildConfig.FAMILY_REMOTE_ENABLED) {
                     StagingStopAuthorization.consume(intent?.getStringExtra(EXTRA_STOP_GRANT), ParentPinStore(this)::matchesRecord)
                 } else intent?.getBooleanExtra(EXTRA_AUTHORIZED_STOP, false) == true
                 if (!verified) {
@@ -179,7 +179,7 @@ class WifiUsageService : VpnService() {
             }
         }
         if (active) return START_NOT_STICKY
-        if (BuildConfig.FAMILY_STAGING && RemoteMonitorSession.get() == null) {
+        if (BuildConfig.FAMILY_REMOTE_ENABLED && RemoteMonitorSession.get() == null) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -238,7 +238,7 @@ class WifiUsageService : VpnService() {
     }
 
     private fun eligible(state: MonitorState, snapshot: NetworkSnapshot): Boolean =
-        (!BuildConfig.FAMILY_STAGING || RemoteMonitorSession.mayEnforce()) &&
+        (!BuildConfig.FAMILY_REMOTE_ENABLED || RemoteMonitorSession.mayEnforce()) &&
         BlockPolicy.shouldEnforce(state.protectionArmed, state.running, state.restriction != null,
             snapshot.connection, snapshot.validated, snapshot.vpn) && snapshot.activeNetwork != null
 
@@ -334,7 +334,7 @@ class WifiUsageService : VpnService() {
                 null -> "Confirmando liberação do Wi-Fi."
             }
             state.blockError != null -> state.blockError
-            BuildConfig.FAMILY_STAGING && RemoteMonitorSession.leaseExpired() ->
+            BuildConfig.FAMILY_REMOTE_ENABLED && RemoteMonitorSession.leaseExpired() ->
                 "Sem conexão com o servidor. Wi-Fi temporariamente liberado."
             state.restriction != null && state.protectionArmed -> "Restrição ativa; aguardando Wi-Fi verificável."
             state.restriction != null -> "Há uma restrição; bloqueio desativado."
@@ -367,7 +367,7 @@ class WifiUsageService : VpnService() {
     }
 
     private fun notification(text: String): Notification {
-        val openIntent = if (BuildConfig.FAMILY_STAGING) requireNotNull(packageManager.getLaunchIntentForPackage(packageName)) else Intent(this, MainActivity::class.java)
+        val openIntent = if (BuildConfig.FAMILY_REMOTE_ENABLED) requireNotNull(packageManager.getLaunchIntentForPackage(packageName)) else Intent(this, MainActivity::class.java)
         val open = PendingIntent.getActivity(this, 0, openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val pinRequired = ParentPinStore.hasPin(this)
@@ -391,7 +391,7 @@ class WifiUsageService : VpnService() {
         active = false
         // Release first, before the remote session can persist quota changes.
         val released = closeTunnel()
-        if (BuildConfig.FAMILY_STAGING) RemoteMonitorSession.end()
+        if (BuildConfig.FAMILY_REMOTE_ENABLED) RemoteMonitorSession.end()
         remoteWorker?.shutdownNow()
         handler.removeCallbacksAndMessages(null)
         if (screenRegistered) {

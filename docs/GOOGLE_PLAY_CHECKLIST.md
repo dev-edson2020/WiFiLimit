@@ -58,3 +58,9 @@ Fontes:
 3. Aprovar backend dedicado e custos, implantar em staging com testes de autorização e dois aparelhos reais. Não afirmar que o protótipo já controla outros celulares.
 4. Preparar AAB/assinatura, política de privacidade e informações da loja, declaração de VPN/FGS e testes fechados.
 5. Integrar compra única em ambiente de testes, restauração da compra, suporte e lançamento somente autorizado.
+
+### Preparação da variante comercial (QA, 31/12)
+- [ ] Validar manifesto/DEX do candidato não depurável e sem acesso temporário de laboratório; APK/AAB não assinados, sem distribuição.
+- [ ] Aprovar identidade final `br.com.edson.wifilimit`; provisionar armazenamento seguro e backup da chave de upload/assinatura. Registrar apenas certificado público e SHA-1/SHA-256 no OAuth, nunca chave privada. Testes internos e assinatura da Play Store podem exigir fingerprints distintos; não substituir o cliente de laboratório.
+- [ ] Testar APK candidato assinado em dispositivos reais voluntários; não ativar regras de menores antes de confirmar liberação, dados móveis e recuperação.
+- [ ] Só depois ativar infraestrutura comercial separada e compra/restauração (R$ 19,90, teste PRO opcional de 7 dias, sem mensalidade), documentos e solicitação externa de exclusão. Rever políticas oficiais e orçamento na época da publicação.

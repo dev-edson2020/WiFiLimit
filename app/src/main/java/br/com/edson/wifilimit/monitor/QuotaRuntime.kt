@@ -147,7 +147,7 @@ object QuotaRuntime {
      * today's consumption. No local bonus may silently exceed a remote limit. */
     @Synchronized fun applyStagingPolicy(policy: br.com.edson.wifilimit.family.DevicePolicy, verifiedClock: Boolean = false): Boolean {
         val current = _state.value
-        if (!BuildConfig.FAMILY_STAGING || !::prefs.isInitialized || !current.running || !current.protectionArmed) return false
+        if (!BuildConfig.FAMILY_REMOTE_ENABLED || !::prefs.isInitialized || !current.running || !current.protectionArmed) return false
         val instant = java.time.Instant.now()
         val bonus = policy.bonus?.takeIf { verifiedClock && it.deviceMinutes(instant) > 0 && it.day == engine.quota.day }
         val candidate = engine.quota.copy(limitMinutes = policy.limitMinutes, extraMinutes = bonus?.minutes ?: 0)

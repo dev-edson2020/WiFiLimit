@@ -6,6 +6,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import br.com.edson.wifilimit.R;
+import br.com.edson.wifilimit.BuildConfig;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.*;
@@ -128,7 +129,7 @@ public final class RouterActivity extends ComponentActivity {
             catch (IllegalStateException ignored) { /* Already initialized in this process. */ }
         }
         dark = getIntent().getBooleanExtra("dark",true);
-        mirrorTest=getIntent().getBooleanExtra("mirror_test",false);
+        mirrorTest=BuildConfig.FAMILY_STAGING && getIntent().getBooleanExtra("mirror_test",false);
         if (!dark) { INK=0xff182b43; TEAL=0xff286cb6; MUTED=0xff596a7e; BG=0xfff8f9fc; PANEL=0xffedf1f5; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));

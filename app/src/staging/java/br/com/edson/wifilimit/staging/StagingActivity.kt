@@ -75,7 +75,7 @@ import java.net.URI
 import java.time.Instant
 import java.util.UUID
 
-private val origin = URI("https://br-quiet-band-blj5q9n0-wifilimitstaging.compute.c-17.us-east-1.aws.neon.tech")
+private const val LAB_NOTICE = "Ambiente fechado: use apenas dados fictícios."
 
 /** Volatile identity only, issued to consenting adult testers outside the APK. */
 private fun freshFor(last: Instant?, now: Instant) = last?.let { !now.isBefore(it) && now.epochSecond - it.epochSecond <= 120 } == true
@@ -117,6 +117,7 @@ class StagingActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // test tokens/invitations
         QuotaRuntime.initialize(this)
         // An optional dedicated commercial build never reuses closed lab identities.
+        check(BuildConfig.FAMILY_STAGING || (commercialOrigin!=null && safeLifecycle!=null))
         val activeDevice=BuildConfig.FAMILY_SAFE_SESSION&&LabIdentity.role==FamilyRole.DEVICE&&
             (QuotaRuntime.state.value.running||QuotaRuntime.state.value.pending)
         if(commercialOrigin!=null && !activeDevice) LabIdentity.clear()
@@ -170,7 +171,7 @@ class StagingActivity : ComponentActivity() {
         var recoveryLink by remember { mutableStateOf<UUID?>(null) }
         // Opt-in previews extend to family screens only while no secret is present
         // or being entered. Read these values in composition so flags follow state.
-        val canMirror=mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
+        val canMirror=BuildConfig.FAMILY_STAGING && mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
             ticket==null && !tokenFocused && !codeFocused && recoveryPrompt==null && !(role==null && busy)
         SideEffect {
             if(canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -194,7 +195,7 @@ class StagingActivity : ComponentActivity() {
                 } else entryMode = if (role == FamilyRole.PARENT && entryMode == EntryMode.ROUTER) routerOrigin else EntryMode.CHOOSE
             }
         }
-        var notice by remember { mutableStateOf("Ambiente fechado: use apenas dados fictícios.") }
+        var notice by remember { mutableStateOf(if(BuildConfig.FAMILY_STAGING) LAB_NOTICE else "") }
         var startLink by remember { mutableStateOf<UUID?>(null) }
         var lastRefresh by remember { mutableStateOf<Instant?>(null) }
         var now by remember { mutableStateOf(Instant.now()) }
@@ -464,7 +465,7 @@ class StagingActivity : ComponentActivity() {
                     V1Header(if (links.isEmpty() && !monitor.running && !monitor.pending) "Vincular aparelho" else "Meu tempo", dark, toggleTheme)
                 else -> V1Header("Família", dark, toggleTheme)
             }
-            if (role == null && entryMode == EntryMode.FAMILY)
+            if (BuildConfig.FAMILY_STAGING && role == null && entryMode == EntryMode.FAMILY)
                 Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
             if (choosing) {
@@ -515,9 +516,9 @@ class StagingActivity : ComponentActivity() {
                     }, limits = { openPage(FamilyPage.LIMITS) }, family = openFamily, settings = { settings = true },
                         speed = { support = SupportPage.SPEED })
                 }
-                if (support == null && (!settings || role != null || commercialOrigin != null)) Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (BuildConfig.FAMILY_STAGING && support == null && (!settings || role != null || commercialOrigin != null)) Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
-                if (support == null && settings && role == null && commercialOrigin == null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
+                if (BuildConfig.FAMILY_STAGING && support == null && settings && role == null && commercialOrigin == null) Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(19.dp),
                     colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),
@@ -565,7 +566,7 @@ class StagingActivity : ComponentActivity() {
                             val current=NetworkReader.read(this@StagingActivity).routerAddress
                             if (current==gateway && RouterScope.supportsCandidate(current)) {
                                 startActivity(Intent(this@StagingActivity,RouterActivity::class.java)
-                                    .putExtra("dark",dark).putExtra("mirror_test",mirrorTest))
+                                    .putExtra("dark",dark).putExtra("mirror_test",BuildConfig.FAMILY_STAGING&&mirrorTest))
                             } else { gateway=current; routerNotice="A rede mudou. Atualize a consulta." }
                         })
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -620,7 +621,7 @@ class StagingActivity : ComponentActivity() {
                             }
                         })
                 }
-            } else if (role == null) {
+            } else if (BuildConfig.FAMILY_STAGING && role == null) {
                 val colors=MaterialTheme.colorScheme
                 Box(Modifier.fillMaxWidth().heightIn(min=loginViewport),contentAlignment=Alignment.Center) {
                     Card(Modifier.fillMaxWidth().testTag("family_login_card"),shape=RoundedCornerShape(20.dp),
@@ -674,7 +675,7 @@ class StagingActivity : ComponentActivity() {
                                     val supplied=token.trim()
                                     token=""; tokenFocused=false
                                     api {
-                                        val client=FamilyClient(HttpsFamilyTransport(origin)){ supplied }
+                                        val client=FamilyClient(HttpsFamilyTransport(URI(BuildConfig.FAMILY_LAB_ORIGIN))){ supplied }
                                         val verified=withContext(Dispatchers.IO){ client.register(true) }
                                         LabIdentity.client=client; LabIdentity.role=verified
                                         role=verified
@@ -683,7 +684,7 @@ class StagingActivity : ComponentActivity() {
                                         refresh()
                                     }
                                 })
-                            if(notice!="Ambiente fechado: use apenas dados fictícios.")
+                            if(notice.isNotBlank()&&notice!=LAB_NOTICE)
                                 Text(notice,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                         }
                     }
@@ -694,8 +695,8 @@ class StagingActivity : ComponentActivity() {
                 // Keep operational feedback visible. Repeated successful reads do
                 // not introduce a status banner where the approved layout is quiet.
                 // The selected card derives pending/confirmed from its own report and revision.
-                if (notice !in listOf("Acesso confirmado.", "Dados consultados.",
-                        "Ambiente fechado: use apenas dados fictícios."))
+                if (notice.isNotBlank() && notice !in listOf("Acesso confirmado.", "Dados consultados.") &&
+                    !(BuildConfig.FAMILY_STAGING && notice==LAB_NOTICE))
                     Text(notice, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (role == FamilyRole.PARENT) {
                     val overview = FamilyOverview.parent(children, links, now)
@@ -810,7 +811,7 @@ class StagingActivity : ComponentActivity() {
                                                 putBoolean("android.content.extra.IS_SENSITIVE", true)
                                             }
                                             getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-                                            notice = "Convite copiado. Transfira apenas ao aparelho de teste."
+                                            notice = if(BuildConfig.FAMILY_STAGING) "Convite copiado. Transfira apenas ao aparelho de teste." else "Convite copiado. Envie ao aparelho que deseja vincular."
                                         }) { Text("Copiar convite") }
                                         Button(enabled = !busy, onClick = {
                                             api { command("Vínculo aprovado.") { it.approveInvite(t.id) }; ticket = null }
@@ -894,7 +895,7 @@ class StagingActivity : ComponentActivity() {
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Vamos vincular o primeiro aparelho.", style = MaterialTheme.typography.titleMedium)
-                                        Text("Crie um perfil fictício e envie um convite para outro Android.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if(BuildConfig.FAMILY_STAGING) "Crie um perfil fictício e envie um convite para outro Android." else "Crie um perfil e envie um convite para outro Android.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -909,7 +910,7 @@ class StagingActivity : ComponentActivity() {
                                 }) {
                                 Text("Meu Wi-Fi", style = MaterialTheme.typography.bodyLarge)
                             }
-                            Text("Versão de teste", color = colors.onSurfaceVariant,
+                            if(BuildConfig.FAMILY_STAGING) Text("Versão de teste", color = colors.onSurfaceVariant,
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.align(Alignment.CenterHorizontally))
                         }
@@ -1052,14 +1053,14 @@ class StagingActivity : ComponentActivity() {
                     TextButton(enabled = canExit, modifier = Modifier.fillMaxWidth(), onClick = { logout() }) {
                         Text("Sair", color = if (canExit) colors.secondary else colors.onSurfaceVariant)
                     }
-                    Text("Versão de teste", color = colors.onSurfaceVariant,
+                    if(BuildConfig.FAMILY_STAGING) Text("Versão de teste", color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }
             }
         }
-        if(testDataDialog && role==null && entryMode==EntryMode.FAMILY) {
+        if(BuildConfig.FAMILY_STAGING && testDataDialog && role==null && entryMode==EntryMode.FAMILY) {
             AlertDialog(onDismissRequest={testDataDialog=false},title={Text("Dados do teste")},
                 text={Text("Use somente perfis fictícios. Apenas regras, consumo e estado serão enviados.")},
                 confirmButton={TextButton(onClick={testDataDialog=false}) { Text("Entendi") }})

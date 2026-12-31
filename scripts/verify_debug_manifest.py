@@ -14,9 +14,12 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("--apk", type=Path, required=True)
 parser.add_argument("--aapt", type=Path, required=True)
-parser.add_argument("--staging", action="store_true")
+modes = parser.add_mutually_exclusive_group()
+modes.add_argument("--staging", action="store_true")
+modes.add_argument("--commercial", action="store_true")
 args = parser.parse_args()
-expected = "br.com.edson.wifilimit.staging" if args.staging else "br.com.edson.wifilimit.debug"
+expected = "br.com.edson.wifilimit" if args.commercial else ("br.com.edson.wifilimit.staging" if args.staging else "br.com.edson.wifilimit.debug")
+remote = args.staging or args.commercial
 
 def aapt(*command: str) -> str:
     return subprocess.check_output([str(args.aapt), *command], text=True)
@@ -32,7 +35,7 @@ allowed = {
     "android.permission.POST_NOTIFICATIONS",
     expected + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
-if args.staging:
+if remote:
     allowed.update({
         "android.permission.INTERNET",
         "android.permission.ACCESS_WIFI_STATE",
@@ -42,13 +45,13 @@ if args.staging:
         "android.permission.USE_FINGERPRINT",  # legacy optional biometric API on Android 9
     })
 assert permissions <= allowed, "Unexpected packaged permissions: " + ", ".join(sorted(permissions - allowed))
-assert ("android.permission.INTERNET" in permissions) == args.staging, "Unexpected Internet permission"
+assert ("android.permission.INTERNET" in permissions) == remote, "Unexpected Internet permission"
 assert "android.permission.ACCESS_NETWORK_STATE" in permissions
 assert "android.permission.FOREGROUND_SERVICE" in permissions
 assert "android.permission.POST_NOTIFICATIONS" in permissions
 
 manifest = aapt("dump", "xmltree", str(args.apk), "AndroidManifest.xml")
-if args.staging:
+if remote:
     assert "StagingActivity" in manifest and "MainActivity" not in manifest, "Staging must have isolated launcher"
     assert re.search(r"android:usesCleartextTraffic[^\n]*=\(type 0x12\)0x0", manifest), "Cleartext defaults to disabled"
     assert "android:networkSecurityConfig" in manifest, "Local router exception missing"
@@ -63,6 +66,11 @@ if args.staging:
     assert re.search(r"A: includeSubdomains[^\n]*=\(type 0x12\)0x0", cfg), "Subdomains not allowed"
 else:
     assert "StagingActivity" not in manifest and "RouterActivity" not in manifest, "Staging components leaked into local APK"
+if args.commercial:
+    assert "application-label:'WiFi Limit'" in badging, "Wrong commercial label"
+    assert "Laboratório" not in badging and "application-debuggable" not in badging
+    assert not re.search(r"android:debuggable[^\n]*=\(type 0x12\)0xffffffff",manifest), "Debuggable candidate"
+    assert not re.search(r"android:testOnly[^\n]*=\(type 0x12\)0xffffffff",manifest), "Test-only candidate"
 assert "LoopbackProbeActivity" not in manifest, "Test-only probe leaked into release APK"
 monitoring_metadata = [
     m.group(0) for m in re.finditer(

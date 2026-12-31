@@ -41,7 +41,7 @@ object RemoteMonitorSession {
 
     @Synchronized fun begin(client: FamilyClient, store: CheckpointPersistence, linkId: UUID,
                             elapsedNow: () -> Long = SystemClock::elapsedRealtime): Session {
-        check(BuildConfig.FAMILY_STAGING && current == null)
+        check(BuildConfig.FAMILY_REMOTE_ENABLED && current == null)
         val session = Session(linkId, elapsedNow)
         val control = object : DeviceControl {
             private var verifiedClock = false

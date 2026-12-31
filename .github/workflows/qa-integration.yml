@@ -70,9 +70,20 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/privacy-previews"
           for file in privacy-delete-dark privacy-confirm-dark privacy-delete-light privacy-confirm-light; do
-            adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$file.png" > "$RUNNER_TEMP/privacy-previews/$file.png"
+            adb pull "/data/local/tmp/wfl-$file.png" "$RUNNER_TEMP/privacy-previews/$file.png"
             test -s "$RUNNER_TEMP/privacy-previews/$file.png"
           done
+          python3 - <<'PY'
+          import glob,os,struct
+          paths=glob.glob(os.environ['RUNNER_TEMP']+'/privacy-previews/*.png')
+          assert len(paths)==4
+          for path in paths:
+              with open(path,'rb') as f: header=f.read(24)
+              assert header[:8]==b'\x89PNG\r\n\x1a\n' and header[12:16]==b'IHDR',path
+              w,h=struct.unpack('>II',header[16:24])
+              assert w>=200 and h>=100,(path,w,h)
+              print(os.path.basename(path),w,h)
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: privacy-previews

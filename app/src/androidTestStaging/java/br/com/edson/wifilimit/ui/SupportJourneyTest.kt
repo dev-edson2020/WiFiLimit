@@ -253,6 +253,24 @@ class SupportJourneyTest {
         }
     }
 
+    /** Copy only synthetic PNG bytes to a shell-owned temporary file while
+     * instrumentation is running. Gradle may uninstall the app before CI
+     * collection; run-as after the test is not a reliable export. */
+    private fun exportPrivacyPreview(name:String,node:SemanticsNodeInteraction=ui.onRoot()){
+        require(name.matches(Regex("privacy-(delete|confirm)-(dark|light)")))
+        ui.waitForIdle()
+        val bitmap=node.captureToImage().asAndroidBitmap()
+        assertTrue(bitmap.width>=200&&bitmap.height>=100)
+        val colors=mutableSetOf<Int>()
+        for(y in 0 until bitmap.height step 11)for(x in 0 until bitmap.width step 11)colors+=bitmap.getPixel(x,y)
+        assertTrue("Preview must contain actual rendered content",colors.size>=4)
+        val pipes=InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommandRw("cat > /data/local/tmp/wfl-$name.png")
+        android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use{
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))
+        }
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(pipes[0]).use{it.readBytes()}
+    }
     @Test fun privacyDeletionConfirmationBothThemes(){
         for(dark in listOf(true,false)){
             val theme=if(dark)"dark" else "light"
@@ -274,10 +292,10 @@ class SupportJourneyTest {
                     it.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 ui.onNodeWithText("Excluir conta").assertHasClickAction()
-                save("privacy-delete-$theme")
+                exportPrivacyPreview("privacy-delete-$theme")
                 tap("Excluir conta")
                 ui.onNodeWithText("Excluir sua conta?").assertIsDisplayed()
-                save("privacy-confirm-$theme",ui.onNodeWithTag("privacy_delete_confirm"))
+                exportPrivacyPreview("privacy-confirm-$theme",ui.onNodeWithTag("privacy_delete_confirm"))
                 tap("Cancelar");assertEquals(0,called)
                 ui.onNodeWithText("Excluir sua conta?").assertDoesNotExist()
                 tap("Excluir conta");tap("Confirmar com Google")
