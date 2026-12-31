@@ -21,7 +21,7 @@ await db.exec(`
     grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
 `);
 await db.exec(await readFile(new URL('../schema.prototype.sql',import.meta.url),'utf8'));
-for (const schema of ['../schema.commercial-auth.sql','./schema.account-deletion.qa.sql','./schema.session-renewal.qa.sql'])
+for (const schema of ['../schema.commercial-auth.sql','../schema.bonus.sql','./schema.account-deletion.qa.sql','./schema.session-renewal.qa.sql'])
     await db.exec(await readFile(new URL(schema,import.meta.url),'utf8'));
 let queue = Promise.resolve();
 const query = (sql,params=[]) => {

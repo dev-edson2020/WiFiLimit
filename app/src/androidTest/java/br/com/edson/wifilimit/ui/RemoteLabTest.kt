@@ -529,15 +529,54 @@ class RemoteLabTest {
                 await("No report while VPN blocked") {
                     parent.links().single().report?.let { it.revision == 1L && it.status == DeviceStatus.BLOCKED } == true
                 }
-                assertEquals(2L,parent.publishPolicy(link,1,120,WeeklySchedule(),false))
-                await("Remote unpause did not release") { !QuotaRuntime.state.value.blocking && !QuotaRuntime.state.value.manualPaused }
+                // The same remote rule must not block or consume cellular data.
+                ui.executeShellCommand("svc data enable")
+                ui.executeShellCommand("svc wifi disable")
+                await("Cellular did not become the validated default") {
+                    NetworkReader.read(target).let { it.connection == Connection.CELLULAR && it.validated && !it.vpn }
+                }
+                await("Remote Wi-Fi block did not release on cellular") {
+                    QuotaRuntime.state.value.let { it.running && it.manualPaused && !it.blocking &&
+                        it.network.connection==Connection.CELLULAR }
+                }
+                val usedOnCellular=QuotaRuntime.state.value.quota.usedMs
                 probe(true)
-                await("No unpause confirmation") { parent.links().single().report?.let { it.revision == 2L && it.status != DeviceStatus.BLOCKED } == true }
-                assertEquals(3L,parent.publishPolicy(link,2,120,WeeklySchedule(),true))
+                Thread.sleep(2_000)
+                assertEquals(usedOnCellular,QuotaRuntime.state.value.quota.usedMs)
+                ui.executeShellCommand("svc wifi enable")
+                await("Remote rule did not reapply on Wi-Fi") {
+                    NetworkReader.read(target).quotaConnection==Connection.WIFI && QuotaRuntime.state.value.blocking
+                }
+                probe(false)
+
+                // Test-only one minute quota: exercise the real remote bonus path
+                // with an exhausted policy, actual VPN and confirmation revision.
+                assertEquals(2L,parent.publishPolicy(link,1,1,WeeklySchedule(),false))
+                await("Remote one-minute quota not applied") {
+                    QuotaRuntime.state.value.let { it.quota.limitMinutes==1 && !it.manualPaused }
+                }
+                await("Remote quota did not exhaust",120_000) {
+                    QuotaRuntime.state.value.let { it.quota.exhausted && it.blocking }
+                }
+                probe(false)
+                await("Exhausted quota did not report eligibility") {
+                    parent.links().single().let { it.bonusCapable && it.eligibleDay!=null &&
+                        it.report?.revision==2L && it.report.status==DeviceStatus.BLOCKED }
+                }
+                val eligible=parent.links().single()
+                assertEquals(3L,parent.grantToday(eligible,15,java.util.UUID.randomUUID()))
+                await("Remote extra time did not release Wi-Fi") {
+                    QuotaRuntime.state.value.let { it.quota.extraMinutes==15 && !it.quota.exhausted && !it.blocking }
+                }
+                probe(true)
+                await("No extra time confirmation") {
+                    parent.links().single().report?.let { it.revision==3L && it.status!=DeviceStatus.BLOCKED }==true
+                }
+                assertEquals(4L,parent.publishPolicy(link,3,120,WeeklySchedule(),true))
                 await("Second remote pause not applied") { QuotaRuntime.state.value.blocking }
                 probe(false)
                 await("No second pause confirmation") {
-                    parent.links().single().report?.let { it.revision == 3L && it.status == DeviceStatus.BLOCKED } == true
+                    parent.links().single().report?.let { it.revision == 4L && it.status == DeviceStatus.BLOCKED } == true
                 }
                 offline.set(true)
                 await("Offline poll not observed") { failedPolls.get() > 0 }
@@ -598,6 +637,7 @@ class RemoteLabTest {
                 target.stopService(Intent(target,WifiUsageService::class.java))
                 RemoteMonitorSession.end()
                 pinStore.remove(record)
+                ui.executeShellCommand("svc wifi enable")
             }
         }
     }
