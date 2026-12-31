@@ -1,0 +1,36 @@
+name: QA - ferramenta oficial de assinatura local
+on:
+  push:
+    branches: [qa/pairing-guard]
+    paths: ['.github/workflows/qa-signing-tool.yml']
+permissions:
+  contents: read
+jobs:
+  public-tool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Copiar apenas a ferramenta oficial ja instalada no runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar"
+          test -f "$src"
+          java -jar "$src" version
+          out="$RUNNER_TEMP/wifilimit-signing-tool"
+          mkdir "$out"
+          cp "$src" "$out/apksigner.jar"
+          cd "$out"
+          sha256sum apksigner.jar > SHA256SUMS
+          cat SHA256SUMS
+          printf '%s\n' 'Android SDK Build-Tools 35.0.0 (official installed runner), Java JAR only. No signing key or credential.' > SOURCE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wifilimit-signing-tool
+          path: ${{ runner.temp }}/wifilimit-signing-tool/
+          retention-days: 1
+          if-no-files-found: error
