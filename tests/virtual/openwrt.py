@@ -120,6 +120,10 @@ try:
     for p in guests:
         run(p,'ubus -t 10 wait_for network')
         run(p,'/etc/init.d/firewall stop; /etc/init.d/network stop; sleep 1; ip link set eth0 up')
+        # netifd can disable IPv6 on interfaces when stopped; configure only
+        # these disposable guest kernels explicitly, never the host.
+        run(p,'for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo 0 > "$f" || exit 1; done')
+        print(run(p,'cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6/conf/eth0/disable_ipv6')[-200:])
     for i,p in enumerate([child,adult,server]):
         net=['192.0.2','203.0.113','198.51.100'][i]
         run(r,f'ip link set eth{i} up && ip addr add {net}.1/24 dev eth{i}')
