@@ -312,6 +312,84 @@ class RemoteLabTest {
         }
     }
 
+    @Test fun encryptedRenewalJournalSurvivesReopenAndRejectsStaleOrCorruptState() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        assertTrue("Disposable emulator required",Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val origin=java.net.URI("https://fixture-${java.util.UUID.randomUUID()}.invalid")
+        val other=java.net.URI("https://other-${java.util.UUID.randomUUID()}.invalid")
+        fun namespace(uri:java.net.URI)=java.security.MessageDigest.getInstance("SHA-256")
+            .digest(uri.toASCIIString().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+        fun prefs(uri:java.net.URI)=context.getSharedPreferences("family_renewal_journal_v1_"+namespace(uri),android.content.Context.MODE_PRIVATE)
+        fun removeFixture(uri:java.net.URI) {
+            prefs(uri).edit().remove("sealed").commit()
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+                .deleteEntry("wifilimit.family.renewal.v1."+namespace(uri))
+        }
+        val now=java.time.Instant.now()
+        val legacy=CommercialFamilySession(FamilyRole.PARENT,"A".repeat(43),now.plusSeconds(86400))
+        val candidate=java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32){11})
+        // Exercise unchanged v1 vault on the disposable emulator with a fake token.
+        val type=Class.forName("br.com.edson.wifilimit.staging.CommercialSessionVault")
+        val vault=type.getDeclaredConstructor(android.content.Context::class.java,java.net.URI::class.java)
+            .newInstance(context,origin)
+        val readLegacy=type.getDeclaredMethod("read")
+        val saveLegacy=type.getDeclaredMethod("save",CommercialFamilySession::class.java)
+        val clearLegacy=type.getDeclaredMethod("clear")
+        assertNull(readLegacy.invoke(vault))
+        try{
+            assertEquals(true,saveLegacy.invoke(vault,legacy))
+            val decrypted=readLegacy.invoke(vault) as CommercialFamilySession
+            val journal=EncryptedRenewalJournal(context,origin)
+            assertTrue(journal.seedLegacy(decrypted))
+            assertFalse(journal.seedLegacy(decrypted))
+            val first=requireNotNull(journal.read())
+            assertEquals(legacy.tokenForServer(),first.session.tokenForServer())
+            var loseResponse=true
+            val api=object:SafeRenewalTransport{
+                override fun renew(old:String,candidateToken:String):RenewalProof{
+                    assertEquals(legacy.tokenForServer(),old);assertEquals(candidate,candidateToken)
+                    assertEquals(candidate,EncryptedRenewalJournal(context,origin).read()?.pending?.tokenForServer())
+                    if(loseResponse)throw FamilyApiException(0,"fixture lost response")
+                    return RenewalProof(FamilyRole.PARENT,now.plusSeconds(30L*86400))
+                }
+                override fun status(candidate:String)=error("Unexpected status request")
+            }
+            assertEquals(RenewalOutcome.RETRY_LATER,SessionRenewalCoordinator(journal,api,{now},{candidate}).renewIfDue())
+            val pending=requireNotNull(EncryptedRenewalJournal(context,origin).read())
+            assertEquals(candidate,pending.pending!!.tokenForServer())
+            val ciphertext=requireNotNull(prefs(origin).getString("sealed",null))
+            assertFalse(ciphertext.contains(legacy.tokenForServer()))
+            assertFalse(ciphertext.contains(candidate))
+            assertFalse(journal.replace(first.version,pending.copy(version=java.util.UUID.randomUUID())))
+            loseResponse=false
+            val reopened=EncryptedRenewalJournal(context,origin)
+            assertEquals(RenewalOutcome.RENEWED,SessionRenewalCoordinator(reopened,api,{now},{candidate}).renewIfDue())
+            val current=requireNotNull(reopened.read())
+            assertEquals(candidate,current.session.tokenForServer());assertNull(current.pending)
+            assertEquals(legacy.tokenForServer(),(readLegacy.invoke(vault) as CommercialFamilySession).tokenForServer())
+            assertFalse(reopened.clear(pending.version))
+            assertTrue(reopened.clear(current.version))
+            assertNull(reopened.read())
+            assertTrue(reopened.seedLegacy(decrypted)) // explicitly new local record
+            assertFalse(reopened.clear(current.version))
+            val sealed=requireNotNull(prefs(origin).getString("sealed",null))
+            assertTrue(prefs(other).edit().putString("sealed",sealed).commit())
+            val otherJournal=EncryptedRenewalJournal(context,other)
+            assertTrue(runCatching{otherJournal.read()}.isFailure)
+            // Corruption cannot become an implicit empty journal or seed replacement.
+            val parts=sealed.split('.',limit=2)
+            val bytes=android.util.Base64.decode(parts[1],android.util.Base64.NO_WRAP)
+            bytes[0]=(bytes[0].toInt() xor 1).toByte()
+            assertTrue(prefs(origin).edit().putString("sealed",parts[0]+"."+android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP)).commit())
+            assertTrue(runCatching{reopened.read()}.isFailure)
+            assertFalse(reopened.seedLegacy(decrypted))
+        }finally{
+            removeFixture(origin);removeFixture(other)
+            clearLegacy.invoke(vault)
+        }
+    }
+
     @Test fun actualServiceReceivesReportsAndReleasesRemotely() {
         assumeTrue(BuildConfig.FAMILY_STAGING)
         assertTrue("Disposable emulator required", Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))
