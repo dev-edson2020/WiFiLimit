@@ -80,7 +80,8 @@ class RouterCardsTest {
             val pixels = IntArray(lockedImage.width * lockedImage.height)
             lockedImage.getPixels(pixels,0,lockedImage.width,0,0,lockedImage.width,lockedImage.height)
             assertTrue("Cadeado confirmado deve ter vermelho visível", pixels.count { it == expectedRed } > pixels.size/10)
-            assertTrue(lockedGlyph.getUnclippedBoundsInRoot().width.value >= 35f)
+            val lockedBounds = lockedGlyph.getUnclippedBoundsInRoot()
+            assertTrue(lockedBounds.right.value - lockedBounds.left.value >= 35f)
             scenario.onActivity {
                 val scheduled = JSONArray(rows.toString())
                 scheduled.getJSONObject(3).put("periodo","agendado")

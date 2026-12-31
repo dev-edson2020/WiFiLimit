@@ -2,7 +2,10 @@ name: QA - estado e cadeado do Wi-Fi
 on:
   push:
     branches: [qa/pairing-guard]
-    paths: ['.github/workflows/qa-router-state-preview.yml']
+    paths:
+      - '.github/workflows/qa-router-state-preview.yml'
+      - 'app/src/androidTest/java/br/com/edson/wifilimit/ui/RouterCardsTest.kt'
+      - 'app/src/staging/java/br/com/edson/wifilimit/router/RouterCardsView.kt'
 permissions:
   contents: read
 jobs:
