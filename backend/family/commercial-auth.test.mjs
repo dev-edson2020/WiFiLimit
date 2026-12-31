@@ -1,6 +1,8 @@
 import { test,before,after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { withReleaseOnly } from './qa/account-deletion-fixture.mjs';
 import { PGlite } from '@electric-sql/pglite';
 import { createCommercialAuthHandler,createCommercialAuthStore,createGoogleIdVerifier } from './commercial-auth.mjs';
 import { createFamilyCommands,createFamilyHandler } from './family-api.mjs';
@@ -50,11 +52,13 @@ before(async()=>{
   `);
   await db.exec(await readFile(new URL('./schema.prototype.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('./schema.commercial-auth.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('./schema.bonus.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('./qa/schema.account-deletion.qa.sql',import.meta.url),'utf8'));
   await db.exec('set role family_backend');
   const query=(sql,params)=>db.query(sql,params);
   store=createCommercialAuthStore(query);
   handler=createCommercialAuthHandler({store,verifyGoogle:async token=>known.get(token)??null,allowAttempt:async()=>true});
-  family=createFamilyHandler({authenticate:store.authenticate,commands:createFamilyCommands(query)});
+  family=withReleaseOnly({query,handler:createFamilyHandler({authenticate:store.authenticate,commands:createFamilyCommands(query)})});
 });
 after(async()=>{if(db)await db.close();});
 
@@ -164,4 +168,106 @@ test('session revoked first returns 401 instead of authenticated release signal'
   assert.equal(await store.revoke(f.deviceToken),true);
   assert.equal((await api('/v1/links/revoke',f.parent.token,{linkId:f.linkId})).status,200);
   assert.deepEqual(await api('/v1/links',f.deviceToken),{status:401,data:{error:'authentication_required'}});
+});
+
+const qaHash=value=>createHash('sha256').update(value,'ascii').digest();
+async function deletionChallenge(token){
+  const nonce=randomBytes(32).toString('base64url');
+  assert.equal((await db.query('select family_private.qa_issue_deletion_challenge($1,$2) as issued',[qaHash(token),qaHash(nonce)])).rows[0].issued,true);
+  return nonce;
+}
+async function qaDelete(token,sub,nonce){
+  return (await db.query('select family_private.qa_delete_parent($1,$2,$3) as deleted',[qaHash(token),sub,qaHash(nonce)])).rows[0].deleted;
+}
+
+test('account deletion requires matching verified parent and fresh nonce; purges only that family',async()=>{
+  const f=await pairedBlocked('delete-own'), other=await pairedBlocked('delete-unrelated');
+  const actor=await store.authenticate(f.parent.token);
+  const device=await store.authenticate(f.deviceToken);
+  const child=await api('/v1/children/create',f.parent.token,{displayName:'Perfil fictício a remover'});
+  assert.equal(child.status,201);
+  assert.equal((await api('/v1/children/assign',f.parent.token,{childId:child.data.childId,linkId:f.linkId})).status,200);
+  await db.query("insert into family_private.daily_grants(link_id,request_id,grant_day,minutes,revision) values ($1,gen_random_uuid(),current_date,15,2)",[f.linkId]);
+  assert.equal((await db.query('select 1 from family_private.daily_grants where link_id=$1',[f.linkId])).rows.length,1);
+  const second=await login('google-fixture-delete-own'); // parallel adult session
+  const expired=await deletionChallenge(f.parent.token);
+  await db.query("update family_private.qa_deletion_challenges set expires_at=clock_timestamp()-interval '1 second' where digest=$1",[qaHash(expired)]);
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-own',expired),false);
+  const loginNonce=await challenge();
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-own',loginNonce),false);
+  const replaced=await deletionChallenge(f.parent.token);
+  const nonce=await deletionChallenge(f.parent.token);
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-own',replaced),false);
+  assert.equal(await qaDelete(second.token,'google-fixture-delete-own',nonce),false);
+  assert.equal(await qaDelete(other.parent.token,'google-fixture-delete-own',nonce),false);
+  assert.equal(await qaDelete(f.deviceToken,'google-fixture-delete-own',nonce),false);
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-own','not-issued'),false);
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-own',nonce),true);
+  // Replay and both old adult sessions leave no authenticated access.
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-own',nonce),false);
+  assert.equal(await store.authenticate(f.parent.token),null);
+  assert.equal(await store.authenticate(second.token),null);
+  assert.equal(await store.authenticate(f.deviceToken),null);
+  for(const [table,column,value] of [
+    ['family_private.account_roles','uid',actor.uid],
+    ['family_private.parents','uid',actor.uid],
+    ['family_private.google_parent_accounts','parent_uid',actor.uid],
+    ['family_private.child_profiles','parent_uid',actor.uid],
+    ['family_private.invites','parent_uid',actor.uid],
+    ['public.family_links','parent_uid',actor.uid],
+    ['public.family_policies','link_id',f.linkId],
+    ['public.family_device_status','link_id',f.linkId],
+    ['family_private.daily_grants','link_id',f.linkId],
+    ['family_private.devices','uid',device.uid],
+    ['family_private.account_roles','uid',device.uid],
+    ['family_private.commercial_sessions','uid',device.uid],
+  ]) assert.equal(Number((await db.query('select count(*) as n from '+table+' where '+column+'=$1',[value])).rows[0].n),0,table);
+  assert.deepEqual(await api('/v1/links',f.deviceToken),{status:200,data:{links:[]}});
+  assert.equal((await api('/v1/links',f.parent.token)).status,401);
+  assert.equal((await api('/v1/children',f.deviceToken)).status,401);
+  assert.equal((await api('/v1/register',f.deviceToken,{consent:true,noticeVersion:'family-alpha-v1'})).status,401);
+  assert.equal((await api('/v1/report',f.deviceToken,f.report)).status,401);
+  assert.equal((await send('/v1/auth/renew',{},f.deviceToken)).status,401);
+  assert.equal((await api('/v1/links',other.deviceToken)).data.links[0].link_id,other.linkId);
+  assert.equal((await api('/v1/links',other.parent.token)).data.links[0].manual_pause,true);
+  const newLogin=await login('google-fixture-delete-own');
+  assert.notEqual((await store.authenticate(newLogin.token)).uid,actor.uid);
+  assert.deepEqual(await api('/v1/links',newLogin.token),{status:200,data:{links:[]}});
+});
+
+test('release-only grant stores only a digest, expires within 24h, and is inaccessible to clients',async()=>{
+  const f=await pairedBlocked('delete-expiry');
+  const nonce=await deletionChallenge(f.parent.token);
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-expiry',nonce),true);
+  const q=await db.query('select digest,expires_at,extract(epoch from expires_at-clock_timestamp()) as seconds from family_private.qa_release_only where digest=$1',[qaHash(f.deviceToken)]);
+  assert.equal(q.rows.length,1);
+  assert.ok(Number(q.rows[0].seconds)>0 && Number(q.rows[0].seconds)<=86400);
+  assert.deepEqual(await api('/v1/links',f.deviceToken),{status:200,data:{links:[]}});
+  await db.exec('reset role; set role authenticated;');
+  try{
+    await assert.rejects(()=>db.query('select * from family_private.qa_release_only'));
+    await assert.rejects(()=>db.query('select family_private.qa_release_only_valid($1)',[qaHash(f.deviceToken)]));
+  }finally{await db.exec('reset role;')}
+  await db.query("update family_private.qa_release_only set expires_at=clock_timestamp()-interval '1 second' where digest=$1",[qaHash(f.deviceToken)]);
+  await db.exec('set role family_backend');
+  assert.equal((await api('/v1/links',f.deviceToken)).status,401);
+  assert.ok(Number((await db.query('select family_private.qa_purge_release_only() as n')).rows[0].n)>=1);
+  assert.equal((await db.query('select 1 from family_private.qa_release_only where digest=$1',[qaHash(f.deviceToken)])).rows.length,0);
+});
+
+test('device subsequently linked to another family keeps its active identity and policy',async()=>{
+  const f=await pairedBlocked('delete-old-link');
+  const other=await login('google-fixture-keep-active');
+  assert.equal((await api('/v1/links/revoke',f.parent.token,{linkId:f.linkId})).status,200);
+  const invite=await api('/v1/pairing/invite',other.token,{});
+  assert.equal(invite.status,201);
+  assert.equal((await api('/v1/pairing/claim',f.deviceToken,{inviteId:invite.data.inviteId,token:invite.data.token,consent:true})).status,200);
+  assert.equal((await api('/v1/pairing/approve',other.token,{inviteId:invite.data.inviteId})).status,200);
+  const link=(await api('/v1/links',f.deviceToken)).data.links[0].link_id;
+  assert.equal((await api('/v1/policy',other.token,{...f.policy,linkId:link})).status,200);
+  assert.equal(await qaDelete(f.parent.token,'google-fixture-delete-old-link',await deletionChallenge(f.parent.token)),true);
+  assert.ok(await store.authenticate(f.deviceToken));
+  assert.equal((await api('/v1/links',f.deviceToken)).data.links[0].link_id,link);
+  assert.equal((await api('/v1/links',other.token)).data.links[0].manual_pause,true);
+  assert.equal((await db.query('select 1 from family_private.qa_release_only where digest=$1',[qaHash(f.deviceToken)])).rows.length,0);
 });
