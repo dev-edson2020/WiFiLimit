@@ -142,4 +142,19 @@ QEMU 10.0.13 (TCG, pacotes Debian 13 extraídos temporariamente sem instalação
 | Regra de bloqueio seletivo | HTTP negado | HTTP permitido |
 | Depois de remover a regra | HTTP permitido | HTTP permitido |
 
-O teste conferiu o contador de pacotes da regra e encerrou os quatro convidados. Nenhum roteador físico ou rede externa foi alterado. O teste demonstra encaminhamento IPv4 seletivo para novas conexões HTTP no firmware OpenWrt virtual; não demonstra integração do aplicativo com o firmware, outros protocolos, compatibilidade de marcas comerciais ou bloqueio de Wi-Fi físico. A CI ainda não foi executada com esta correção.
+O teste conferiu o contador de pacotes da regra e encerrou os quatro convidados. Nenhum roteador físico ou rede externa foi alterado. O teste demonstra encaminhamento IPv4 seletivo para novas conexões HTTP no firmware OpenWrt virtual; não demonstra integração do aplicativo com o firmware, outros protocolos, compatibilidade de marcas comerciais ou bloqueio de Wi-Fi físico. A [CI 52894414136](https://github.com/dev-edson2020/WiFiLimit/actions/runs/52894414136) repetiu com sucesso o ensaio IPv4.
+
+### Rede IPv4/IPv6 e DNS — ampliação de 31/12/2026
+
+O mesmo laboratório com quatro convidados foi ampliado para tráfego HTTP IPv4 e IPv6, resolução DNS por UDP IPv4 e ICMPv6. Todos os endereços são reservados para documentação e os nomes DNS são fictícios. Não há acesso à internet externa.
+
+| Protocolo | Filho antes | Filho bloqueado | Adulto durante | Filho liberado |
+|---|---|---|---|---|
+| HTTP/TCP IPv4 | Passou | Negado | Passou | Passou |
+| HTTP/TCP IPv6 | Passou | Negado | Passou | Passou |
+| DNS/UDP IPv4 | Passou | Negado | Passou | Passou |
+| ICMPv6 | Passou | Negado | Passou | Passou |
+
+Cada um dos quatro contadores nftables registrou pacotes descartados (3, 1, 3 e 1 respectivamente). Após retirar as regras, ambos os clientes repetiram os quatro acessos. Execução local com código de saída 0; todos os convidados encerrados. A CI anterior confirma apenas IPv4; a execução ampliada ainda aguarda confirmação independente.
+
+Escopo: um roteador OpenWrt virtual, tráfego para um destino controlado, novas conexões TCP, consulta UDP DNS e eco ICMPv6. Não prova filtragem geral da internet, DNS sobre HTTPS, QUIC, VPN, conexões existentes, Wi-Fi físico, nem integração ou compatibilidade com os firmwares dos fabricantes.
