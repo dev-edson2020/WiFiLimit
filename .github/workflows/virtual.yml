@@ -31,6 +31,8 @@ jobs:
             for f in *.deb; do dpkg-deb -x "$f" root; done
             export PATH="$PWD/root/usr/bin:$PATH"
             export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu"
+            export QEMU_MODULE_DIR="$(dirname "$(find "$PWD/root/usr/lib" -name "accel-tcg-x86_64.so" -print -quit)")"
+            test -f "$QEMU_MODULE_DIR/accel-tcg-x86_64.so"
             export BIOS="$PWD/root/usr/share/seabios/bios-256k.bin"
           fi
           qemu-system-x86_64 --version
