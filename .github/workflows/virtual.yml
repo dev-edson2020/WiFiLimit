@@ -20,8 +20,13 @@ jobs:
           cd "$RUNNER_TEMP"
           mkdir vm && cd vm
           if ! command -v qemu-system-x86_64; then
-            apt-get -s install --no-install-recommends qemu-system-x86 seabios | awk '/^Inst /{print $2}' > packages
-            xargs -r apt-get download < packages
+            mkdir -p lists/partial
+            echo 'deb https://archive.ubuntu.com/ubuntu noble main universe' > guest.list
+            echo 'deb https://archive.ubuntu.com/ubuntu noble-updates main universe' >> guest.list
+            opts=(-o Dir::State::lists="$PWD/lists" -o Dir::Etc::sourcelist="$PWD/guest.list" -o Dir::Etc::sourceparts=- -o Dir::Cache="$PWD" -o Acquire::Languages=none)
+            apt-get "${opts[@]}" update
+            apt-get "${opts[@]}" -s install --no-install-recommends qemu-system-x86 seabios | awk '/^Inst /{print $2}' > packages
+            xargs -r apt-get "${opts[@]}" download < packages
             for f in *.deb; do dpkg-deb -x "$f" root; done
             export PATH="$PWD/root/usr/bin:$PATH"
             export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu"
