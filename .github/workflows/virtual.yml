@@ -44,7 +44,7 @@ jobs:
           # OpenWrt appends metadata after gzip. Accept warning status only after SHA verification.
           gzip -dc disk.gz > disk || test "$?" = 2
           test -s disk
-          timeout 260 python3 -u "$GITHUB_WORKSPACE/tests/virtual/openwrt.py"
+          timeout 250 python3 -u "$GITHUB_WORKSPACE/tests/virtual/openwrt.py"
   demos:
     if: contains(github.event.head_commit.message, '[demos]') && github.event.repository.private == false && github.repository == 'dev-edson2020/WiFiLimit'
     runs-on: ubuntu-24.04
