@@ -40,7 +40,7 @@ export async function bootstrapCommercialTestDatabase(client,password) {
       grant usage on schema auth to anon,authenticated,service_role,family_backend;
       grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
     `);
-    for(const file of ['schema.prototype.sql','schema.commercial-auth.sql','schema.bonus.sql','schema.commercial-test-limit.sql','schema.session-renewal.sql']) {
+    for(const file of ['schema.prototype.sql','schema.commercial-auth.sql','schema.bonus.sql','schema.commercial-test-limit.sql','schema.session-renewal.sql','schema.account-deletion.sql']) {
       const migration=await readFile(new URL('./'+file,import.meta.url),'utf8');
       if(!/\bbegin;\s*/i.test(migration)||!/commit;\s*$/i.test(migration))throw new Error('Expected transactional migration');
       await client.query(migration.replace(/\bbegin;\s*/i,'').replace(/commit;\s*$/i,''));
@@ -60,5 +60,5 @@ export async function verifyCommercialTestDatabase(pool,query) {
   if(login?.name!==LOGIN||login?.db!==DB)return false;
   const role=(await query('select current_user as name,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolcanlogin from pg_roles where rolname=current_user')).rows[0];
   if(!role||role.name!=='family_backend'||role.rolsuper||role.rolbypassrls||role.rolcreaterole||role.rolcreatedb||role.rolcanlogin)return false;
-  return (await query("select to_regclass('family_private.commercial_sessions') is not null and to_regclass('family_private.commercial_test_budget') is not null and to_regclass('public.family_links') is not null and to_regclass('family_private.daily_grants') is not null and to_regprocedure('family_private.grant_today(uuid,uuid,bigint,uuid,date,integer)') is not null and to_regprocedure('family_private.clock_report(uuid,uuid,bigint,bigint,integer,text,text,date,integer)') is not null and to_regclass('family_private.session_rotation_receipts') is not null and to_regprocedure('family_private.renew_session_safe(bytea,bytea)') is not null as ready")).rows[0]?.ready===true;
+  return (await query("select to_regclass('family_private.commercial_sessions') is not null and to_regclass('family_private.commercial_test_budget') is not null and to_regclass('public.family_links') is not null and to_regclass('family_private.daily_grants') is not null and to_regprocedure('family_private.grant_today(uuid,uuid,bigint,uuid,date,integer)') is not null and to_regprocedure('family_private.clock_report(uuid,uuid,bigint,bigint,integer,text,text,date,integer)') is not null and to_regclass('family_private.session_rotation_receipts') is not null and to_regprocedure('family_private.renew_session_safe(bytea,bytea)') is not null and to_regprocedure('family_private.delete_commercial_parent(bytea,text,bytea,bytea)') is not null and to_regclass('family_private.release_only') is not null as ready")).rows[0]?.ready===true;
 }

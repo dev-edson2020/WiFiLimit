@@ -692,4 +692,89 @@ class RemoteLabTest {
             }
         }
     }
+
+    @Test fun deletedAccountReleasesActualVpnAfterLostDeviceRenewal(){
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        assertTrue("Disposable emulator required",Build.HARDWARE.contains("ranchu")||Build.HARDWARE.contains("goldfish"))
+        val instrument=InstrumentationRegistry.getInstrumentation()
+        val target=instrument.targetContext;val ui=UiDevice.getInstance(instrument)
+        val origin=java.net.URI("https://deletion-loopback-${java.util.UUID.randomUUID()}.invalid")
+        val raw=fixtureTransport()
+        val auth=CommercialAuthClient(CommercialAuthTransport{path,bearer,body->raw.exchange(path,bearer?:"fixture-no-bearer",body)})
+        val loginNonce=auth.challenge()
+        val adult=auth.google("fixture-assertion-"+loginNonce,true)
+        val parent=FamilyClient(raw){adult.tokenForServer()}
+        val ticket=parent.issueInvite()
+        val qr=requireNotNull(PairingInput.parse(ticket.id.toString()+":"+ticket.secretForTransfer()))
+        val device=auth.claim(qr,true)
+        val link=parent.approveInvite(ticket.id)
+        assertEquals(1L,parent.publishPolicy(link,0,120,WeeklySchedule(),true))
+        val vault=Class.forName("br.com.edson.wifilimit.staging.CommercialSessionVault")
+            .getDeclaredConstructor(android.content.Context::class.java,java.net.URI::class.java)
+            .newInstance(target,origin) as LegacyCommercialSession
+        val journal=EncryptedRenewalJournal(target,origin)
+        assertTrue(journal.seedLegacy(device))
+        val lifecycle=CommercialSessionLifecycle(vault,journal,auth.safeRenewalTransport(),auth::logoutToken)
+        val offline=java.util.concurrent.atomic.AtomicBoolean(false)
+        val child=FamilyClient(raw,{!offline.get()&&lifecycle.verifyRelease(raw)}){
+            if(offline.get())throw FamilyApiException(0,"fixture offline")
+            (lifecycle.open() as? SessionAccessResult.Ready)?.session?.tokenForServer()
+        }
+        val namespace=java.security.MessageDigest.getInstance("SHA-256")
+            .digest(origin.toASCIIString().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+        if(Build.VERSION.SDK_INT>=33)instrument.uiAutomation.grantRuntimePermission(target.packageName,Manifest.permission.POST_NOTIFICATIONS)
+        val launcher=requireNotNull(target.packageManager.getLaunchIntentForPackage(target.packageName))
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            fun probe(expected:Boolean){
+                val component="${instrument.context.packageName}/br.com.edson.wifilimit.ui.LoopbackProbeActivity"
+                ui.executeShellCommand("am start -W -f 0x10008000 -n $component")
+                val result=ui.wait(Until.findObject(By.text(Pattern.compile("PROBE_(OK|FAILED):[0-9]+"))),12_000)
+                    ?:error("No separate UID result")
+                assertNotEquals(Process.myUid(),result.text.substringAfter(':').toInt())
+                assertEquals(if(expected)"PROBE_OK" else "PROBE_FAILED",result.text.substringBefore(':'))
+                ui.pressBack();ui.waitForIdle()
+            }
+            try{
+                await("Wi-Fi unavailable",30_000){NetworkReader.read(target).quotaConnection==Connection.WIFI}
+                probe(true)
+                val request=VpnService.prepare(target)
+                if(request!=null){
+                    scenario.onActivity{it.startActivityForResult(request,892)}
+                    val ok=ui.wait(Until.findObject(By.res("android","button1").pkg("com.android.vpndialogs")),12_000)
+                        ?:error("OS consent absent")
+                    ok.click();await("VPN consent not granted",10_000){VpnService.prepare(target)==null}
+                }
+                scenario.onActivity {
+                    RemoteMonitorSession.begin(child,DeviceCheckpointStore(target),link)
+                    assertTrue(QuotaRuntime.pendingStart())
+                    ContextCompat.startForegroundService(it,Intent(it,WifiUsageService::class.java)
+                        .setAction(WifiUsageService.ACTION_START).putExtra(WifiUsageService.EXTRA_PROTECTION,true))
+                }
+                await("Deletion fixture did not block Wi-Fi"){QuotaRuntime.state.value.blocking}
+                probe(false)
+                offline.set(true)
+                val seeded=requireNotNull(journal.read())
+                val candidate=java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(java.security.SecureRandom()::nextBytes))
+                assertTrue(journal.replace(seeded.version,seeded.copy(version=java.util.UUID.randomUUID(),pending=PendingRenewal(candidate))))
+                // Server commits rotation but client's encrypted record still has pending candidate.
+                auth.safeRenewalTransport().renew(device.tokenForServer(),candidate)
+                val nonce=auth.deletionChallenge(adult)
+                val assertion="fixture-delete-"+loginNonce+"."+nonce
+                auth.deleteAccount(adult,assertion,true)
+                auth.deleteAccount(adult,assertion,true) // exact confirmation retry
+                assertEquals(401,raw.exchange("/v1/links",device.tokenForServer(),null).status)
+                assertEquals(401,raw.exchange("/v1/children",candidate,null).status)
+                assertTrue(QuotaRuntime.state.value.blocking)
+                offline.set(false)
+                await("Authenticated release proof did not stop VPN"){!QuotaRuntime.state.value.running&&!QuotaRuntime.state.value.blocking}
+                probe(true)
+                assertNull(RemoteMonitorSession.get());assertNull(DeviceCheckpointStore(target).read())
+            }finally{
+                target.stopService(Intent(target,WifiUsageService::class.java));RemoteMonitorSession.end()
+                runCatching{journal.read()?.let{journal.clear(it.version)}};vault.clearStored()
+                target.getSharedPreferences("family_renewal_journal_v1_"+namespace,android.content.Context.MODE_PRIVATE).edit().remove("sealed").commit()
+                runCatching{java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)}.deleteEntry("wifilimit.family.renewal.v1."+namespace)}
+            }
+        }
+    }
 }

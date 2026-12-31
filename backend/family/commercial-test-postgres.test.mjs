@@ -5,7 +5,7 @@ import pg from 'pg';
 import {bootstrapCommercialTestDatabase,createCommercialTestBudget,verifyCommercialTestDatabase,LOGIN,DB} from './commercial-test-db.mjs';
 import {createScopedQuery} from './transport.mjs';
 import {createCommercialTestWebHandler} from './commercial-test-runtime.mjs';
-import {createCommercialWebHandler} from './commercial-web.mjs';
+import {createCommercialWebHandler,createCommercialFamilyHandler} from './commercial-web.mjs';
 import {createCommercialAuthHandler,createCommercialAuthStore} from './commercial-auth.mjs';
 import {createFamilyCommands,createFamilyHandler} from './family-api.mjs';
 
@@ -148,4 +148,108 @@ test('Closed test runtime: safe session renewal, response retry, concurrent cont
   assert.equal((await send('/v1/auth/session-status',{},candidate)).status,401);
   assert.ok(await store.authenticate(other));
   await assert.rejects(()=>pool.query('select * from family_private.session_rotation_receipts'));
+});
+
+
+test('Closed test: authenticated account deletion, lost response, safe release and other family isolation',async()=>{
+  await admin.query('delete from family_private.commercial_test_budget');
+  const store=createCommercialAuthStore(query), assertions=new Map();
+  const auth=createCommercialAuthHandler({store,allowAttempt:async()=>true,verifyGoogle:async input=>assertions.get(input)??null});
+  const family=createCommercialFamilyHandler(query,store);
+  const runtime=createCommercialTestWebHandler({getRuntime:()=>({endsAt:Date.now()+60000,ready:()=>verifyCommercialTestDatabase(pool,query),
+    budget,handle:request=>new URL(request.url).pathname.startsWith('/v1/auth/')?auth(request):family(request)})});
+  const send=async(path,body=null,token=null)=>{
+    const r=await runtime(new Request('https://fixture.invalid'+path,{method:body===null?'GET':'POST',
+      headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+      ...(body===null?{}:{body:JSON.stringify(body)})}));
+    return {status:r.status,body:await r.json()};
+  };
+  const signed=(sub,nonce)=>{const assertion='signed-fixture-'+randomUUID();assertions.set(assertion,{sub,nonce});return assertion;};
+  const login=async sub=>{
+    const nonce=(await send('/v1/auth/google/challenge',{})).body.nonce;
+    const result=await send('/v1/auth/google',{idToken:signed(sub,nonce),consent:true});
+    assert.equal(result.status,200);return result.body.sessionToken;
+  };
+  const pair=async parent=>{
+    const invite=await send('/v1/pairing/invite',{},parent);assert.equal(invite.status,201);
+    const claim=await send('/v1/auth/device/claim',{inviteId:invite.body.inviteId,token:invite.body.token,consent:true});
+    assert.equal(claim.status,201);
+    const device=claim.body.sessionToken;
+    const approved=await send('/v1/pairing/approve',{inviteId:invite.body.inviteId},parent);assert.equal(approved.status,200);
+    const linkId=approved.body.linkId;
+    const policy={linkId,expectedRevision:'0',limitMinutes:120,scheduleEnabled:false,dayMask:127,startMinute:0,endMinute:0,manualPause:true};
+    assert.equal((await send('/v1/policy',policy,parent)).status,200);
+    return {device,linkId,policy};
+  };
+  const sub='deletion-own-fixture', parent=await login(sub), second=await login(sub), other=await login('deletion-other-fixture');
+  const own=await pair(parent), untouched=await pair(other), transferred=await pair(parent), actor=await store.authenticate(parent);
+  // Formerly supervised by the adult being removed, now belongs to another
+  // family; its independent relationship must survive account deletion.
+  assert.equal((await send('/v1/links/revoke',{linkId:transferred.linkId},parent)).status,200);
+  const move=await send('/v1/pairing/invite',{},other);
+  assert.equal((await send('/v1/pairing/claim',{inviteId:move.body.inviteId,token:move.body.token,consent:true},transferred.device)).status,200);
+  const moved=await send('/v1/pairing/approve',{inviteId:move.body.inviteId},other);
+  assert.equal(moved.status,200);
+  const deviceActor=await store.authenticate(own.device);
+  const profile=await send('/v1/children/create',{displayName:'Fixture child'},parent);assert.equal(profile.status,201);
+  assert.equal((await send('/v1/children/assign',{childId:profile.body.childId,linkId:own.linkId},parent)).status,200);
+  await admin.query('insert into family_private.daily_grants(link_id,request_id,grant_day,minutes,revision) values ($1,$2,current_date,15,2)',[own.linkId,randomUUID()]);
+  const candidate=randomBytes(32).toString('base64url');
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},own.device)).status,200);
+  assert.equal((await send('/v1/auth/account-delete/challenge',{},candidate)).status,401);
+  const normal=(await send('/v1/auth/google/challenge',{})).body.nonce;
+  const erase=(token,idToken,confirm=true)=>send('/v1/auth/account-delete',{idToken,confirm},token);
+  assert.equal((await erase(parent,signed(sub,normal))).status,401);
+  const requestChallenge=async()=>(await send('/v1/auth/account-delete/challenge',{},parent)).body.nonce;
+  const first=await requestChallenge(), nonce=await requestChallenge();
+  const valid=signed(sub,nonce);
+  assert.equal((await erase(parent,signed(sub,first))).status,401);
+  assert.equal((await erase(second,valid)).status,401);
+  assert.equal((await erase(other,valid)).status,401);
+  assert.equal((await erase(parent,signed('deletion-other-fixture',nonce))).status,401);
+  assert.equal((await erase(parent,valid,false)).status,400);
+  assert.equal((await erase(parent,'invalid-signature')).status,401);
+  const [result,duplicate]=await Promise.all([erase(parent,valid),erase(parent,valid)]);
+  assert.deepEqual(result,{status:200,body:{deleted:true}});
+  assert.deepEqual(duplicate,result);
+  assert.deepEqual(await erase(parent,valid),result); // lost response, exact retry
+  assert.equal((await erase(parent,signed(sub,nonce))).status,401);
+  assert.equal((await erase(parent,signed('deletion-other-fixture',nonce))).status,401);
+  assert.equal((await send('/v1/auth/account-delete/challenge',{},parent)).status,401);
+  assert.equal(await store.authenticate(parent),null);assert.equal(await store.authenticate(second),null);
+  assert.equal(await store.authenticate(candidate),null);
+  assert.deepEqual(await send('/v1/links',null,candidate),{status:200,body:{links:[],releaseOnly:true}});
+  assert.equal((await send('/v1/links',null,own.device)).status,401); // rotated predecessor not revived
+  assert.equal((await send('/v1/children',null,candidate)).status,401);
+  assert.equal((await send('/v1/register',{consent:true,noticeVersion:'family-alpha-v1'},candidate)).status,401);
+  assert.equal((await send('/v1/auth/session-status',{},candidate)).status,401);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},own.device)).status,401);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},other)).status,401); // reserved release digest
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:parent},other)).status,401); // reserved deletion receipt
+  assert.deepEqual(await store.authenticate(other),{uid:(await store.authenticate(other)).uid,kind:'parent'});
+  assert.equal((await send('/v1/links',null,untouched.device)).body.links[0].manual_pause,true);
+  assert.equal((await send('/v1/links',null,transferred.device)).body.links[0].link_id,moved.body.linkId);
+  assert.ok(await store.authenticate(transferred.device));
+  for(const [table,col,value] of [
+    ['family_private.account_roles','uid',actor.uid],['family_private.account_roles','uid',deviceActor.uid],
+    ['family_private.google_parent_accounts','parent_uid',actor.uid],['family_private.child_profiles','parent_uid',actor.uid],
+    ['public.family_links','id',own.linkId],['public.family_policies','link_id',own.linkId],
+    ['family_private.daily_grants','link_id',own.linkId]
+  ]) assert.equal((await admin.query('select 1 from '+table+' where '+col+'=$1',[value])).rowCount,0,table);
+  const stale=createCommercialFamilyHandler(query,{authenticate:async()=>actor,releaseOnly:async()=>false});
+  assert.equal((await stale(post('/v1/register',{consent:true,noticeVersion:'family-alpha-v1'})).then(r=>r.status)),401);
+  const staleRequest=new Request('https://fixture.invalid/v1/register',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+parent},body:JSON.stringify({consent:true,noticeVersion:'family-alpha-v1'})});
+  assert.equal((await stale(staleRequest)).status,409);
+  assert.equal((await admin.query('select 1 from family_private.account_roles where uid=$1',[actor.uid])).rowCount,0);
+  const release=(await admin.query('select extract(epoch from expires_at-clock_timestamp())::integer as seconds from family_private.release_only')).rows;
+  assert.ok(release.length>0&&release.every(row=>row.seconds>0&&row.seconds<=86400));
+  await assert.rejects(()=>pool.query('select * from family_private.release_only'));
+  const fresh=await login(sub);
+  assert.notEqual((await store.authenticate(fresh)).uid,actor.uid);
+  assert.deepEqual(await erase(parent,valid),result);
+  assert.ok(await store.authenticate(fresh)); // retry cannot delete new account
+  await admin.query("update family_private.release_only set expires_at=clock_timestamp()-interval '1 second'");
+  assert.equal((await send('/v1/links',null,candidate)).status,401);
+  await admin.query("update family_private.deletion_receipts set expires_at=clock_timestamp()-interval '1 second'");
+  assert.equal((await erase(parent,valid)).status,401);
 });

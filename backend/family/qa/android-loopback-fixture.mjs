@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { createFamilyCommands, createFamilyHandler } from '../family-api.mjs';
 import { createCommercialAuthStore, createCommercialAuthHandler } from '../commercial-auth.mjs';
-import { qaRenewalHandler } from './session-renewal-fixture.mjs';
+import { createCommercialFamilyHandler } from '../commercial-web.mjs';
 
 const db = new PGlite();
 await db.exec(`
@@ -21,7 +21,7 @@ await db.exec(`
     grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
 `);
 await db.exec(await readFile(new URL('../schema.prototype.sql',import.meta.url),'utf8'));
-for (const schema of ['../schema.commercial-auth.sql','../schema.bonus.sql','./schema.account-deletion.qa.sql','./schema.session-renewal.qa.sql'])
+for (const schema of ['../schema.commercial-auth.sql','../schema.bonus.sql','../schema.session-renewal.sql','../schema.account-deletion.sql'])
     await db.exec(await readFile(new URL(schema,import.meta.url),'utf8'));
 let queue = Promise.resolve();
 const query = (sql,params=[]) => {
@@ -45,16 +45,18 @@ const family=createFamilyHandler({
 });
 // Synthetic assertion only, never accepts a real Google token; each challenge
 // produces a separate disposable parent. Challenge consumption still uses SQL.
+const commercialFamily=createCommercialFamilyHandler(query,store);
 const auth=createCommercialAuthHandler({
     store,allowAttempt:async()=>true,
     verifyGoogle:async assertion=>{
         const nonce=/^fixture-assertion-([A-Za-z0-9_-]{43})$/.exec(assertion)?.[1];
-        return nonce?{sub:'loopback-'+nonce,nonce}:null;
+        if(nonce)return {sub:'loopback-'+nonce,nonce};
+        const deletion=/^fixture-delete-([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/.exec(assertion);
+        return deletion?{sub:'loopback-'+deletion[1],nonce:deletion[2]}:null;
     }
 });
-const handler=qaRenewalHandler({query,allowAttempt:async()=>true,
-    handler:request=>new URL(request.url).pathname.startsWith('/v1/auth/')?auth(request):family(request)
-});
+const handler=request=>new URL(request.url).pathname.startsWith('/v1/auth/')?auth(request):
+    actors.has((request.headers.get('Authorization')??'').slice(7))?family(request):commercialFamily(request);
 const server=createServer({requestTimeout:10_000,headersTimeout:5_000},async(req,res)=>{
     try {
         if(req.url==='/health'){res.writeHead(200,{'Content-Length':'2'});res.end('OK');return;}

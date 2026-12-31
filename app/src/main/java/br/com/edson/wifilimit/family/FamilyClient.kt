@@ -159,7 +159,8 @@ private fun JSONObject.report(): DeviceReport? = nullOr("applied_revision") {
 
 /** Real protocol adapter for a future authenticated session. No simulated
  * successes, no offline write queue for privileged parent commands. */
-class FamilyClient(private val transport: FamilyTransport, private val sessionToken: () -> String?) {
+class FamilyClient(private val transport: FamilyTransport, private val releaseProbe: (() -> Boolean)?, private val sessionToken: () -> String?) {
+    constructor(transport:FamilyTransport,sessionToken:()->String?):this(transport,null,sessionToken)
     private fun <T> request(path: String, body: JSONObject? = null, decode: (JSONObject) -> T): T {
         require(path in PATHS)
         val supplied=try {sessionToken()} catch(e:FamilyApiException){throw e} catch(_:Exception){null}
@@ -231,7 +232,11 @@ class FamilyClient(private val transport: FamilyTransport, private val sessionTo
         request("/v1/pairing/revoke", json("inviteId" to inviteId.toString())) { require(it.flag("revoked")) }
     fun revokeLink(linkId: UUID) =
         request("/v1/links/revoke", json("linkId" to linkId.toString())) { require(it.flag("revoked")) }
-    fun links(): List<LinkedDevice> = request("/v1/links") { result ->
+    fun links(): List<LinkedDevice> = try { readLinks() } catch(e:FamilyApiException) {
+        if(e.httpStatus==401&&runCatching { releaseProbe?.invoke()==true }.getOrDefault(false))emptyList()
+        else throw e
+    }
+    private fun readLinks(): List<LinkedDevice> = request("/v1/links") { result ->
         result.getJSONArray("links").objects().map { link ->
             val role = FamilyRole.valueOf(link.text("role").uppercase(java.util.Locale.ROOT))
             val child = link.nullOr("child_id") { link.uuid("child_id") }

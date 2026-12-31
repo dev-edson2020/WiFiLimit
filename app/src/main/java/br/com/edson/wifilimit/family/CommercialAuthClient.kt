@@ -7,7 +7,7 @@ import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
 private val SESSION=Regex("[A-Za-z0-9_-]{43}")
-private val AUTH_ROUTES=setOf("/v1/auth/google/challenge","/v1/auth/google","/v1/auth/device/claim","/v1/auth/renew","/v1/auth/renew-safe","/v1/auth/session-status","/v1/auth/logout")
+private val AUTH_ROUTES=setOf("/v1/auth/google/challenge","/v1/auth/google","/v1/auth/device/claim","/v1/auth/renew","/v1/auth/renew-safe","/v1/auth/session-status","/v1/auth/logout","/v1/auth/account-delete/challenge","/v1/auth/account-delete")
 
 /** Only the server can issue a family session; do not place the raw token in logs or UI. */
 class CommercialFamilySession(
@@ -114,6 +114,19 @@ class CommercialAuthClient(private val transport:CommercialAuthTransport,private
         val now=clock()
         require(expires.isAfter(now) && !expires.isAfter(now.plusSeconds(2592060)))
         return RenewalProof(role,expires)
+    }
+    /** Distinct purpose-bound challenge, never a regular Google login nonce. */
+    fun deletionChallenge(session:CommercialFamilySession):String {
+        require(session.role==FamilyRole.PARENT&&session.valid(clock()))
+        val reply=call("/v1/auth/account-delete/challenge",JSONObject(),session.tokenForServer())
+        require(reply.length()==2&&reply.getInt("expiresInSeconds")==300)
+        return PendingRenewal(reply.getString("nonce")).tokenForServer()
+    }
+    /** May repeat only the same verified Google assertion after a lost response. */
+    fun deleteAccount(session:CommercialFamilySession,idToken:String,confirm:Boolean) {
+        require(session.role==FamilyRole.PARENT&&confirm&&idToken.length in 1..8192)
+        val reply=call("/v1/auth/account-delete",JSONObject().put("idToken",idToken).put("confirm",true),session.tokenForServer())
+        require(reply.length()==1&&reply.opt("deleted")==true)
     }
     fun logout(session:CommercialFamilySession) {
         logoutToken(session.tokenForServer())

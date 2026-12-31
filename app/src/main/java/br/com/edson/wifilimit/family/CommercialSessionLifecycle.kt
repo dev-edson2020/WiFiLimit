@@ -1,5 +1,7 @@
 package br.com.edson.wifilimit.family
 
+import org.json.JSONObject
+import org.json.JSONArray
 import java.time.Instant
 import java.util.UUID
 
@@ -55,6 +57,27 @@ internal class CommercialSessionLifecycle(
             RenewalOutcome.STORAGE_UNAVAILABLE->SessionAccessResult.StorageUnavailable
         }
     }catch(_:Exception){SessionAccessResult.StorageUnavailable}
+
+    /** A failed renewal after account erasure must not strand a blocked
+     * supervised device. Probe only the encrypted journal's own credentials,
+     * only using GET /v1/links, and accept an explicit release-only proof.
+     * Never expose these credentials for normal commands or trust a 401. */
+    @Synchronized fun verifyRelease(transport:FamilyTransport):Boolean=runCatching {
+        val record=prepare() ?: return@runCatching false
+        if(record.logoutPending||record.session.role!=FamilyRole.DEVICE)return@runCatching false
+        val tokens=listOfNotNull(record.pending?.tokenForServer(),record.session.tokenForServer()).distinct()
+        for(token in tokens){
+            val proved=runCatching probe@{
+                val response=transport.exchange("/v1/links",token,null)
+                if(response.status!=200)return@probe false
+                val json=JSONObject(response.json)
+                json.length()==2&&json.opt("releaseOnly")==true&&
+                    (json.opt("links") as? JSONArray)?.length()==0
+            }.getOrDefault(false)
+            if(proved&&journal.read()?.version==record.version)return@runCatching true
+        }
+        false
+    }.getOrDefault(false)
 
     /** A newly authenticated credential cannot overwrite an unresolved old login. */
     @Synchronized fun accept(session:CommercialFamilySession):Boolean=runCatching {

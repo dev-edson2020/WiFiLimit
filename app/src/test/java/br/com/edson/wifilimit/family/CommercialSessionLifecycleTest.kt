@@ -97,4 +97,41 @@ class CommercialSessionLifecycleTest {
         assertEquals(SessionAccessResult.Reauthenticate,life(l,j).open());assertNotNull(l.value)
         assertEquals(SessionAccessResult.Empty,life(l,j).logout());assertNull(l.value);assertTrue(life(l,j).accept(session()))
     }
+    @Test fun releaseProofUsesOnlySavedDeviceCredentialsAndNeverAuthorizesOtherCommands(){
+        val l=Legacy(null);val j=MemoryJournal()
+        val device=CommercialFamilySession(FamilyRole.DEVICE,original,now.plusSeconds(60))
+        j.record=RenewalRecord(UUID.randomUUID(),device,PendingRenewal(candidate))
+        val attempts=mutableListOf<String>()
+        val transport=FamilyTransport{path,token,body->
+            assertEquals("/v1/links",path);assertNull(body);attempts+=token
+            if(token==candidate)FamilyResponse(200,"""{"links":[],"releaseOnly":true}""")
+            else FamilyResponse(401,"{}")
+        }
+        val lifecycle=life(l,j)
+        val client=FamilyClient(transport,{lifecycle.verifyRelease(transport)}){null}
+        assertTrue(client.links().isEmpty())
+        assertEquals(listOf(candidate),attempts)
+        assertThrows(FamilyApiException::class.java){client.children()}
+        assertEquals(listOf(candidate),attempts)
+        assertNotNull(j.record?.pending) // no session renewal or clearing by release probe
+        j.record=j.record!!.copy(logoutPending=true)
+        assertFalse(lifecycle.verifyRelease(transport))
+        j.record=RenewalRecord(UUID.randomUUID(),session())
+        assertFalse(lifecycle.verifyRelease(transport))
+        assertEquals(listOf(candidate),attempts)
+    }
+    @Test fun releaseFallbackRejectsEmptyListWithoutExplicitProofAndAnyNetworkFailure(){
+        val j=MemoryJournal();j.record=RenewalRecord(UUID.randomUUID(),
+            CommercialFamilySession(FamilyRole.DEVICE,original,now.plusSeconds(60)),PendingRenewal(candidate))
+        val lifecycle=life(Legacy(null),j)
+        for(response in listOf(FamilyResponse(401,"{}"),FamilyResponse(503,"{}"),
+            FamilyResponse(200,"""{"links":[]}"""),FamilyResponse(200,"""{"links":[],"releaseOnly":"true"}"""),
+            FamilyResponse(200,"""{"links":[{}],"releaseOnly":true}"""))){
+            assertFalse(lifecycle.verifyRelease(FamilyTransport{_,_,_->response}))
+        }
+        assertFalse(lifecycle.verifyRelease(FamilyTransport{_,_,_->throw java.io.IOException()}))
+        assertTrue(lifecycle.verifyRelease(FamilyTransport{_,token,_->
+            if(token==original)FamilyResponse(200,"""{"links":[],"releaseOnly":true}""") else FamilyResponse(401,"{}")
+        }))
+    }
 }

@@ -538,7 +538,11 @@ class StagingActivity : ComponentActivity() {
                                 val localGate=commercialGate
                                 LabIdentity.commercialSession=session
                                 LabIdentity.commercialActivation=activation
-                                LabIdentity.client=FamilyClient(HttpsFamilyTransport(requireNotNull(commercialOrigin))) {
+                                val transport=HttpsFamilyTransport(requireNotNull(commercialOrigin))
+                                LabIdentity.client=FamilyClient(transport,releaseProbe={
+                                    expectedRole==FamilyRole.DEVICE&&LabIdentity.commercialActivation==activation&&
+                                        lifecycle?.verifyRelease(transport)==true&&LabIdentity.commercialActivation==activation
+                                }) {
                                     if(LabIdentity.commercialActivation!=activation)null
                                     else if(lifecycle==null)LabIdentity.commercialSession?.takeIf {it.valid()}?.tokenForServer()
                                     else when(val access=lifecycle.open()){

@@ -72,6 +72,9 @@ export function createCommercialAuthStore(query) {
   if(typeof query!=='function')throw new TypeError('Explicit scoped DB query required');
   const scalar=async(sql,params)=>(await query(sql,params)).rows[0]?.result??null;
   return {
+    deletionChallenge:(token,nonce)=>scalar('select family_private.issue_deletion_challenge($1,$2) as result',[hash(token),hash(nonce)]),
+    deleteParent:(token,sub,nonce,assertion)=>scalar('select family_private.delete_commercial_parent($1,$2,$3,$4) as result',[hash(token),sub,hash(nonce),hash(assertion)]),
+    releaseOnly:token=>canonicalOpaque(token)?scalar('select family_private.release_only_valid($1) as result',[hash(token)]):false,
     challenge:digest=>scalar('select family_private.issue_google_challenge($1) as result',[digest]),
     google:(sub,uid,nonce,session)=>scalar('select family_private.finish_google_login($1,$2,$3,$4) as result',[sub,uid,nonce,session]),
     enroll:(id,invite,uid,session)=>scalar('select family_private.enroll_commercial_device($1,$2,$3,$4) as result',[id,invite,uid,session]),
@@ -93,7 +96,7 @@ export function createCommercialAuthHandler({verifyGoogle,store,allowAttempt}) {
     if(request.headers.has('Origin'))return json(403,{error:'origin_not_allowed'});
     if(request.method!=='POST')return json(405,{error:'method_not_allowed'});
     const route=new URL(request.url).pathname;
-    if(!['/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/renew-safe','/v1/auth/session-status','/v1/auth/logout'].includes(route))
+    if(!['/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/renew-safe','/v1/auth/session-status','/v1/auth/logout','/v1/auth/account-delete/challenge','/v1/auth/account-delete'].includes(route))
       return json(404,{error:'not_found'});
     try{
       // Rate limiter supplied by a trusted deployment adapter, not client input.
@@ -126,12 +129,32 @@ export function createCommercialAuthHandler({verifyGoogle,store,allowAttempt}) {
       }
       const token=bearer(request);
       if(!token)return json(401,{error:'authentication_required'});
+      if(route==='/v1/auth/account-delete/challenge'||route==='/v1/auth/account-delete'){
+        if(!canonicalOpaque(token))return json(401,{error:'authentication_required'});
+        if(route.endsWith('/challenge')){
+          if(!await body(request,[]))return json(400,{error:'invalid_input'});
+          const nonce=opaque();
+          if(await store.deletionChallenge(token,nonce)!==true)return json(401,{error:'authentication_required'});
+          return json(200,{nonce,expiresInSeconds:300});
+        }
+        const b=await body(request,['idToken','confirm']);
+        if(!b||typeof b.idToken!=='string'||!b.idToken.length||b.idToken.length>MAX||b.confirm!==true)
+          return json(400,{error:'invalid_input'});
+        const verified=await verifyGoogle(b.idToken);
+        if(!verified||typeof verified.sub!=='string'||verified.sub.length<1||verified.sub.length>255||!canonicalOpaque(verified.nonce))
+          return json(401,{error:'google_authentication_failed'});
+        if(await store.deleteParent(token,verified.sub,verified.nonce,b.idToken)!==true)
+          return json(401,{error:'deletion_not_authorized'});
+        return json(200,{deleted:true});
+      }
       if(route==='/v1/auth/renew-safe'||route==='/v1/auth/session-status'){
         if(!canonicalOpaque(token))return json(401,{error:'authentication_required'});
         const renewing=route==='/v1/auth/renew-safe';
         const b=await body(request,renewing?['candidate']:[]);
         if(!b||(renewing&&(!canonicalOpaque(b.candidate)||b.candidate===token)))return json(400,{error:'invalid_input'});
-        const proof=renewing?await store.renewSafely(token,b.candidate):await store.sessionStatus(token);
+        let proof;
+        try{proof=renewing?await store.renewSafely(token,b.candidate):await store.sessionStatus(token);}
+        catch(error){if(error?.code==='23505')return json(401,{error:'authentication_required'});throw error;}
         if(!proof)return json(401,{error:'authentication_required'});
         if(!['parent','device'].includes(proof.role)||!Number.isFinite(new Date(proof.session_expires).getTime()))
           return json(503,{error:'authentication_unavailable'});

@@ -85,4 +85,27 @@ class CommercialAuthClientTest {
         val api=transport(FamilyResponse(401,"{}"))
         assertEquals(401,assertThrows(FamilyApiException::class.java){api.status(candidate)}.httpStatus)
     }
+    @Test fun deletionRequiresAdultFreshPurposeChallengeAndExplicitConfirmation(){
+        val calls=mutableListOf<String>()
+        val adult=CommercialFamilySession(FamilyRole.PARENT,session,now.plusSeconds(300))
+        val child=CommercialFamilySession(FamilyRole.DEVICE,session,now.plusSeconds(300))
+        val api=CommercialAuthClient(CommercialAuthTransport{path,bearer,body->
+            calls+=path;assertEquals(session,bearer)
+            if(path.endsWith("/challenge")){
+                assertEquals(0,JSONObject(body).length())
+                FamilyResponse(200,"""{"nonce":"${"E".repeat(43)}","expiresInSeconds":300}""")
+            }else{
+                assertEquals("fixture-signed-assertion",JSONObject(body).getString("idToken"))
+                assertTrue(JSONObject(body).getBoolean("confirm"))
+                FamilyResponse(200,"""{"deleted":true}""")
+            }
+        },{now})
+        assertThrows(IllegalArgumentException::class.java){api.deletionChallenge(child)}
+        assertThrows(IllegalArgumentException::class.java){api.deleteAccount(adult,"fixture-signed-assertion",false)}
+        assertEquals("E".repeat(43),api.deletionChallenge(adult))
+        api.deleteAccount(adult,"fixture-signed-assertion",true)
+        assertEquals(listOf("/v1/auth/account-delete/challenge","/v1/auth/account-delete"),calls)
+        val falseProof=CommercialAuthClient(CommercialAuthTransport{_,_,_->FamilyResponse(200,"""{"deleted":"true"}""")},{now})
+        assertThrows(IllegalArgumentException::class.java){falseProof.deleteAccount(adult,"fixture-signed-assertion",true)}
+    }
 }
