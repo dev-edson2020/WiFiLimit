@@ -1,0 +1,74 @@
+name: QA - entrada familiar e dicas
+on:
+  push:
+    branches: [qa/pairing-guard]
+    paths: ['.github/workflows/qa-family-entry-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar e iniciar emulador
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-entry-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-entry --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-entry -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ./gradlew --no-daemon :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 780x1688
+          adb shell wm density 320
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Validar botões e capturar tela nos dois temas
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          component=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=br.com.edson.wifilimit.staging)$/\1/p')
+          test -n "$component"
+          timeout 180 adb shell am instrument -w -e class 'br.com.edson.wifilimit.ui.SupportJourneyTest#isolatedStates' "$component" | tee /tmp/test-entry.txt
+          grep -Fq 'OK (1 test)' /tmp/test-entry.txt
+          mkdir -p entry-preview
+          for theme in dark light; do
+            name="family-entry-$theme.png"
+            adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$name" > "entry-preview/$name"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          for p in Path('entry-preview').glob('*.png'):
+              b=p.read_bytes()
+              assert b[:8]==b'\x89PNG\r\n\x1a\n'
+              print(p,struct.unpack('>II',b[16:24]))
+          assert len(list(Path('entry-preview').glob('*.png')))==2
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wifilimit-entry-preview
+          path: entry-preview/
+          retention-days: 3
+          if-no-files-found: error
+      - name: Diagnóstico
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/emulator.log" || true
