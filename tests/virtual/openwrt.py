@@ -56,7 +56,12 @@ try:
         p.stdin.write(b'\n')
         p.stdin.flush()
     for p in guests:
-        run(p,'ubus wait_for network')
+        until(p,rb'root@OpenWrt:[^#]*#',60)
+        run(p,'echo 1 >/proc/sys/kernel/printk')
+    # Let factory init finish before detaching the virtual LAN bridge.
+    time.sleep(20)
+    for p in guests:
+        run(p,'ubus -t 10 wait_for network')
         run(p,'/etc/init.d/firewall stop; /etc/init.d/network stop; sleep 1; ip link set eth0 up')
     for i,p in enumerate([child,adult,server]):
         net=['192.0.2','203.0.113','198.51.100'][i]
