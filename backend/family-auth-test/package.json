@@ -1,0 +1,20 @@
+{
+  "name": "wifilimit-family-contract",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test family.test.mjs transport.test.mjs staging-auth.test.mjs staging-web.test.mjs staging-neon.test.mjs commercial-auth.test.mjs commercial-test-runtime.test.mjs",
+    "start": "node server.mjs",
+    "start:staging": "node staging-server.mjs",
+    "provision:staging": "node provision-staging.mjs",
+    "provision:commercial-test": "node provision-commercial-test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
+  },
+  "dependencies": {
+    "google-auth-library": "11.4.1",
+    "pg": "8.23.1"
+  }
+}

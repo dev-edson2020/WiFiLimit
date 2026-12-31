@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --omit=dev --ignore-scripts --no-audit --no-fund",
+  "functions": {"api/index.mjs":{"maxDuration":20}},
+  "rewrites": [
+    {"source":"/health","destination":"/api/index?wifilimit_route=/health"},
+    {"source":"/v1/:path*","destination":"/api/index?wifilimit_route=/v1/:path*"}
+  ]
+}
