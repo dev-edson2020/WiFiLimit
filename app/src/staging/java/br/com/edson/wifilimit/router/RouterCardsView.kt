@@ -151,27 +151,31 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             row.state == "desligado" -> if (client == null) "Desbloqueado" else "Regra desativada"
                             row.state == "ligado" && row.period == "integral" -> "Bloqueado"
                             row.state == "ligado" && row.period == "agendado" -> "Agendado"
-                            row.state == "ligado" -> "Regra ativa"
+                            row.state == "ligado" -> "Bloqueio ativado"
                             else -> "Estado não confirmado"
                         }
+                        // Red communicates a confirmed enabled restriction; a known schedule remains neutral.
+                        // Only a confirmed integral period may be described as currently blocked.
+                        val blockedRed = if (dark) Color(0xFFFF737D) else Color(0xFFB42332)
+                        val blockedTile = if (dark) Color(0xFF431E29) else Color(0xFFFFE5E8)
                         val tint = when {
                             !known || editing || row.kind != "internet" -> colors.onSurfaceVariant
-                            row.state == "ligado" && row.period == "integral" -> if (dark) colors.error else Color(0xFF973B49)
+                            row.state == "ligado" && row.period != "agendado" && row.editable -> blockedRed
                             row.state == "ligado" -> if (dark) colors.onSurfaceVariant else Color(0xFF52657A)
                             else -> if (dark) pure.positive else Color(0xFF32654E)
                         }
                         val iconConfirmed = known && !editing && row.kind == "internet" && row.editable
-                        // Icon colors communicate only router-confirmed rule states.
+                        // A lock marks the enabled rule, not a claim about live packet flow.
                         // Scheduled, stale, pending and read-only rules must look neutral.
-                        val iconLocked = iconConfirmed && row.state == "ligado" && row.period == "integral"
+                        val iconLocked = iconConfirmed && row.state == "ligado" && row.period != "agendado"
                         val iconUnlocked = iconConfirmed && row.state == "desligado"
                         val iconTint = when {
-                            iconLocked -> if (dark) colors.error else Color(0xFF973B49)
+                            iconLocked -> blockedRed
                             iconUnlocked -> colors.primary
                             else -> if (dark) colors.onSurfaceVariant else Color(0xFF52657A)
                         }
                         val iconBackground = when {
-                            iconLocked -> pure.negativeContainer
+                            iconLocked -> blockedTile
                             iconUnlocked -> DesignV1.tonal(dark)
                             else -> if (dark) colors.surfaceVariant else colors.secondaryContainer
                         }
@@ -183,8 +187,13 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(Modifier.size(48.dp).testTag("router_wifi_icon_$index").clip(RoundedCornerShape(14.dp))
                                     .background(iconBackground), contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(if (iconLocked) R.drawable.v1_icon_wifi_lock else R.drawable.v1_icon_wifi), null,
-                                        tint = iconTint, modifier = Modifier.size(30.dp)
+                                    Icon(painterResource(if (iconLocked) R.drawable.v1_icon_wifi_lock else R.drawable.v1_icon_wifi),
+                                        contentDescription = when {
+                                            iconLocked && row.period == "integral" -> "Wi-Fi bloqueado, cadeado fechado"
+                                            iconLocked -> "Bloqueio ativado, horário não confirmado, cadeado fechado"
+                                            else -> null
+                                        },
+                                        tint = iconTint, modifier = Modifier.size(if (iconLocked) 36.dp else 30.dp)
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
                                 val openSchedule = if (current && pendingRef == null && row.editable)

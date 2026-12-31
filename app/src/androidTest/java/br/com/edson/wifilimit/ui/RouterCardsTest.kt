@@ -71,7 +71,16 @@ class RouterCardsTest {
             assertEquals(if (dark) 0xff1a2e3d.toInt() else 0xffdceaf8.toInt(), iconColor(0))
             compose.onNodeWithTag("router_wifi_glyph_0",useUnmergedTree=true).assertExists()
             compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertExists()
-            assertEquals(if (dark) 0xff35242c.toInt() else 0xfff2e4e7.toInt(), iconColor(3))
+            assertEquals(if (dark) 0xff431e29.toInt() else 0xffffe5e8.toInt(), iconColor(3))
+            compose.onNodeWithContentDescription("Wi-Fi bloqueado, cadeado fechado",useUnmergedTree=true)
+                .assertIsDisplayed()
+            val lockedGlyph = compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true)
+            val lockedImage = lockedGlyph.captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888,false)
+            val expectedRed = if (dark) 0xffff737d.toInt() else 0xffb42332.toInt()
+            val pixels = IntArray(lockedImage.width * lockedImage.height)
+            lockedImage.getPixels(pixels,0,lockedImage.width,0,0,lockedImage.width,lockedImage.height)
+            assertTrue("Cadeado confirmado deve ter vermelho visível", pixels.count { it == expectedRed } > pixels.size/10)
+            assertTrue(lockedGlyph.getUnclippedBoundsInRoot().width.value >= 35f)
             scenario.onActivity {
                 val scheduled = JSONArray(rows.toString())
                 scheduled.getJSONObject(3).put("periodo","agendado")
@@ -88,10 +97,11 @@ class RouterCardsTest {
                 uncertain.getJSONObject(3).put("periodo","incerto")
                 setRows.invoke(cards,uncertain)
             }
-            compose.onNodeWithText("Regra ativa").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueio ativado").assertIsDisplayed()
             compose.onNodeWithText("Bloqueado").assertDoesNotExist()
-            assertEquals(neutralBackground, iconColor(3))
-            compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertDoesNotExist()
+            assertEquals(if (dark) 0xff431e29.toInt() else 0xffffe5e8.toInt(), iconColor(3))
+            compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertExists()
+            compose.onNodeWithContentDescription("Bloqueio ativado, horário não confirmado, cadeado fechado",useUnmergedTree=true).assertIsDisplayed()
             scenario.onActivity {
                 setRows.invoke(cards,rows)
                 interactivity.invoke(cards,true,"fixture-1",true)
@@ -115,7 +125,8 @@ class RouterCardsTest {
                 val preview = JSONArray()
                 listOf(Triple("Celular Lara", "desligado", "integral"),
                     Triple("Celular Lucas", "ligado", "integral"),
-                    Triple("Notebook", "ligado", "agendado")).forEachIndexed { i, (name, state, period) ->
+                    Triple("Notebook", "ligado", "agendado"),
+                    Triple("Tablet", "ligado", "incerto")).forEachIndexed { i, (name, state, period) ->
                     preview.put(JSONObject().put("nome",name).put("tipo","internet")
                         .put("estado",state).put("ref","preview-$i").put("periodo",period))
                 }
@@ -128,6 +139,7 @@ class RouterCardsTest {
             compose.onNodeWithText("Desbloqueado").assertIsDisplayed()
             compose.onNodeWithText("Bloqueado").assertIsDisplayed()
             compose.onNodeWithText("Agendado").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueio ativado").assertIsDisplayed()
             val bitmap = compose.onNodeWithTag("router_cards_list",useUnmergedTree=true)
                 .captureToImage().asAndroidBitmap()
             val file = File(target.filesDir, "router-icons-${if (dark) "dark" else "light"}.png")
