@@ -496,3 +496,42 @@ test('Short pairing requires consent, single use and adult confirmation, or fail
     }else assert.equal(res.status,409);
   }
 });
+
+test('Short pairing rolling budget survives API recreation, rejects the 31st claim, and expires without crossing families',async()=>{
+  await db.exec("update family_private.short_code_budget set attempts='{}' where singleton");
+  const key=randomBytes(32);
+  const families=[];
+  for(let i=0;i<4;i++)families.push(await fixture());
+  const owner=families[3];
+  const {body:{code,inviteId}}=await call(apiFor(owner,key),'/v1/pairing/invite','parent-session',{});
+  assert.ok(/^[0-9]{6}$/.test(code));
+  const wrong=code==='000000'?'000001':'000000';
+  // Three separate device identities and freshly constructed handlers for
+  // each call simulate multiple API instances or restarts, using one DB.
+  for(const f of families.slice(0,3)){
+    for(let i=0;i<10;i++){
+      const result=await call(apiFor(f,key),'/v1/pairing/claim-code','device-session',{code:wrong,consent:true});
+      assert.equal(result.status,409);
+    }
+  }
+  const attempt=()=>call(apiFor(owner,key),'/v1/pairing/claim-code','device-session',{code,consent:true});
+  assert.equal((await attempt()).status,429);
+  assert.equal(await val('select cardinality(attempts) as result from family_private.short_code_budget'),30);
+  // Neither exhausted budget nor a successful DB claim impersonates adult approval.
+  assert.equal((await call(apiFor(owner,key),'/v1/pairing/approve','parent-session',{inviteId})).status,409);
+  await as('authenticated',owner.parent,async()=>{
+    await assert.rejects(()=>db.query('select * from family_private.short_code_budget'));
+    await assert.rejects(()=>db.query("update family_private.short_code_budget set attempts='{}'"));
+  });
+  // Age entries in a disposable fixture. Keep one still within the rolling window.
+  await db.exec("update family_private.short_code_budget set attempts=array_append(array_fill(now()-interval '6 minutes',array[29]),now()-interval '4 minutes') where singleton");
+  assert.equal((await attempt()).status,200);
+  assert.equal(await val('select cardinality(attempts) as result from family_private.short_code_budget'),2);
+  assert.equal((await call(apiFor(owner,key),'/v1/pairing/approve','stranger-session',{inviteId})).status,409);
+  assert.equal((await call(apiFor(owner,key),'/v1/pairing/approve','parent-session',{inviteId})).status,200);
+  assert.equal((await attempt()).status,409);
+  // Missing shared budget cannot silently open the local rate limiter.
+  await db.exec('delete from family_private.short_code_budget where singleton');
+  try { assert.equal((await attempt()).status,503); }
+  finally { await db.exec('insert into family_private.short_code_budget(singleton) values(true)'); }
+});

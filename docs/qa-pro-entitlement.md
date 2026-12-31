@@ -1,0 +1,5 @@
+# PRO — política de decisão, sem ativar pagamento
+
+O preço comercial aprovado permanece R$ 19,90, compra única, e teste opcional de 7 dias após configuração bem-sucedida. A política Kotlin agora define Free, Trial e PRO a partir de evidências verificadas; nunca usa apenas um estado visual ou preferência local como prova de compra. O trial expira exatamente em 168 horas, requer hora confiável e prova verificada de uso único. Pagamento pendente, não verificado ou revogado não concede PRO. Um trial independente e válido não é cancelado por pagamento pendente.
+
+**Teste local:** sete testes JUnit passaram com Kotlin 2.2.10/JVM 17, incluindo limites temporais e estados de compra. O módulo é puro e não modifica rede, regras de bloqueio, armazenamento, telas ou pagamentos. Ainda não está ligado ao Play Billing ou à emissão verificável do trial. Não habilitar compra, anúncios, cobrança, desbloqueio ou restrição de funcionalidades por essa política até integrar verificadores reais, definir os limites Free/PRO aprovados e validar a experiência com conta de teste. Bloqueio e liberação essenciais não podem virar reféns de cobrança ou expiração.

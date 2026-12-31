@@ -64,6 +64,14 @@ if args.staging:
 else:
     assert "StagingActivity" not in manifest and "RouterActivity" not in manifest, "Staging components leaked into local APK"
 assert "LoopbackProbeActivity" not in manifest, "Test-only probe leaked into release APK"
+monitoring_metadata = [
+    m.group(0) for m in re.finditer(
+        r"^\s*E: meta-data[^\n]*\n(?:[ ]+A:[^\n]*\n?)*", manifest, re.MULTILINE
+    ) if re.search(r'android:name[^\n]*="isMonitoringTool"', m.group(0))
+]
+assert len(monitoring_metadata) == 1 and re.search(
+    r'android:value[^\n]*="child_monitoring"', monitoring_metadata[0]
+), "Missing or invalid Play child-monitoring disclosure metadata"
 assert "android.permission.BIND_VPN_SERVICE" in manifest, "VPN service not protected by system permission"
 assert "android.net.VpnService.SUPPORTS_ALWAYS_ON" in manifest, "Explicit always-on opt-out missing"
 # AAPT encodes boolean false as the integer 0x0.

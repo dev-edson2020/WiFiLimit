@@ -39,6 +39,7 @@ class DeviceSyncCoordinatorTest {
         var revoked = false
         var noPolicy = false
         var offline = false
+        var linkError: Int? = null
         var loseReport = false
         var role = "device"
         val reports = mutableListOf<JSONObject>()
@@ -48,6 +49,7 @@ class DeviceSyncCoordinatorTest {
             when (path) {
                 "/v1/links" -> {
                     if (offline) throw java.io.IOException()
+                    linkError?.let { return@FamilyTransport FamilyResponse(it, """{"error":"authentication_required"}""") }
                     val fields = if (noPolicy) "\"revision\":null" else """
                         "revision":"${policy.revision}","limit_minutes":${policy.limitMinutes},"schedule_enabled":false,
                         "day_mask":127,"start_minute":1320,"end_minute":420,"manual_pause":${policy.manualPause}
@@ -96,6 +98,19 @@ class DeviceSyncCoordinatorTest {
         assertEquals(SyncOutcome.OFFLINE, h.sync.poll())
         assertEquals(p, h.store.stored!!.cachedPolicy)
         assertEquals(0, h.control.releases)
+    }
+    @Test fun unauthorizedOrUnavailableDoesNotMasqueradeAsRevocation() {
+        val h = Harness(); h.sync.poll()
+        for (code in listOf(401, 403, 503)) {
+            h.linkError = code
+            assertEquals(SyncOutcome.OFFLINE, h.sync.poll())
+            assertEquals(p, h.store.stored!!.cachedPolicy)
+            assertEquals(0, h.control.releases)
+        }
+        h.linkError = null
+        h.revoked = true
+        assertEquals(SyncOutcome.REVOKED, h.sync.poll())
+        assertEquals(1, h.control.releases)
     }
     @Test fun authenticatedMissingLinkReleasesEvenIfDiskFailure() {
         val h = Harness(); h.sync.poll()

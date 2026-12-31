@@ -128,3 +128,40 @@ test('expired nonce and session fail closed; private auth tables not readable by
   try { await assert.rejects(()=>db.query('select * from family_private.commercial_sessions')); }
   finally {await db.exec('reset role; set role family_backend;');}
 });
+
+// Contract for safe unlinking: this is not an account deletion implementation.
+// The child must still be able to observe an authenticated empty list.
+async function pairedBlocked(label){
+  const parent=await login('google-fixture-'+label);
+  const invite=await api('/v1/pairing/invite',parent.token,{});
+  assert.equal(invite.status,201);
+  const {inviteId,token}=invite.data;
+  const child=await send('/v1/auth/device/claim',{inviteId,token,consent:true});
+  assert.equal(child.status,201);
+  const deviceToken=child.data.sessionToken;
+  assert.equal((await api('/v1/pairing/approve',parent.token,{inviteId})).status,200);
+  const linkId=(await api('/v1/links',deviceToken)).data.links[0].link_id;
+  const policy={linkId,expectedRevision:'0',limitMinutes:120,scheduleEnabled:false,dayMask:127,startMinute:1320,endMinute:420,manualPause:true};
+  assert.equal((await api('/v1/policy',parent.token,policy)).status,200);
+  const report={linkId,appliedRevision:'1',reportSeq:'1',usedSeconds:120,status:'blocked'};
+  assert.equal((await api('/v1/report',deviceToken,report)).status,200);
+  return {parent,deviceToken,linkId,policy,report};
+}
+test('parent unlink preserves child authentication long enough to observe empty links; stale commands rejected',async()=>{
+  const f=await pairedBlocked('release-visible');
+  assert.equal((await api('/v1/links',f.deviceToken)).data.links[0].manual_pause,true);
+  const stranger=await login('google-fixture-stranger-release');
+  assert.equal((await api('/v1/links/revoke',stranger.token,{linkId:f.linkId})).status,404);
+  assert.equal((await api('/v1/links/revoke',f.parent.token,{linkId:f.linkId})).status,200);
+  assert.deepEqual(await api('/v1/links',f.deviceToken),{status:200,data:{links:[]}});
+  assert.deepEqual(await api('/v1/links',f.parent.token),{status:200,data:{links:[]}});
+  assert.equal((await api('/v1/policy',f.parent.token,{...f.policy,expectedRevision:'1'})).status,409);
+  assert.equal((await api('/v1/report',f.deviceToken,{...f.report,reportSeq:'2'})).status,409);
+});
+test('session revoked first returns 401 instead of authenticated release signal',async()=>{
+  const f=await pairedBlocked('release-order');
+  // Synthetic session only: demonstrates why deletion must not start here.
+  assert.equal(await store.revoke(f.deviceToken),true);
+  assert.equal((await api('/v1/links/revoke',f.parent.token,{linkId:f.linkId})).status,200);
+  assert.deepEqual(await api('/v1/links',f.deviceToken),{status:401,data:{error:'authentication_required'}});
+});

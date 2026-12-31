@@ -64,7 +64,8 @@ object RemoteMonitorSession {
             }
             override fun releaseAfterRevocation() = synchronized(this@RemoteMonitorSession) {
                 if (current === session) {
-                    if (session.policy?.bonus != null) QuotaRuntime.clearExtra()
+                    // Disable enforcement immediately. Do not touch quota storage
+                    // on the revocation path before the service closes the tunnel.
                     session.revoked = true
                     session.reading = null
                 }
@@ -99,5 +100,10 @@ object RemoteMonitorSession {
         if (!isCurrent(session)) return SyncOutcome.RETRY
         return session.coordinator.poll()
     }
-    @Synchronized fun end() { if (current?.policy?.bonus != null) QuotaRuntime.clearExtra(); current = null }
+    @Synchronized fun end() {
+        val hadBonus = current?.policy?.bonus != null
+        current = null
+        // Invalidate the session before touching disk, even if that write fails.
+        if (hadBonus) runCatching { QuotaRuntime.clearExtra() }
+    }
 }

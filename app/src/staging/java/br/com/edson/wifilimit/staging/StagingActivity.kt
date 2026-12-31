@@ -901,7 +901,7 @@ class StagingActivity : ComponentActivity() {
                     } else Text("Controle desligado", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (monitor.running || monitor.pending) {
                         FamilySurfaceAction("Parar controle e liberar Wi-Fi", modifier = Modifier.fillMaxWidth(), onClick = {
-                            RemoteMonitorSession.end()
+                            // The service closes the tunnel before ending the remote session.
                             startService(Intent(this@StagingActivity, WifiUsageService::class.java)
                                 .setAction(WifiUsageService.ACTION_STOP)
                                 .putExtra(WifiUsageService.EXTRA_AUTHORIZED_STOP, true))

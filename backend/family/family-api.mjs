@@ -60,7 +60,6 @@ function requireInput(value) { if (!value) throw new HttpProblem(400,'invalid_in
 export function createFamilyHandler({ authenticate, commands, labCodeKey }) {
   if(labCodeKey && (!Buffer.isBuffer(labCodeKey)||labCodeKey.length!==32)) throw Error('invalid lab key');
   const tag=code=>createHmac('sha256',labCodeKey).update(code).digest();
-  let deadline=0, attempts=0;
   if (typeof authenticate !== 'function' || !commands) throw new TypeError('Explicit adapters required');
   return async function handle(request) {
     try {
@@ -125,10 +124,11 @@ export function createFamilyHandler({ authenticate, commands, labCodeKey }) {
           if(!labCodeKey) return reply(404,{error:'unavailable'});
           const b=await jsonBody(request,['code','consent']);
           requireInput(typeof b.code==='string'&&/^[0-9]{6}$/.test(b.code)&&b.consent===true);
-          if(Date.now()>=deadline){deadline=Date.now()+300000;attempts=0}
-          if(++attempts>30)return reply(429,{error:'rate_limit'});
-          const ok=await commands.claimCode(actor.uid,tag(b.code));
-          return ok?reply(200,{state:'claimed',pendingParentApproval:true}):reply(409,{error:'invite_not_claimed'});
+          const outcome=await commands.claimCode(actor.uid,tag(b.code));
+          if(outcome==='rate_limit')return reply(429,{error:'rate_limit'});
+          if(outcome==='claimed')return reply(200,{state:'claimed',pendingParentApproval:true});
+          if(outcome==='not_claimed')return reply(409,{error:'invite_not_claimed'});
+          return reply(503,{error:'pairing_unavailable'});
         }
         case '/v1/pairing/claim': {
           authorize(actor,'device');

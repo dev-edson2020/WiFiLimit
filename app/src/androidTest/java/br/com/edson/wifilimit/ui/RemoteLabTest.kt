@@ -377,6 +377,7 @@ class RemoteLabTest {
                 await("Remote revocation did not stop the monitor") { !QuotaRuntime.state.value.running && !QuotaRuntime.state.value.blocking }
                 probe(true)
                 assertTrue(parent.links().isEmpty())
+                assertNull(RemoteMonitorSession.get())
                 assertNull(DeviceCheckpointStore(target).read())
             } finally {
                 target.stopService(Intent(target,WifiUsageService::class.java))

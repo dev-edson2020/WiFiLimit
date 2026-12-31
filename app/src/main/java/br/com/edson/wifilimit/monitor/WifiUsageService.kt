@@ -381,10 +381,10 @@ class WifiUsageService : VpnService() {
 
     private fun cleanup(): Boolean {
         active = false
+        // Release first, before the remote session can persist quota changes.
+        val released = closeTunnel()
         if (BuildConfig.FAMILY_STAGING) RemoteMonitorSession.end()
         remoteWorker?.shutdownNow()
-        // Release first, before performing any I/O or persisting the quota.
-        val released = closeTunnel()
         handler.removeCallbacksAndMessages(null)
         if (screenRegistered) {
             runCatching { unregisterReceiver(receiver) }
