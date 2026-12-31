@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "purpose": "closed-physical-test",
+  "origin": "https://wifilimit-auth-test-api.vercel.app",
+  "webClientId": "718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com",
+  "packageId": "br.com.edson.wifilimit"
+}
