@@ -253,9 +253,9 @@ class SupportJourneyTest {
         }
     }
 
-    /** Copy only synthetic PNG bytes to a shell-owned temporary file while
-     * instrumentation is running. Gradle may uninstall the app before CI
-     * collection; run-as after the test is not a reliable export. */
+    /** Render the actual synthetic Compose component. Log only the fixture
+     * PNG bytes in bounded chunks; no app account, device or credential data.
+     * This survives Gradle uninstalling the instrumentation target. */
     private fun exportPrivacyPreview(name:String,node:SemanticsNodeInteraction=ui.onRoot()){
         require(name.matches(Regex("privacy-(delete|confirm)-(dark|light)")))
         ui.waitForIdle()
@@ -264,12 +264,17 @@ class SupportJourneyTest {
         val colors=mutableSetOf<Int>()
         for(y in 0 until bitmap.height step 11)for(x in 0 until bitmap.width step 11)colors+=bitmap.getPixel(x,y)
         assertTrue("Preview must contain actual rendered content",colors.size>=4)
-        val pipes=InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommandRw("cat > /data/local/tmp/wfl-$name.png")
-        android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use{
-            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))
+        val png=java.io.ByteArrayOutputStream().use{out->
+            assertTrue("PNG encoding failed",bitmap.compress(Bitmap.CompressFormat.PNG,100,out))
+            out.toByteArray()
         }
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(pipes[0]).use{it.readBytes()}
+        assertTrue(png.size in 1000..2_000_000)
+        val digest=java.security.MessageDigest.getInstance("SHA-256").digest(png)
+            .joinToString(""){"%02x".format(it.toInt() and 255)}
+        val parts=android.util.Base64.encodeToString(png,android.util.Base64.NO_WRAP).chunked(2800)
+        parts.forEachIndexed{index,part->
+            android.util.Log.i("WFLPreview","WFLPNG $name $index ${parts.size} $digest $part")
+        }
     }
     @Test fun privacyDeletionConfirmationBothThemes(){
         for(dark in listOf(true,false)){

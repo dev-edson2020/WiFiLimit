@@ -1,0 +1,68 @@
+name: QA - imagens reais de Privacidade
+on:
+  push:
+    branches: [qa/pairing-guard]
+    paths: ['.github/workflows/privacy-previews.yml','scripts/extract_privacy_previews.py','app/src/androidTestStaging/java/br/com/edson/wifilimit/ui/SupportJourneyTest.kt','app/src/staging/java/br/com/edson/wifilimit/staging/SupportScreens.kt','app/src/staging/java/br/com/edson/wifilimit/staging/DesignV1.kt','app/src/main/java/br/com/edson/wifilimit/ui/theme/**']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Iniciar emulador isolado
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb logcat -G 16M
+      - name: Testar diálogo e capturar quatro telas sintéticas
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Collect only the synthetic fixture tag while Gradle runs.
+          adb logcat -v raw -s WFLPreview:I '*:S' > "$RUNNER_TEMP/privacy-preview.log" &
+          reader=$!
+          trap 'kill "$reader" 2>/dev/null || true' EXIT
+          ./gradlew --no-daemon :app:connectedStagingAndroidTest -PlabInstrumentation=true '-Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.SupportJourneyTest#privacyDeletionConfirmationBothThemes'
+          sleep 2
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
+          counts={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
+          print(counts); assert counts['tests']==1 and not any(counts[k] for k in ('failures','errors','skipped'))
+          PY
+          python3 scripts/extract_privacy_previews.py "$RUNNER_TEMP/privacy-preview.log" "$RUNNER_TEMP/privacy-previews"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: privacy-previews
+          path: ${{ runner.temp }}/privacy-previews/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/emulator.log" || true
+          find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -exec cat {} \; || true
