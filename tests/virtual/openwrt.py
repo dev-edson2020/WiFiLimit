@@ -10,7 +10,7 @@ def launch(n, links):
         args += ['-bios', os.environ['BIOS']]
     for j, sock in enumerate(links):
         args += ['-netdev',f'socket,id=n{j},fd={sock.fileno()}','-device',
-                 f'e1000,netdev=n{j},romfile=,mac=52:54:00:12:0{n}:0{j}']
+                 f'virtio-net-pci,netdev=n{j},romfile=,mac=52:54:00:12:0{n}:0{j}']
     p = subprocess.Popen(args, pass_fds=[s.fileno() for s in links],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     guests.append(p)

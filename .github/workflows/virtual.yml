@@ -38,7 +38,9 @@ jobs:
           curl -fsS --max-time 60 "${url/https:\/\/downloads.openwrt.org/https:\/\/mirrors.aliyun.com\/openwrt}" -o disk.gz ||
             curl -fsS --max-time 80 "$url" -o disk.gz
           echo '5b854a7a2909a0b21887ba9be773b0964eb28fef81d6b8399d32a0f270a5d8ff  disk.gz' | sha256sum -c -
-          gzip -d disk.gz
+          # OpenWrt appends metadata after gzip. Accept warning status only after SHA verification.
+          gzip -dc disk.gz > disk || test "$?" = 2
+          test -s disk
           timeout 260 python3 -u "$GITHUB_WORKSPACE/tests/virtual/openwrt.py"
   demos:
     if: contains(github.event.head_commit.message, '[demos]') && github.event.repository.private == false && github.repository == 'dev-edson2020/WiFiLimit'
