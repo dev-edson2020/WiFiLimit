@@ -70,18 +70,18 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var incomplete by mutableStateOf(false)
     fun setScanListener(action: Runnable) { scanListener = action }
     fun hasClients() = !clients.isNullOrEmpty()
-    fun setClients(data: JSONArray?) {
+    fun setClients(data: JSONArray?, partial: Boolean = false) {
         removeCallbacks(expireClients)
         expired = false
         clients = data?.let { array ->
             List(array.length()) { index ->
                 val row = array.getJSONObject(index)
                 Client(Session.displayName(row.getString("nome")).ifBlank { "Aparelho" },
-                    row.getString("rede"), row.optString("ip"), row.optInt("regra", -2), row.optString("pick"))
+                    row.getString("rede"), row.optString("ip"), if (partial) -2 else row.optInt("regra", -2), if (partial) "" else row.optString("pick"))
             }
         }
-        incomplete = clients.isNullOrEmpty()
-        if (!incomplete) postDelayed(expireClients, 60_000L)
+        incomplete = partial || clients.isNullOrEmpty()
+        if (hasClients()) postDelayed(expireClients, 60_000L)
     }
     fun setToggleListener(value: OnToggle) { listener = value }
     fun clearRows() { setClients(null); incomplete = false; rows = emptyList(); pendingRef = null }
@@ -217,7 +217,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Text(if (hasClients()) "Atualizar aparelhos" else "Consultar aparelhos")
                     }
                     if (expired) Text("Consulta expirada. Consulte os aparelhos novamente.", color = colors.onSurfaceVariant)
-                    if (incomplete) Text("Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
+                    if (incomplete) Text(if (hasClients()) "Consulta parcial. Atualize para associar as regras." else "Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
                     clients?.let { list ->
                         Text("Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
                         list.forEach { client ->
@@ -260,7 +260,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                 }
                 val remaining = rows.indices.filterNot { it in paired }
                 if (current && remaining.isNotEmpty() && scanListener != null) {
-                    Text(if (hasClients()) "Regras sem aparelho conectado" else "Regras cadastradas",
+                    Text(if (hasClients() && !incomplete) "Regras sem aparelho conectado" else "Regras cadastradas",
                         color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 }
                 remaining.forEach { Rule(it) }

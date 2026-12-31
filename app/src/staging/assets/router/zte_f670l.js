@@ -305,7 +305,26 @@
         const wifi = etapa<=14;
         const section = wifi ? 'Wlan_ClientStat' : 'LANDevs';
         const box = unica(document,'#'+section+'_container');
-        if (etapa===13 || etapa===15) return box ? next(etapa+1) : open('#'+section+'Bar',etapa+1);
+        // Empty or delayed sections must not erase the other transport.
+        // Never create a pick or associate a rule from a partial inventory.
+        if (snapshot.section!==section) {
+            snapshot.section=section;
+            snapshot.started=Date.now();
+        }
+        if (Date.now()-snapshot.started>=2600) {
+            snapshot.partial=true;
+            snapshot.last=null;
+            if (wifi) return next(15);
+            snapshot.done=true;
+            return next(0);
+        }
+        if (etapa===13 || etapa===15) {
+            if (box) return next(etapa+1);
+            const bar=unica(document,'#'+section+'Bar');
+            if (!bar) return wait;
+            bar.click();
+            return next(etapa+1);
+        }
         if (!box || painel) return wait;
         const prefix = 'template_'+section+'_';
         const rows = lista(box,'div[id^="'+prefix+'"]');
@@ -313,7 +332,7 @@
         const batch=[];
         for (const row of rows) {
             const index=row.id.slice(prefix.length);
-            if (!/^\d+$/.test(index)) return stop();
+            if (!/^\d+$/.test(index)) { snapshot.partial=true; continue; }
             const field = key => {
                 const id=key+(wifi ? ':' : ':LANDevs:')+index;
                 const spans=box.querySelectorAll('span[id="'+id+'"]');
@@ -321,9 +340,9 @@
             };
             const raw=field('MACAddress');
             const host=field('HostName'), alias=field('AliasName'), ip=field('IPAddress');
-            if (!raw || host===null || alias===null || !/^[a-f\d]{2}([:-])[a-f\d]{2}(?:\1[a-f\d]{2}){4}$/i.test(raw)) return stop();
+            if (!raw || !/^[a-f\d]{2}([:-])[a-f\d]{2}(?:\1[a-f\d]{2}){4}$/i.test(raw)) { snapshot.partial=true; continue; }
             const mac=raw.replace(/[:-]/g,'').toLowerCase();
-            if (mac==='000000000000' || (parseInt(mac.slice(0,2),16)&1)) return stop();
+            if (mac==='000000000000' || (parseInt(mac.slice(0,2),16)&1)) { snapshot.partial=true; continue; }
             const valid=ip && ip.split('.').length===4 &&
                 ip.split('.').every(o=>/^(0|[1-9]\d{0,2})$/.test(o) && +o<=255) &&
                 +ip.split('.')[0]>0 && +ip.split('.')[0]<224 && +ip.split('.')[0]!==127;
@@ -344,15 +363,27 @@
         // Native UI must not show editable/current rules or save login without
         // a unique authenticated-session marker on the compatible device.
         result.identidadeConfirmada = !!autenticado && verifiedIdentity();
-        if (!activeScan || !snapshot.done || details.some(d=>!d) ||
-            painel.querySelectorAll('[id^="sub_ChildId0:"]').length!==details.length) return result;
+        if (!activeScan || !snapshot.done || !result.identidadeConfirmada) return result;
         const unique = new Map();
         for (const item of snapshot.rows) {
             const prior=unique.get(item.mac);
-            if (prior && JSON.stringify(prior)!==JSON.stringify(item)) return result;
+            if (prior && JSON.stringify(prior)!==JSON.stringify(item)) {
+                snapshot.partial=true;
+                unique.set(item.mac,{mac:item.mac,nome:'Aparelho',ip:'',rede:prior.rede===item.rede?item.rede:'Wi-Fi / LAN'});
+                continue;
+            }
             unique.set(item.mac,item);
         }
         const clients=Array.from(unique.values());
+        if (snapshot.partial || details.some(d=>!d) ||
+            painel.querySelectorAll('[id^="sub_ChildId0:"]').length!==details.length) {
+            delete window[Symbol.for('controlepais.picks')];
+            result.parcial=true;
+            result.clientes=clients.map(({mac,nome,ip,rede})=>({
+                nome,rede,regra:-2,ip:ip && clients.some(c=>c.mac!==mac && c.ip===ip)?'':ip
+            }));
+            return result;
+        }
         // Only opaque, short-lived selection references leave the document.
         const picks=Symbol.for('controlepais.picks');
         if (!snapshot.choices) {

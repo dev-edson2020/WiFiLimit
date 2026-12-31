@@ -55,11 +55,11 @@ jobs:
             timeout 180 adb shell am instrument -w -e appearance "$phase" -e class br.com.edson.wifilimit.ui.AppearanceTest "$component" | tee /tmp/appearance.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/appearance.txt || failed=1
           done
-          for test in FamilyJourneyTest#changePin SupportJourneyTest#clientPreview SupportJourneyTest#launcherAndSettings SupportJourneyTest#scheduleDraftNeverSubmits SupportJourneyTest#isolatedStates RouterLoginViewTest FamilyJourneyTest#parentJourney FamilyJourneyTest#childJourney RemoteLabTest#oneUseInviteQrContainsOnlyThePairingSecret FamilyAccessPreviewTest RouterCardsTest FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady; do
+          for test in SupportJourneyTest#navigationProposal FamilyJourneyTest#changePin SupportJourneyTest#clientPreview SupportJourneyTest#launcherAndSettings SupportJourneyTest#scheduleDraftNeverSubmits SupportJourneyTest#isolatedStates RouterLoginViewTest FamilyJourneyTest#parentJourney FamilyJourneyTest#childJourney RemoteLabTest#oneUseInviteQrContainsOnlyThePairingSecret FamilyAccessPreviewTest RouterCardsTest FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady; do
             timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/test.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/test.txt || failed=1
           done
-          for screen in bonus bonus-pending client-review pin-parent pin-success clients-duplicate clients-partial clients client-draft schedule-readback family-schedule account-parent schedule speed speed-result pro pro-active family-entry router-login account pin permissions privacy help family-access home wifi router-icons settings limits blocked available extra family add profile edit pair-parent pair-child child-available child-blocked; do
+          for screen in nav-preview partial-lan bonus bonus-pending client-review pin-parent pin-success clients-duplicate clients-partial clients client-draft schedule-readback family-schedule account-parent schedule speed speed-result pro pro-active family-entry router-login account pin permissions privacy help family-access home wifi router-icons settings limits blocked available extra family add profile edit pair-parent pair-child child-available child-blocked; do
             for theme in dark light; do
               name="$screen-$theme.png"
               adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$name" > "repair/$name"
@@ -69,7 +69,7 @@ jobs:
           from pathlib import Path
           import struct
           pics=list(Path('repair').glob('*.png'))
-          assert len(pics)==82
+          assert len(pics)==86
           for p in pics:
               data=p.read_bytes()
               assert data[:8]==b'\x89PNG\r\n\x1a\n'

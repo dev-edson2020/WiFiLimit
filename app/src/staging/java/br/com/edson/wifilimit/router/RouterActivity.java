@@ -189,7 +189,6 @@ public final class RouterActivity extends ComponentActivity {
         manageRules.setVisibility(View.GONE);
         LinearLayout.LayoutParams manageLayout = new LinearLayout.LayoutParams(-1,-2);
         manageLayout.bottomMargin = dp(10);
-        root.addView(manageRules,manageLayout);
         versionName = installedVersion();
         versionLabel = label("v"+versionName,12,MUTED,false);
         versionLabel.setGravity(Gravity.CENTER);
@@ -225,6 +224,7 @@ public final class RouterActivity extends ComponentActivity {
         loginCredit.setGravity(Gravity.CENTER);
         loginCredit.setPadding(0,dp(4),0,0);
         loginCredit.setVisibility(View.GONE);
+        root.addView(manageRules,manageLayout);
         root.addView(loginCredit);
         root.addView(versionLabel);
         setContentView(root);
@@ -997,8 +997,9 @@ public final class RouterActivity extends ComponentActivity {
                                 JSONArray clients = result.optJSONArray("clientes");
                                 show(rows);
                                 if (requested) {
-                                    cards.setClients(clients);
-                                    status.setText(clients == null ? "Consulta de aparelhos incompleta" : "Consulta local concluída");
+                                    boolean partial = clients == null || result.optBoolean("parcial");
+                                    cards.setClients(clients,partial);
+                                    status.setText(partial ? "Consulta de aparelhos incompleta" : "Consulta local concluída");
                                     renderScreen();
                                 }
                                 if (verifyAfterNavigation) {

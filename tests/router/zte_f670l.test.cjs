@@ -522,7 +522,7 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
 });
 
 // Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
-function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false) {
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='') {
   const f=editorPage(rules), d=f.doc, clicks=[];
   const rulesPanel=d.getElementById('ParentCtrl_container');
   const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
@@ -551,8 +551,12 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
     if(id==='parentCtrl') rulesPanel.hidden=false;
   });
   d.getElementById('parentCtrl').hidden=true;
+  if(missing) d.getElementById(missing+'_container').replaceChildren();
+  let time=0;
+  if(missing) d.defaultView.Date.now=()=>time;
   let step=10,result;
-  for(let i=0;i<21;i++){
+  for(let i=0;i<(missing?55:21);i++){
+    time+=120;
     result=f.read(step,null,null,null,null,'scan');
     if(result.tipo==='passo') step=result.numero;
     else if(result.tipo!=='aguarde') break;
@@ -581,9 +585,12 @@ test('quatro regras sem correspondência não recebem IP mesmo com nome igual',(
 test('deduplica amostras idênticas e recusa MAC conflitante, inválido ou regra incompleta',()=>{
   const duplicate=c=>c(12,'02:00:00:00:00:01','192.0.2.1').replace('Host 12','Host 2');
   assert.equal(statusScan(duplicate).result.clientes.length,4);
-  assert.ok(!statusScan('',undefined,'02:00:00:00:00:02').result.clientes);
-  assert.equal(statusScan('',undefined,'FF:FF:FF:FF:FF:FF').result.tipo,'semClientes');
-  assert.ok(!statusScan('',row(7,'Falha',false,true)).result.clientes);
+  for (const {result} of [statusScan('',undefined,'02:00:00:00:00:02'),
+          statusScan('',undefined,'FF:FF:FF:FF:FF:FF'),statusScan('',row(7,'Falha',false,true))]) {
+    assert.equal(result.parcial,true);
+    assert.ok(result.clientes.length>=3);
+    assert.ok(result.clientes.every(c=>c.regra===-2 && !c.pick && !c.mac));
+  }
   assert.equal(statusScan('',form(1,'A','01')+form(2,'B','01')).result.clientes[0].regra,-2);
   assert.equal(statusScan(c=>c(14,'02:00:00:00:00:07','192.0.2.1')).result.clientes[0].ip,'');
   assert.equal(statusScan('',undefined,undefined,'V9.0.11P3N101').clicks.length,0);
@@ -685,4 +692,18 @@ test('cliente ambíguo, MAC errado, concorrência e padrões inseguros não grav
 test('timeout e divergência pós-gravação nunca confirmam ou reenviam',()=>{
   for(const mode of ['timeout','lost','different','mutated'])
     assert.deepEqual(creation(mode).slice(0,2),['unconfirmed',1],mode);
+});
+
+test('missing LAN or WLAN retains only verified clients without write capabilities',()=>{
+  for(const section of ['Wlan_ClientStat','LANDevs']){
+    const {result}=statusScan('',undefined,undefined,undefined,false,section);
+    assert.equal(result.parcial,true);
+    assert.equal(result.clientes.length,section==='LANDevs'?3:1);
+    assert.ok(result.clientes.every(c=>c.regra===-2&&!c.pick&&!c.mac));
+  }
+});
+test('unknown name with a valid MAC and IP requires no inferred identity',()=>{
+  const {result}=statusScan(c=>c(19,'02:00:00:00:00:07','192.0.2.17').replace('Host 19','unknown'));
+  assert.equal(result.clientes[3].nome,'Aparelho');
+  assert.equal(result.clientes[3].ip,'192.0.2.17');
 });

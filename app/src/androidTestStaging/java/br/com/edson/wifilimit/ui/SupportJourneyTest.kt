@@ -7,7 +7,10 @@ import android.widget.ScrollView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Surface
+import androidx.compose.material3.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import br.com.edson.wifilimit.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -111,6 +114,42 @@ class SupportJourneyTest {
                 ui.onNodeWithText("Seg").assertDoesNotExist()
                 ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
                 assertEquals(0,writes)
+            }
+        }
+    }
+
+    // Design review only. Never packaged in the app.
+    @Test fun navigationProposal() {
+        for (dark in listOf(true,false)) {
+            ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                scenario.onActivity {
+                    (it as ComponentActivity).setContent {
+                        WiFiLimitTheme(dark) {
+                            Surface(Modifier.fillMaxSize()) {
+                                Column(Modifier.safeDrawingPadding()) {
+                                    Column(Modifier.weight(1f).padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        V1Header("WiFi Limit", dark) {}
+                                        V1Home({}, {}, {}, {}, {})
+                                    }
+                                    NavigationBar(windowInsets = WindowInsets(0,0,0,0)) {
+                                        val labels = listOf("Início","Meu Wi-Fi","Limites","Família","Ajustes")
+                                        val icons = listOf(R.drawable.ic_nav_home,R.drawable.ic_nav_network,
+                                            R.drawable.ic_nav_limits,R.drawable.v2_family,R.drawable.ic_nav_settings)
+                                        labels.forEachIndexed { i, label ->
+                                            NavigationBarItem(selected = i==0,onClick = {},
+                                                icon = { Icon(painterResource(icons[i]),null,Modifier.size(24.dp)) },
+                                                label = { Text(label,fontSize=11.sp,maxLines=1) })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ui.onNodeWithText("Início").assertIsDisplayed()
+                ui.onNodeWithText("Velocidade").assertIsDisplayed()
+                save(if(dark) "nav-preview-dark" else "nav-preview-light")
             }
         }
     }
@@ -219,6 +258,14 @@ class SupportJourneyTest {
                 ui.onNodeWithText("Sala").assertExists()
                 ui.onNodeWithText("Adicionar").assertDoesNotExist()
                 save("clients-duplicate-$theme")
+                scenario.onActivity {
+                    cards.setClients(JSONArray().put(JSONObject().put("nome","TV").put("rede","LAN")
+                        .put("ip","192.0.2.14").put("regra",-1).put("pick","stale")), partial = true)
+                }
+                ui.onNodeWithText("LAN · 192.0.2.14").assertExists()
+                ui.onNodeWithText("Adicionar").assertDoesNotExist()
+                ui.onNodeWithText("Regras cadastradas").assertExists()
+                save("partial-lan-$theme")
                 scenario.onActivity { cards.setClients(null) }
                 ui.onNodeWithText("Regras cadastradas").assertExists()
                 ui.onNodeWithText("Regras sem aparelho conectado").assertDoesNotExist()
