@@ -59,6 +59,61 @@ class FamilyJourneyTest {
         }
     }
 
+    @Test fun ownerDestination() {
+        check(BuildConfig.FAMILY_STAGING && BuildConfig.QA_SCREEN_CAPTURE &&
+            BuildConfig.FAMILY_COMMERCIAL_ORIGIN=="https://127.0.0.1")
+        val pins = ParentPinStore(context)
+        check(!pins.configured())
+        val secret = "492815"
+        val record = requireNotNull(pins.save(secret))
+        val journal = EncryptedRenewalJournal(context,java.net.URI(BuildConfig.FAMILY_COMMERCIAL_ORIGIN))
+        check(journal.seedLegacy(CommercialFamilySession(FamilyRole.PARENT,"P".repeat(43),Instant.now().plusSeconds(86400))))
+        val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        try {
+            for (target in listOf("Limite diário","Família")) {
+                ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                    fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                    fun secure(expected: Boolean) {
+                        ui.waitForIdle()
+                        scenario.onActivity { assertEquals(expected, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
+                    }
+                    fun enter(value:String) {
+                        ui.onNode(hasSetTextAction()).performTextInput(value)
+                        ui.onNodeWithText("Entrar").performScrollTo().performClick()
+                    }
+                    tap(target)
+                    ready("Informe seu PIN.")
+                    secure(true)
+                    back()
+                    ready("Meu Wi-Fi")
+                    tap(target)
+                    ready("Informe seu PIN.")
+                    enter("581624")
+                    ready("PIN incorreto.")
+                    secure(true)
+                    enter(secret)
+                    val empty = if (target=="Família") "+  Adicionar perfil" else "Vincular aparelho"
+                    ready(empty)
+                    secure(false)
+                    save(if (target=="Família") "verified-family" else "verified-limit")
+                    back()
+                    ready("Meu Wi-Fi")
+                    tap("Limite diário")
+                    ready("Vincular aparelho")
+                    secure(false)
+                    ui.onNodeWithText("Controles rápidos").assertDoesNotExist()
+                    tap("Vincular aparelho")
+                    ready("Gerar QR Code")
+                    secure(true)
+                    ui.onNodeWithText("Gerar QR Code").assertIsNotEnabled()
+                    back()
+                    ready("Vincular aparelho")
+                    secure(false)
+                }
+            }
+        } finally { clear(); pins.remove(record) }
+    }
+
     @Test fun changePin() {
         assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
         val pins = ParentPinStore(context)

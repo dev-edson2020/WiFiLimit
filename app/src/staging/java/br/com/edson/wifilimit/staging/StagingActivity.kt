@@ -173,8 +173,9 @@ class StagingActivity : ComponentActivity() {
         // or being entered. Read these values in composition so flags follow state.
         val canMirror=BuildConfig.FAMILY_STAGING && mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
             ticket==null && !tokenFocused && !codeFocused && recoveryPrompt==null && !(role==null && busy)
-        var page by remember(role) { mutableStateOf(FamilyPage.PEOPLE) }
-        var rootPage by remember(role) { mutableStateOf(FamilyPage.PEOPLE) }
+        // Keep only the chosen root across verification. Never restore a profile or invitation.
+        var rootPage by remember { mutableStateOf(FamilyPage.PEOPLE) }
+        var page by remember(role) { mutableStateOf(rootPage) }
         var profileId by remember(role) { mutableStateOf<UUID?>(null) }
         var detailId by remember(role) { mutableStateOf<UUID?>(null) }
         var rename by remember(role) { mutableStateOf<ChildProfile?>(null) }
@@ -213,6 +214,7 @@ class StagingActivity : ComponentActivity() {
                     token="";tokenFocused=false;ticket=null;code="";codeFocused=false
                     children=emptyList();links=emptyList()
                     profileDialog=false;manageFamilyDialog=false;editLink=null;selectedLink=null;selectedChild=null
+                    if (entryMode != EntryMode.FAMILY) rootPage = FamilyPage.PEOPLE
                     role=null;entryMode=EntryMode.FAMILY
                 }
             }
@@ -245,6 +247,7 @@ class StagingActivity : ComponentActivity() {
             val result = withContext(Dispatchers.IO) {
                 (if (LabIdentity.role == FamilyRole.PARENT) client.children() else emptyList()) to client.links()
             }
+            if (LabIdentity.client !== client) return
             children = result.first
             links = result.second
             if (links.isNotEmpty()) claimPending = false
@@ -453,7 +456,10 @@ class StagingActivity : ComponentActivity() {
             ((choosing && (support == null || support in setOf(SupportPage.HELP, SupportPage.PRO,
                 SupportPage.PERMISSIONS, SupportPage.SPEED))) ||
                 (entryMode == EntryMode.ROUTER && role != FamilyRole.DEVICE) ||
-                (role == FamilyRole.PARENT && entryMode == EntryMode.FAMILY && page != FamilyPage.INVITE))
+                (role == FamilyRole.PARENT && entryMode == EntryMode.FAMILY &&
+                    !profileDialog && !manageFamilyDialog && editLink == null &&
+                    page in setOf(FamilyPage.PEOPLE, FamilyPage.LIMITS, FamilyPage.DETAIL, FamilyPage.SCHEDULE, FamilyPage.PROFILE) &&
+                    LabIdentity.commercialSession?.let(commercialGate::authorized) == true))
         SideEffect {
             if (canMirror || qaCapture) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -598,7 +604,8 @@ class StagingActivity : ComponentActivity() {
                 Box(Modifier.fillMaxWidth().heightIn(min=loginViewport),contentAlignment=Alignment.Center) {
                     CommercialEntry(this@StagingActivity,requireNotNull(commercialApi),requireNotNull(commercialGoogle),
                         requireNotNull(commercialVault),commercialGate,safeLifecycle,onVerified={ session ->
-                            if(commercialGate.authorized(session)) {
+                            if (role == null && entryMode == EntryMode.FAMILY &&
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && commercialGate.authorized(session)) {
                                 val lifecycle=safeLifecycle
                                 val activation=UUID.randomUUID()
                                 val expectedRole=session.role
@@ -623,7 +630,7 @@ class StagingActivity : ComponentActivity() {
                                 }
                                 LabIdentity.role=session.role
                                 role=session.role
-                                if (session.role == FamilyRole.PARENT) entryMode = EntryMode.CHOOSE
+                                if (session.role == FamilyRole.PARENT) page = rootPage
                                 claimPending=session.pendingParentApproval
                                 notice="Acesso confirmado."
                                 api { refresh() }
@@ -730,6 +737,11 @@ class StagingActivity : ComponentActivity() {
                             showLimit = { profileId = null; openLimit(it) },
                             add = { rename = null; profileDialog = true },
                             canAdd = canEdit && children.size < 10,
+                            invite = {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                profileId = null
+                                page = FamilyPage.INVITE
+                            },
                             quick = { profileId = null; page = FamilyPage.QUICK }
                         )
                         FamilyPage.PROFILE -> if (person == null) Text("Perfil indisponível.") else {

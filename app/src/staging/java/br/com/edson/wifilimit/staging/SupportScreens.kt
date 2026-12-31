@@ -265,7 +265,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
             label = { Text("Nome da regra") }, singleLine = true, isError = nameError.isNotEmpty(),
             supportingText = { Text(nameError.ifEmpty { "1 a 10 caracteres" }) })
     }
-    else Hint("Rascunho local. Para aplicar horários, use Gerenciar bloqueios no painel do roteador.")
+    else Hint("Para editar esta regra, use o painel original do roteador.")
     Text(if (clientDraft) "Horário no roteador" else "Bloqueio", fontWeight = FontWeight.Bold)
     if (!clientDraft) Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
         val choices = if (policy == null) listOf("Sempre","Por horário") else listOf("Sempre","Por horário","Desativado")
@@ -296,16 +296,24 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
             }
         }
         Text("Dias da semana", fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf("Seg","Ter","Qua","Qui","Sex","Sáb","Dom").forEachIndexed { i, label ->
-                val bit = 1 shl i
-                val on = days and bit != 0
-                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (on) tonal else c.surfaceContainer)
-                    .border(1.dp, if (on) c.primary else c.outlineVariant, RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Checkbox) { days = days xor bit }
-                    .semantics { selected = on }, contentAlignment = Alignment.Center) {
-                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val perLine = if (maxWidth >= 354.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.1f) 7 else 4
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Seg","Ter","Qua","Qui","Sex","Sáb","Dom").chunked(perLine).forEachIndexed { line, labels ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        labels.forEachIndexed { offset, label ->
+                            val i = line * perLine + offset
+                            val bit = 1 shl i
+                            val on = days and bit != 0
+                            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (on) tonal else c.surfaceContainer)
+                                .border(1.dp, if (on) c.primary else c.outlineVariant, RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Checkbox) { days = days xor bit }
+                                .semantics { selected = on }, contentAlignment = Alignment.Center) {
+                                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
         }

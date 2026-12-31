@@ -150,7 +150,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !current -> "Último estado consultado"
                             row.kind == "sites" -> "Filtro de sites · somente leitura"
                             !row.editable -> "Somente leitura"
-                            row.state == "desligado" -> if (client == null) "Desbloqueado" else "Regra desativada"
+                            row.state == "desligado" -> "Desbloqueado"
                             row.state == "ligado" && row.period == "integral" -> "Bloqueado"
                             row.state == "ligado" && row.period == "agendado" -> "Agendado"
                             row.state == "ligado" -> "Regra ativa"
@@ -160,7 +160,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !known || editing || row.kind != "internet" -> colors.onSurfaceVariant
                             row.state == "ligado" && row.period == "integral" -> if (dark) colors.error else Color(0xFF973B49)
                             row.state == "ligado" -> if (dark) colors.onSurfaceVariant else Color(0xFF52657A)
-                            else -> if (dark) pure.positive else Color(0xFF32654E)
+                            else -> colors.primary
                         }
                         val iconConfirmed = known && !editing && row.kind == "internet" && row.editable
                         // Icon colors communicate only router-confirmed rule states.

@@ -105,6 +105,7 @@ class SupportJourneyTest {
                     ui.onNodeWithText(day).assertIsSelected()
                 }
                 ui.onNodeWithText("Termina no dia seguinte.").assertIsDisplayed()
+                ui.onNodeWithText("Dom").assertIsDisplayed()
                 save("schedule-$theme",ui.onNodeWithTag("schedule_page"))
                 tap("Sempre")
                 ui.onNodeWithText("Seg").assertDoesNotExist()

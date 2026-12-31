@@ -85,7 +85,7 @@ private val FamilyCardState.fraction: Float?
 @Composable internal fun FamilyDirectory(
     overview: ParentOverview, limits: Boolean, now: Instant, fresh: Boolean,
     showProfile: (UUID) -> Unit, showLimit: (LinkedDevice) -> Unit, add: () -> Unit,
-    canAdd: Boolean, quick: () -> Unit
+    canAdd: Boolean, invite: () -> Unit, quick: () -> Unit
 ) {
     val people = overview.children
     val devices = people.flatMap { it.devices } + overview.unassigned
@@ -132,7 +132,10 @@ private val FamilyCardState.fraction: Float?
             }
         }
     }
-    if (fresh && devices.isEmpty() && limits) Caption("Vincule um aparelho em Família para definir o limite.")
+    if (limits && devices.isEmpty()) {
+        FamilyButton("Vincular aparelho", true, invite)
+        return
+    }
     if (!limits) FamilyButton("+  Adicionar perfil", canAdd, add)
     TextButton(onClick = quick, modifier = Modifier.fillMaxWidth()) { Text("Controles rápidos") }
 }

@@ -181,7 +181,7 @@ public final class RouterActivity extends ComponentActivity {
         tools.addView(refreshButton);
         tools.setPadding(0,dp(5),0,dp(14));
         root.addView(tools);
-        manageRules=action("Gerenciar bloqueios",true);
+        manageRules=action("Painel original do roteador",false);
         manageRules.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x221687ff),
                 neonShape(PANEL,dark?0xff304052:0xffd7dfea,15),null));
@@ -1101,7 +1101,7 @@ public final class RouterActivity extends ComponentActivity {
         if (sent) {
             reviewRule = null;
             show(rows);
-            Toast.makeText(this,"ligado".equals(after) ? "Bloqueio ativado" : "Bloqueio desativado",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,"ligado".equals(after) ? "Regra ativada" : "Regra desativada",Toast.LENGTH_SHORT).show();
             return;
         }
         status.setText("Conferindo a regra…");
