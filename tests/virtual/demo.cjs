@@ -24,14 +24,17 @@ async function inspect(browser,url){
  await context.route('**/*',route=>{
    const req=route.request(),u=new URL(req.url());
    return req.method()==='GET' && u.protocol==='https:' && u.hostname===host &&
-     !['image','media','font'].includes(req.resourceType()) ?route.continue():route.abort();
+     !['media','font'].includes(req.resourceType()) ?route.continue():route.abort();
  });
  await context.routeWebSocket('**/*',ws=>ws.close());
  async function state(action){
    await page.waitForLoadState('networkidle',{timeout:4000}).catch(()=>{});
    const parts=await Promise.all(page.frames().map(f=>f.locator('body').innerText({timeout:800}).catch(()=>'')));
+   const input=await page.locator('input[type=password]:visible').count();
    const s=parts.join(' ');
    const tags=Object.keys(marks).filter(k=>marks[k].test(s));
+   if(input&&!tags.includes('login'))tags.push('login');
+   if(tags.length===0)result.visibleCharacters=s.trim().length;
    result.steps.push([action,tags]);
    return tags;
  }
@@ -39,7 +42,7 @@ async function inspect(browser,url){
    const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:14000});
    result.http=res?.status();
    if(!res?.ok())return;
-   await page.locator('body').filter({hasText:/network map|wireless|password|senha|login|parental|client|advanced|configura|welcome|system/i}).waitFor({timeout:6500}).catch(()=>{});
+   await page.waitForTimeout(2200);
    let tags=await state('initial');
    for(const labels of [['Advanced','Avançado'],['Parental Controls','Parental Control','Controle dos Pais','Controle Parental']]){
      if(tags.includes('login')&&!tags.includes('map'))break;
@@ -57,7 +60,7 @@ async function inspect(browser,url){
 }
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME,chromiumSandbox:true});
- const pending=new Set([25,33,42,45,46,47,48,49,50,51,52,53,54,55,56,59,64,65,66,67,68,69,70]);
+ const pending=new Set([0,1,4,5,6,7,8,9,11,12,13,14,15,16,17,18,21,22,36,38,39,41,55,72,74,75,76,77,78,88,90,92,96,100,102,104,105,106]);
  const urls=[...new Set(rows.filter((x,i)=>process.env.REMAINING!=='yes'||pending.has(i)).map(x=>x.url))];
  for(let i=0;i<urls.length;i+=2)await Promise.all(urls.slice(i,i+2).map(u=>inspect(b,u)));
  await b.close();
