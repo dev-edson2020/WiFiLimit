@@ -11,6 +11,10 @@ val commercialOrigin=providers.gradleProperty("wifiCommercialOrigin").orNull.orE
 val commercialClient=providers.gradleProperty("wifiGoogleClientId").orNull.orEmpty()
 val safeCommercialSession=providers.gradleProperty("wifiSafeSession").orNull=="true"
 val commercialCandidate=providers.gradleProperty("wifiCommercialCandidate").orNull=="true"
+val qaScreenCapture=providers.gradleProperty("wifiQaScreenCapture").orNull=="true"
+require(!qaScreenCapture || commercialCandidate && safeCommercialSession) {
+    "QA screen capture is restricted to the verified closed candidate"
+}
 require(!commercialCandidate || safeCommercialSession && commercialOrigin.isNotEmpty() && commercialClient.isNotEmpty()) {
     "Commercial candidate requires explicitly configured HTTPS, OAuth audience and protected session"
 }
@@ -25,8 +29,9 @@ android {
         applicationId = "br.com.edson.wifilimit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.10.5-alpha01"
+        versionCode = if (qaScreenCapture) 27 else 26
+        versionName = if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
+        buildConfigField("boolean", "QA_SCREEN_CAPTURE", qaScreenCapture.toString())
         buildConfigField("boolean", "FAMILY_STAGING", "false")
         buildConfigField("boolean", "FAMILY_REMOTE_ENABLED", "false")
         buildConfigField("String", "FAMILY_LAB_ORIGIN", "\"\"")

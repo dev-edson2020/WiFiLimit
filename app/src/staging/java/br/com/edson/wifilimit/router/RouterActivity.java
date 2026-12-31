@@ -534,7 +534,11 @@ public final class RouterActivity extends ComponentActivity {
         manageRules.setEnabled(reviewRule==null && active && wifi());
         boolean emptyPreview=mirrorTest && visibleForm && nativeLogin && loginAttemptAt==0 &&
             !loginView.hasPrivateInput();
-        if ((!session.secure() && !manualPanel && !cards.hasClients()) || emptyPreview)
+        // Only this owner's explicit QA build may capture the native, authenticated device list.
+        // The raw vendor panel and every authentication screen remain protected.
+        boolean qaNative = BuildConfig.QA_SCREEN_CAPTURE && current && !manualPanel &&
+                session.screen == Session.Screen.CARDS && loginAttemptAt == 0;
+        if ((!session.secure() && !manualPanel && !cards.hasClients()) || emptyPreview || qaNative)
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }

@@ -173,10 +173,6 @@ class StagingActivity : ComponentActivity() {
         // or being entered. Read these values in composition so flags follow state.
         val canMirror=BuildConfig.FAMILY_STAGING && mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
             ticket==null && !tokenFocused && !codeFocused && recoveryPrompt==null && !(role==null && busy)
-        SideEffect {
-            if(canMirror) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
         var page by remember(role) { mutableStateOf(FamilyPage.PEOPLE) }
         var rootPage by remember(role) { mutableStateOf(FamilyPage.PEOPLE) }
         var profileId by remember(role) { mutableStateOf<UUID?>(null) }
@@ -449,6 +445,19 @@ class StagingActivity : ComponentActivity() {
             if (support != null) support = null else settings = false
         }
         val choosing = role != FamilyRole.DEVICE && entryMode == EntryMode.CHOOSE
+        // The temporary owner QA build allows captures only on non-secret screens.
+        // Credentials, account/Pin/privacy actions, invite routes and supervised mode stay secure.
+        val qaCapture = BuildConfig.QA_SCREEN_CAPTURE && commercialOrigin != null &&
+            token.isEmpty() && code.isEmpty() && !scanningInvite && ticket == null &&
+            !tokenFocused && !codeFocused && recoveryPrompt == null &&
+            ((choosing && (support == null || support in setOf(SupportPage.HELP, SupportPage.PRO,
+                SupportPage.PERMISSIONS, SupportPage.SPEED))) ||
+                (entryMode == EntryMode.ROUTER && role != FamilyRole.DEVICE) ||
+                (role == FamilyRole.PARENT && entryMode == EntryMode.FAMILY && page != FamilyPage.INVITE))
+        SideEffect {
+            if (canMirror || qaCapture) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
             Column(Modifier.fillMaxSize().verticalScroll(key(entryMode, settings, support, page, detailId, profileId) { rememberScrollState() }).padding(if (entryMode == EntryMode.FAMILY && role == null) 18.dp else 16.dp),

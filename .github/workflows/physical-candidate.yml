@@ -1,11 +1,11 @@
 # Deliberate, non-installable build handoff for the authorized closed physical test.
 # Keep the signing key out of GitHub. No build runs until an explicitly approved
 # QA commit adds/changes qa/physical-candidate.json.
-name: QA - candidato físico não assinado
+name: QA - APK temporário para capturas
 on:
   push:
-    branches: [qa/pairing-guard]
-    paths: ['qa/physical-candidate.json']
+    branches: [qa/capture-owner-test]
+    paths: ['.github/workflows/physical-candidate.yml','app/build.gradle.kts']
 permissions:
   contents: read
 jobs:
@@ -39,13 +39,15 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon :app:testCommercialUnitTest :app:lintCommercial :app:assembleCommercial \
-            -PwifiCommercialCandidate=true -PwifiSafeSession=true \
+            -PwifiCommercialCandidate=true -PwifiSafeSession=true -PwifiQaScreenCapture=true \
             "-PwifiCommercialOrigin=$WFL_TEST_ORIGIN" "-PwifiGoogleClientId=$WFL_TEST_AUDIENCE"
       - name: Verificar candidato não instalável
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/commercial/app-commercial-unsigned.apk
           python3 scripts/verify_debug_manifest.py --commercial --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/candidate-badging.txt"
+          grep -Fq "versionCode='27' versionName='0.10.5-captura-teste'" "$RUNNER_TEMP/candidate-badging.txt"
           if "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"; then
             echo 'Unexpected signature'; exit 1
           fi
@@ -68,12 +70,12 @@ jobs:
           out=Path(os.environ['RUNNER_TEMP'])/'unsigned-candidate';out.mkdir()
           import shutil
           shutil.copyfile(p,out/'WiFiLimit-unsigned.apk')
-          (out/'verified.json').write_text(json.dumps({'commit':os.environ['GITHUB_SHA'],'package':'br.com.edson.wifilimit','sha256':digest,'signed':False,'testPurpose':'closed-physical-test','unitTests':counts},indent=2)+'\n')
+          (out/'verified.json').write_text(json.dumps({'commit':os.environ['GITHUB_SHA'],'package':'br.com.edson.wifilimit','sha256':digest,'signed':False,'testPurpose':'closed-physical-capture-test','unitTests':counts},indent=2)+'\n')
           print('Verified unsigned payload SHA-256:',digest)
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wifilimit-unsigned-closed-test
+          name: wifilimit-unsigned-capture-test
           path: ${{ runner.temp }}/unsigned-candidate/
           if-no-files-found: error
           retention-days: 1

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.edson.wifilimit.R
+import br.com.edson.wifilimit.BuildConfig
 import br.com.edson.wifilimit.ui.components.PureToggle
 import br.com.edson.wifilimit.staging.DesignV1
 import br.com.edson.wifilimit.ui.theme.LocalPureNeon
@@ -118,7 +119,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             if (create != null || draft != null) {
                 val title = create?.name ?: draft?.name.orEmpty()
                 Dialog(onDismissRequest = { draft = null; newClient = null }, properties = DialogProperties(
-                    usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+                    usePlatformDefaultWidth = false, securePolicy =
+                        if (BuildConfig.QA_SCREEN_CAPTURE) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn)) {
                     Surface(Modifier.fillMaxSize(), color = colors.background) {
                         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                             .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
