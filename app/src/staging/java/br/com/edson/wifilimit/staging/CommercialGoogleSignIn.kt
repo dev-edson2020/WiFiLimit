@@ -17,9 +17,7 @@ import kotlinx.coroutines.withContext
  * and registered Google OAuth client. ID tokens are never treated as app sessions. */
 internal class CommercialGoogleSignIn(private val api:CommercialAuthClient,private val webClientId:String) {
     init { require(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com").matches(webClientId)) }
-    suspend fun signIn(activity:Activity,consent:Boolean):CommercialFamilySession {
-        require(consent)
-        val nonce=withContext(Dispatchers.IO){api.challenge()}
+    private suspend fun googleAssertion(activity:Activity,nonce:String):String {
         val request=GetCredentialRequest.Builder().addCredentialOption(
             GetSignInWithGoogleOption.Builder(webClientId).setNonce(nonce).build()
         ).build()
@@ -28,7 +26,22 @@ internal class CommercialGoogleSignIn(private val api:CommercialAuthClient,priva
         val custom=result.credential as? CustomCredential ?: error("Unsupported credential")
         require(custom.type==GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
         val credential=GoogleIdTokenCredential.createFrom(custom.data)
-        return withContext(Dispatchers.IO){api.google(credential.idToken,consent)}
+        return credential.idToken
+    }
+    suspend fun signIn(activity:Activity,consent:Boolean):CommercialFamilySession {
+        require(consent)
+        val nonce=withContext(Dispatchers.IO){api.challenge()}
+        val assertion=googleAssertion(activity,nonce)
+        return withContext(Dispatchers.IO){api.google(assertion,consent)}
+    }
+    /** Keep the signed assertion in memory only. Never log or persist it. */
+    class DeletionAssertion(val nonce:String,val idToken:String){
+        override fun toString()="DeletionAssertion(redacted)"
+    }
+    suspend fun reauthenticateForDeletion(activity:Activity,session:CommercialFamilySession):DeletionAssertion {
+        val nonce=withContext(Dispatchers.IO){api.deletionChallenge(session)}
+        val assertion=googleAssertion(activity,nonce)
+        return DeletionAssertion(nonce,assertion)
     }
     suspend fun clearProvider(activity:Activity) {
         CredentialManager.create(activity.applicationContext).clearCredentialState(ClearCredentialStateRequest())

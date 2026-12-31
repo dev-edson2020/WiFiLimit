@@ -201,6 +201,12 @@ test('Closed test: authenticated account deletion, lost response, safe release a
   const erase=(token,idToken,confirm=true)=>send('/v1/auth/account-delete',{idToken,confirm},token);
   assert.equal((await erase(parent,signed(sub,normal))).status,401);
   const requestChallenge=async()=>(await send('/v1/auth/account-delete/challenge',{},parent)).body.nonce;
+  const resolve=(token,nonce)=>send('/v1/auth/account-delete/status',{nonce},token);
+  const canceled=await requestChallenge();
+  assert.deepEqual(await resolve(parent,canceled),{status:200,body:{state:'active'}});
+  assert.equal((await erase(parent,signed(sub,canceled))).status,401); // delayed request canceled
+  assert.equal((await resolve(parent,'invalid')).status,400);
+  assert.deepEqual(await resolve(own.device,canceled),{status:200,body:{state:'unknown'}});
   const first=await requestChallenge(), nonce=await requestChallenge();
   const valid=signed(sub,nonce);
   assert.equal((await erase(parent,signed(sub,first))).status,401);
@@ -213,6 +219,9 @@ test('Closed test: authenticated account deletion, lost response, safe release a
   assert.deepEqual(result,{status:200,body:{deleted:true}});
   assert.deepEqual(duplicate,result);
   assert.deepEqual(await erase(parent,valid),result); // lost response, exact retry
+  assert.deepEqual(await resolve(parent,nonce),{status:200,body:{state:'deleted'}});
+  assert.deepEqual(await resolve(parent,first),{status:200,body:{state:'unknown'}});
+  assert.deepEqual(await resolve(second,nonce),{status:200,body:{state:'unknown'}});
   assert.equal((await erase(parent,signed(sub,nonce))).status,401);
   assert.equal((await erase(parent,signed('deletion-other-fixture',nonce))).status,401);
   assert.equal((await send('/v1/auth/account-delete/challenge',{},parent)).status,401);
@@ -252,4 +261,9 @@ test('Closed test: authenticated account deletion, lost response, safe release a
   assert.equal((await send('/v1/links',null,candidate)).status,401);
   await admin.query("update family_private.deletion_receipts set expires_at=clock_timestamp()-interval '1 second'");
   assert.equal((await erase(parent,valid)).status,401);
+  assert.deepEqual(await resolve(parent,nonce),{status:200,body:{state:'unknown'}});
+  await store.pruneDeletionArtifacts();
+  assert.equal((await admin.query('select 1 from family_private.release_only where expires_at<=clock_timestamp()')).rowCount,0);
+  assert.equal((await admin.query('select 1 from family_private.deletion_receipts where expires_at<=clock_timestamp()')).rowCount,0);
+  assert.ok(await store.authenticate(fresh));
 });

@@ -57,16 +57,17 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
         tint = if (destructive) c.error else c.primary)
 }
 
-@Composable private fun Panel(content: @Composable RowScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = DesignV1.shape, color = c.surfaceContainer,
+@Composable private fun Panel(action:(()->Unit)?=null,content: @Composable RowScope.() -> Unit) {
+    val modifier=Modifier.fillMaxWidth().then(if(action!=null)Modifier.clickable(role=Role.Button,onClick=action) else Modifier)
+    Surface(modifier, shape = DesignV1.shape, color = c.surfaceContainer,
         contentColor = c.onSurface, border = BorderStroke(1.dp, c.outlineVariant)) {
         Row(Modifier.heightIn(min = 68.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
-@Composable private fun Info(icon: Int, title: String, detail: String, destructive: Boolean = false) {
-    Panel {
+@Composable private fun Info(icon: Int, title: String, detail: String, destructive: Boolean = false,action:(()->Unit)?=null) {
+    Panel(action) {
         Symbol(icon, destructive)
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Bold, color = if (destructive) c.error else c.onSurface)
@@ -102,10 +103,28 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     Info(R.drawable.v3_camera, "Câmera", "O leitor do Google Play Services usa a câmera ao ler um QR Code.")
 }
 
-@Composable internal fun PrivacyPage() {
+@Composable internal fun PrivacyPage(canDelete:Boolean=false,deleteAccount:(()->Unit)?=null,openFamily:(()->Unit)?=null) {
+    var confirm by remember { mutableStateOf(false) }
     Info(R.drawable.v1_icon_shield, "Política de privacidade", "Documento indisponível nesta versão.")
     Info(R.drawable.v3_doc, "Termos de uso", "Documento indisponível nesta versão.")
-    Info(R.drawable.v3_trash, "Excluir conta", "Exclusão indisponível. Sair da conta não exclui os perfis.", true)
+    val action:(()->Unit)?=when{
+        canDelete&&deleteAccount!=null->{ { confirm=true } }
+        openFamily!=null->openFamily
+        else->null
+    }
+    Info(R.drawable.v3_trash,"Excluir conta",when{
+        deleteAccount!=null->"Remove a conta e os perfis familiares."
+        openFamily!=null->"Entre na área Família."
+        else->"Exclusão indisponível. Sair da conta não exclui os perfis."
+    },true,action)
+    if(confirm&&deleteAccount!=null)AlertDialog(
+        modifier=Modifier.testTag("privacy_delete_confirm"),
+        onDismissRequest={confirm=false},title={Text("Excluir sua conta?")},
+        text={Text("Os perfis e as regras familiares serão removidos. Os aparelhos serão liberados ao se conectar. Seu roteador não será alterado.")},
+        dismissButton={TextButton({confirm=false}){Text("Cancelar")}},
+        confirmButton={TextButton({confirm=false;deleteAccount()},enabled=canDelete,
+            colors=ButtonDefaults.textButtonColors(contentColor=c.error)){Text("Confirmar com Google")}}
+    )
 }
 
 @Composable internal fun HelpPage() {

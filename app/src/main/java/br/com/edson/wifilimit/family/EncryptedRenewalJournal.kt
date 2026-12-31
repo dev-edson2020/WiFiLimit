@@ -61,7 +61,11 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):ManagedRenew
             val pending=if(j.isNull("pending"))null else PendingRenewal(j.getString("pending"))
             require(pending?.tokenForServer()!=session.tokenForServer())
             // An expired old token must remain readable if rotation was pending.
-            return RenewalRecord(UUID.fromString(j.getString("version")),session,pending,j.optBoolean("logoutPending",false))
+            val deletion=if(j.isNull("deletion"))null else j.getJSONObject("deletion").let{
+                require(it.length()==2&&it.opt("confirmed") is Boolean)
+                PendingDeletion(it.getString("nonce"),it.getBoolean("confirmed"))
+            }
+            return RenewalRecord(UUID.fromString(j.getString("version")),session,pending,j.optBoolean("logoutPending",false),deletion)
         }finally{plain.fill(0)}
     }
 
@@ -73,7 +77,8 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):ManagedRenew
             .put("role",record.session.role.name).put("token",record.session.tokenForServer())
             .put("expires",record.session.expiresAt.toString()).put("approvalPending",record.session.pendingParentApproval)
             .put("pending",record.pending?.tokenForServer()?:JSONObject.NULL)
-            .put("logoutPending",record.logoutPending).toString().toByteArray(Charsets.UTF_8)
+            .put("logoutPending",record.logoutPending)
+            .put("deletion",record.deletion?.let{JSONObject().put("nonce",it.nonceForServer()).put("confirmed",it.confirmed)}?:JSONObject.NULL).toString().toByteArray(Charsets.UTF_8)
         try{
             val sealed=cipher.doFinal(plain)
             return prefs.edit().putString("sealed",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+"."+
@@ -103,6 +108,20 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):ManagedRenew
             // Persist local logout before any remote request. Both credentials
             // remain encrypted so an interrupted logout can still revoke them.
             if(before.logoutPending)return@synchronized false
+            if(before.deletion!=null || record.deletion!=null){
+                if(record.logoutPending||record.pending!=null||before.pending!=null||
+                    record.session.tokenForServer()!=before.session.tokenForServer()||record.session.expiresAt!=before.session.expiresAt)
+                    return@synchronized false
+                val prior=before.deletion;val next=record.deletion
+                if(prior==null){
+                    if(next==null||next.confirmed)return@synchronized false
+                }else{
+                    if(prior.confirmed)return@synchronized false
+                    // Unconfirmed -> clear (server canceled), or persist proof.
+                    if(next!=null&&(next.nonceForServer()!=prior.nonceForServer()||!next.confirmed))return@synchronized false
+                }
+                return@synchronized write(record)
+            }
             if(record.logoutPending){
                 if(record.session.tokenForServer()!=before.session.tokenForServer() ||
                     record.session.expiresAt!=before.session.expiresAt || record.pending!=before.pending)return@synchronized false

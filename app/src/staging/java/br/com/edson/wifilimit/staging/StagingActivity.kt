@@ -108,7 +108,7 @@ class StagingActivity : ComponentActivity() {
         if(!BuildConfig.FAMILY_SAFE_SESSION)null else commercialOrigin?.let { address ->
             val api=requireNotNull(commercialApi)
             CommercialSessionLifecycle(requireNotNull(commercialVault),EncryptedRenewalJournal(applicationContext,address),
-                api.safeRenewalTransport(),api::logoutToken)
+                api.safeRenewalTransport(),api::logoutToken,deletionTransport=api.accountDeletionTransport())
         }
     }
     private val commercialGate by lazy { CommercialParentAccess(this) }
@@ -392,6 +392,56 @@ class StagingActivity : ComponentActivity() {
             }
             resetIdentity("Sessão encerrada.")
         }
+        fun requestAccountDeletion() {
+            val session=LabIdentity.commercialSession?:return
+            val activation=LabIdentity.commercialActivation?:return
+            val lifecycle=safeLifecycle?:return
+            val google=commercialGoogle?:return
+            if(!canExit||session.role!=FamilyRole.PARENT||!commercialGate.authorized(session))return
+            busy=true
+            scope.launch {
+                fun tell(message:String) {
+                    notice=message
+                    android.widget.Toast.makeText(this@StagingActivity,message,android.widget.Toast.LENGTH_SHORT).show()
+                }
+                suspend fun finish(result:SessionAccessResult) {
+                    when(result){
+                        SessionAccessResult.AccountDeleted->{
+                            commercialGate.lock()
+                            runCatching{google.clearProvider(this@StagingActivity)}
+                            resetIdentity("Conta excluída.")
+                            tell("Conta excluída.")
+                        }
+                        SessionAccessResult.DeletionNotCompleted->tell("Exclusão não concluída. Tente novamente.")
+                        else->{
+                            commercialGate.lock()
+                            resetIdentity("Exclusão não confirmada. Verifique o acesso familiar.")
+                            entryMode=EntryMode.FAMILY
+                            tell("Exclusão não confirmada. Verifique o acesso familiar.")
+                        }
+                    }
+                }
+                try{
+                    // Refresh before the challenge, never during Google reauth.
+                    val access=withContext(Dispatchers.IO){lifecycle.open()}
+                    if(access !is SessionAccessResult.Ready){finish(access);return@launch}
+                    val current=access.session
+                    if(current.role!=FamilyRole.PARENT||!commercialGate.authorized(current)||
+                        !LabIdentity.updateCommercial(activation,current))return@launch
+                    val assertion=google.reauthenticateForDeletion(this@StagingActivity,current)
+                    // A long departure can lock the foreground parent gate.
+                    if(LabIdentity.commercialActivation!=activation||!commercialGate.authorized(current)){
+                        tell("Acesso bloqueado. Confirme novamente.");return@launch
+                    }
+                    val result=withContext(Dispatchers.IO){
+                        lifecycle.deleteAccount(current,assertion.nonce,assertion.idToken)
+                    }
+                    finish(result)
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){tell("Exclusão não iniciada. Tente novamente.")}
+                finally{busy=false}
+            }
+        }
         var settings by remember(entryMode) { mutableStateOf(false) }
         var support by remember(entryMode, role) { mutableStateOf<SupportPage?>(null) }
         BackHandler(enabled = settings || support != null) {
@@ -443,7 +493,14 @@ class StagingActivity : ComponentActivity() {
                         } else PinPage(null)
                     }
                     SupportPage.PERMISSIONS -> PermissionsPage()
-                    SupportPage.PRIVACY -> PrivacyPage()
+                    SupportPage.PRIVACY -> {
+                        val session=LabIdentity.commercialSession
+                        val parent=safeLifecycle!=null&&role==FamilyRole.PARENT&&session?.role==FamilyRole.PARENT
+                        val authorized=parent&&session!=null&&commercialGate.authorized(session)
+                        PrivacyPage(canDelete=authorized&&canExit,
+                            deleteAccount=if(parent){ { requestAccountDeletion() } }else null,
+                            openFamily=if(safeLifecycle!=null&&role==null)openFamily else null)
+                    }
                     SupportPage.HELP -> HelpPage()
                     SupportPage.PRO -> ProPage()
                     SupportPage.SPEED -> WifiSpeed(remember(support) {

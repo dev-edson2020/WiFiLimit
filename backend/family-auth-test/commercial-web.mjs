@@ -26,7 +26,18 @@ export function createCommercialFamilyHandler(query,store=createCommercialAuthSt
 export function createCommercialWebHandler({query,webClientId,allowAttempt,allowedTesterEmail=null}) {
     if(typeof allowAttempt!=='function')throw new TypeError('A trusted rate limiter is required');
     const store=createCommercialAuthStore(query);
-    const authentication=createCommercialAuthHandler({verifyGoogle:createGoogleIdVerifier(webClientId,{allowedTesterEmail}),store,allowAttempt});
+    let lastPrune=0;
+    const authentication=createCommercialAuthHandler({verifyGoogle:createGoogleIdVerifier(webClientId,{allowedTesterEmail}),store,
+        allowAttempt:async(request,route)=>{
+            if(await allowAttempt(request,route)!==true)return false;
+            // Bounded maintenance on authorized rate-limited auth traffic.
+            // Expiration is enforced independently of this cleanup.
+            if(Date.now()-lastPrune>=300000){
+                lastPrune=Date.now();
+                await store.pruneDeletionArtifacts().catch(()=>{lastPrune=0;});
+            }
+            return true;
+        }});
     const family=createCommercialFamilyHandler(query,store);
     return async request=>{
         if(request.headers.has('Origin'))

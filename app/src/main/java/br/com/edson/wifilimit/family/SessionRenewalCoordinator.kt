@@ -18,9 +18,16 @@ internal data class PendingRenewal(private val token: String) {
     fun tokenForServer() = token
     override fun toString() = "PendingRenewal(redacted)"
 }
+internal data class PendingDeletion(private val nonce:String,val confirmed:Boolean=false) {
+    init { PendingRenewal(nonce) }
+    fun nonceForServer()=nonce
+    override fun toString()="PendingDeletion(confirmed=$confirmed)"
+}
 internal data class RenewalRecord(val version: UUID, val session: CommercialFamilySession,
-                                  val pending: PendingRenewal? = null, val logoutPending:Boolean=false) {
-    override fun toString() = "RenewalRecord(version=$version,role=${session.role},pending=${pending != null},logoutPending=$logoutPending)"
+                                  val pending: PendingRenewal? = null, val logoutPending:Boolean=false,
+                                  val deletion:PendingDeletion?=null) {
+    init { require(deletion==null || (session.role==FamilyRole.PARENT && pending==null && !logoutPending)) }
+    override fun toString() = "RenewalRecord(version=$version,role=${session.role},pending=${pending != null},logoutPending=$logoutPending,deletionPending=${deletion!=null})"
 }
 internal interface RenewalJournal {
     fun read(): RenewalRecord?
@@ -49,7 +56,7 @@ internal class SessionRenewalCoordinator(
     @Synchronized fun renewIfDue(): RenewalOutcome {
         var record = runCatching { journal.read() }.getOrElse { return RenewalOutcome.STORAGE_UNAVAILABLE }
             ?: return RenewalOutcome.REAUTH_REQUIRED
-        if(record.logoutPending)return RenewalOutcome.REAUTH_REQUIRED
+        if(record.logoutPending||record.deletion!=null)return RenewalOutcome.REAUTH_REQUIRED
         if (record.pending == null) {
             if (!record.session.valid(clock())) return RenewalOutcome.REAUTH_REQUIRED
             if (Duration.between(clock(), record.session.expiresAt) > Duration.ofDays(7)) return RenewalOutcome.NOT_DUE

@@ -45,7 +45,7 @@ import java.util.regex.Pattern
  * Production staging always uses HttpsFamilyTransport and rejects cleartext. */
 @RunWith(AndroidJUnit4::class)
 class RemoteLabTest {
-    private fun fixtureTransport(dropRenewalResponse:Boolean=false) = FamilyTransport { path, token, body ->
+    private fun fixtureTransport(dropRenewalResponse:Boolean=false,dropDeletionResponse:Boolean=false) = FamilyTransport { path, token, body ->
         require(path.startsWith("/v1/"))
         Socket().use { socket ->
             socket.connect(InetSocketAddress("10.0.2.2",8766),3500)
@@ -54,6 +54,7 @@ class RemoteLabTest {
             val headers = (if(body == null) "GET" else "POST") + " $path HTTP/1.1\r\n" +
                 "Host: 10.0.2.2:8766\r\nAuthorization: Bearer $token\r\n" +
                 (if(dropRenewalResponse && path=="/v1/auth/renew-safe") "X-QA-Drop-Renewal-Response: 1\r\n" else "") +
+                (if(dropDeletionResponse && path=="/v1/auth/account-delete") "X-QA-Drop-Deletion-Response: 1\r\n" else "") +
                 "Connection: close\r\nContent-Type: application/json\r\nContent-Length: ${payload.size}\r\n\r\n"
             socket.getOutputStream().apply { write(headers.toByteArray(Charsets.US_ASCII)); write(payload); flush() }
             val result = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
@@ -775,6 +776,54 @@ class RemoteLabTest {
                 target.getSharedPreferences("family_renewal_journal_v1_"+namespace,android.content.Context.MODE_PRIVATE).edit().remove("sealed").commit()
                 runCatching{java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)}.deleteEntry("wifilimit.family.renewal.v1."+namespace)}
             }
+        }
+    }
+
+    @Test fun accountDeletionRecoveryFromEncryptedJournalAfterSocketLoss(){
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        assertTrue("Disposable emulator required",Build.HARDWARE.contains("ranchu")||Build.HARDWARE.contains("goldfish"))
+        val target=InstrumentationRegistry.getInstrumentation().targetContext
+        val origin=java.net.URI("https://deletion-recovery-${java.util.UUID.randomUUID()}.invalid")
+        val raw=fixtureTransport()
+        fun api(channel:FamilyTransport)=CommercialAuthClient(CommercialAuthTransport{path,bearer,body->channel.exchange(path,bearer?:"fixture-no-bearer",body)})
+        val auth=api(raw);val loginNonce=auth.challenge()
+        val session=auth.google("fixture-assertion-"+loginNonce,true)
+        val parent=FamilyClient(raw){session.tokenForServer()}
+        parent.createChild("Perfil fictício")
+        val nonce=auth.deletionChallenge(session)
+        val assertion="fixture-delete-"+loginNonce+"."+nonce
+        val vault=Class.forName("br.com.edson.wifilimit.staging.CommercialSessionVault")
+            .getDeclaredConstructor(android.content.Context::class.java,java.net.URI::class.java)
+            .newInstance(target,origin) as LegacyCommercialSession
+        val journal=EncryptedRenewalJournal(target,origin)
+        val ns=java.security.MessageDigest.getInstance("SHA-256").digest(origin.toASCIIString().toByteArray(Charsets.UTF_8))
+            .joinToString(""){"%02x".format(it.toInt() and 255)}
+        val dropping=api(fixtureTransport(dropDeletionResponse=true))
+        val transport=object:AccountDeletionTransport{
+            override fun request(s:CommercialFamilySession,a:String){
+                assertEquals(nonce,EncryptedRenewalJournal(target,origin).read()?.deletion?.nonceForServer())
+                dropping.deleteAccount(s,a,true)
+            }
+            override fun resolve(session:CommercialFamilySession,nonce:String):DeletionStatus=throw java.io.IOException("test offline after commit")
+        }
+        try{
+            assertTrue(journal.seedLegacy(session))
+            val first=CommercialSessionLifecycle(vault,journal,auth.safeRenewalTransport(),auth::logoutToken,deletionTransport=transport)
+            assertEquals(SessionAccessResult.DeletionPending,first.deleteAccount(session,nonce,assertion))
+            assertEquals(401,raw.exchange("/v1/children",session.tokenForServer(),null).status)
+            val reopened=EncryptedRenewalJournal(target,origin)
+            assertEquals(nonce,reopened.read()?.deletion?.nonceForServer())
+            assertFalse(reopened.read().toString().contains(nonce))
+            assertFalse(target.getSharedPreferences("family_renewal_journal_v1_"+ns,android.content.Context.MODE_PRIVATE)
+                .getString("sealed","")!!.contains(assertion))
+            val recovering=CommercialSessionLifecycle(vault,reopened,auth.safeRenewalTransport(),auth::logoutToken,
+                deletionTransport=auth.accountDeletionTransport())
+            assertEquals(SessionAccessResult.AccountDeleted,recovering.open());assertNull(reopened.read())
+            assertEquals(SessionAccessResult.Empty,recovering.open())
+        }finally{
+            runCatching{journal.read()?.let{journal.clear(it.version)}};vault.clearStored()
+            target.getSharedPreferences("family_renewal_journal_v1_"+ns,android.content.Context.MODE_PRIVATE).edit().remove("sealed").commit()
+            runCatching{java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)}.deleteEntry("wifilimit.family.renewal.v1."+ns)}
         }
     }
 }

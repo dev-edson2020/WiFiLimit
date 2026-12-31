@@ -57,14 +57,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :app:testStagingUnitTest :app:connectedStagingAndroidTest -PlabInstrumentation=true '-Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest#actualServiceReceivesReportsAndReleasesRemotely,br.com.edson.wifilimit.ui.RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext,br.com.edson.wifilimit.ui.RemoteLabTest#encryptedRenewalJournalSurvivesReopenAndRejectsStaleOrCorruptState,br.com.edson.wifilimit.ui.RemoteLabTest#encryptedLifecycleMigratesLegacyAndRemembersPendingLogout,br.com.edson.wifilimit.ui.RemoteLabTest#renewalRecoversCommittedRotationAfterSocketLoss,br.com.edson.wifilimit.ui.RemoteLabTest#deletedAccountReleasesActualVpnAfterLostDeviceRenewal'
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:connectedStagingAndroidTest -PlabInstrumentation=true '-Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest#actualServiceReceivesReportsAndReleasesRemotely,br.com.edson.wifilimit.ui.RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext,br.com.edson.wifilimit.ui.RemoteLabTest#encryptedRenewalJournalSurvivesReopenAndRejectsStaleOrCorruptState,br.com.edson.wifilimit.ui.RemoteLabTest#encryptedLifecycleMigratesLegacyAndRemembersPendingLogout,br.com.edson.wifilimit.ui.RemoteLabTest#renewalRecoversCommittedRotationAfterSocketLoss,br.com.edson.wifilimit.ui.RemoteLabTest#deletedAccountReleasesActualVpnAfterLostDeviceRenewal,br.com.edson.wifilimit.ui.RemoteLabTest#accountDeletionRecoveryFromEncryptedJournalAfterSocketLoss,br.com.edson.wifilimit.ui.SupportJourneyTest#privacyDeletionConfirmationBothThemes'
           python3 - <<'PY'
           import glob,xml.etree.ElementTree as E
           reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
           totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
           print(totals)
-          assert totals['tests'] >= 6 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          assert totals['tests'] >= 8 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
           PY
+      - name: Capturar prévias com dados fictícios
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/privacy-previews"
+          for file in privacy-delete-dark privacy-confirm-dark privacy-delete-light privacy-confirm-light; do
+            adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$file.png" > "$RUNNER_TEMP/privacy-previews/$file.png"
+            test -s "$RUNNER_TEMP/privacy-previews/$file.png"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: privacy-previews
+          path: ${{ runner.temp }}/privacy-previews/*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Diagnóstico
         if: failure()
         run: |

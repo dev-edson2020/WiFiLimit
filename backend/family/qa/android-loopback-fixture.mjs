@@ -68,7 +68,7 @@ const server=createServer({requestTimeout:10_000,headersTimeout:5_000},async(req
         });
         const response=await handler(request);
         // Deliberately sever the TEST socket only after a successful DB commit.
-        if(req.url==='/v1/auth/renew-safe' && req.headers['x-qa-drop-renewal-response']==='1' && response.status===200){
+        if(((req.url==='/v1/auth/renew-safe' && req.headers['x-qa-drop-renewal-response']==='1') || (req.url==='/v1/auth/account-delete' && req.headers['x-qa-drop-deletion-response']==='1')) && response.status===200){
             await response.arrayBuffer();
             res.destroy();
             return;

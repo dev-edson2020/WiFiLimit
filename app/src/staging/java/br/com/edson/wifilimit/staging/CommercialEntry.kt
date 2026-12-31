@@ -50,13 +50,17 @@ internal fun CommercialEntry(
     fun fail(message:String){notice=message;busy=false}
     fun presentAccess(result:SessionAccessResult) {
         busy=false
-        restoreIssue=when(result){is SessionAccessResult.Ready,SessionAccessResult.Empty->null;else->result}
+        restoreIssue=when(result){is SessionAccessResult.Ready,SessionAccessResult.Empty,SessionAccessResult.AccountDeleted->null;else->result}
         session=(result as? SessionAccessResult.Ready)?.session
         notice=when(result){
             SessionAccessResult.RetryLater->"Não foi possível confirmar a sessão. Tente novamente."
             SessionAccessResult.LogoutPending->"Saída pendente. Conecte-se para confirmar."
             SessionAccessResult.StorageUnavailable->"Acesso salvo indisponível. Tente novamente."
             SessionAccessResult.Reauthenticate->"Sessão expirada. Encerre o acesso anterior."
+            SessionAccessResult.AccountDeleted->"Conta excluída."
+            SessionAccessResult.DeletionPending->"Exclusão pendente. Conecte-se para confirmar."
+            SessionAccessResult.DeletionNotCompleted->"Exclusão não concluída. Tente novamente."
+            SessionAccessResult.DeletionUnknown->"Exclusão não confirmada. Encerre o acesso anterior."
             else->""
         }
         session?.takeIf{it.role==FamilyRole.DEVICE}?.let(onVerified)
@@ -68,7 +72,7 @@ internal fun CommercialEntry(
         if(end)gate.lock()
         scope.launch {
             val result=withContext(Dispatchers.IO){if(end)lifecycle.logout() else lifecycle.open()}
-            if(end && result==SessionAccessResult.Empty)runCatching{google.clearProvider(activity)}
+            if((end&&result==SessionAccessResult.Empty)||result==SessionAccessResult.AccountDeleted)runCatching{google.clearProvider(activity)}
             presentAccess(result)
         }
     }
@@ -126,7 +130,11 @@ internal fun CommercialEntry(
         }
     }
     LaunchedEffect(Unit) {
-        if(safeSession!=null)presentAccess(withContext(Dispatchers.IO){safeSession.open()})
+        if(safeSession!=null){
+            val result=withContext(Dispatchers.IO){safeSession.open()}
+            if(result==SessionAccessResult.AccountDeleted)runCatching{google.clearProvider(activity)}
+            presentAccess(result)
+        }
         else {
             val saved=session
             if(saved?.role==FamilyRole.DEVICE && saved.valid())onVerified(saved)
@@ -170,7 +178,7 @@ internal fun CommercialEntry(
                 if(busy)CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.CenterHorizontally))
                 else {
                     PureActionButton("Tentar novamente",icon=null,onClick={retryAccess()})
-                    if(restoreIssue==SessionAccessResult.Reauthenticate)TextButton(onClick={retryAccess(end=true)}) {
+                    if(restoreIssue==SessionAccessResult.Reauthenticate||restoreIssue==SessionAccessResult.DeletionUnknown)TextButton(onClick={retryAccess(end=true)}) {
                         Text("Encerrar acesso anterior")
                     }
                 }

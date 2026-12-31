@@ -252,4 +252,37 @@ class SupportJourneyTest {
             }
         }
     }
+
+    @Test fun privacyDeletionConfirmationBothThemes(){
+        for(dark in listOf(true,false)){
+            val theme=if(dark)"dark" else "light"
+            ActivityScenario.launch<Activity>(launcher).use{scenario->
+                var called=0
+                scenario.onActivity{
+                    (it as ComponentActivity).setContent{
+                        WiFiLimitTheme(dark){
+                            Surface(Modifier.fillMaxSize()){
+                                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
+                                    verticalArrangement=Arrangement.spacedBy(12.dp)){
+                                    V1Header("Privacidade",dark)
+                                    PrivacyPage(canDelete=true,deleteAccount={called++})
+                                }
+                            }
+                        }
+                    }
+                    // Only the synthetic component preview in this test.
+                    it.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                ui.onNodeWithText("Excluir conta").assertHasClickAction()
+                save("privacy-delete-$theme")
+                tap("Excluir conta")
+                ui.onNodeWithText("Excluir sua conta?").assertIsDisplayed()
+                save("privacy-confirm-$theme",ui.onNodeWithTag("privacy_delete_confirm"))
+                tap("Cancelar");assertEquals(0,called)
+                ui.onNodeWithText("Excluir sua conta?").assertDoesNotExist()
+                tap("Excluir conta");tap("Confirmar com Google")
+                assertEquals(1,called)
+            }
+        }
+    }
 }

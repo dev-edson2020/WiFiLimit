@@ -134,4 +134,67 @@ class CommercialSessionLifecycleTest {
             if(token==original)FamilyResponse(200,"""{"links":[],"releaseOnly":true}""") else FamilyResponse(401,"{}")
         }))
     }
+    @Test fun deletionIsMarkedBeforeDispatchAndConfirmedProofSurvivesStorageFailure(){
+        val j=MemoryJournal();val l=Legacy(null);val adult=session()
+        j.record=RenewalRecord(UUID.randomUUID(),adult)
+        var network=false;var resolutions=0;var requests=0
+        val transport=object:AccountDeletionTransport{
+            override fun request(session:CommercialFamilySession,assertion:String){
+                requests++;assertEquals(candidate,j.record?.deletion?.nonceForServer());assertFalse(j.record!!.deletion!!.confirmed)
+                assertEquals("synthetic-assertion",assertion);throw java.io.IOException("lost response")
+            }
+            override fun resolve(session:CommercialFamilySession,nonce:String):DeletionStatus{
+                resolutions++;assertEquals(candidate,nonce)
+                if(!network)throw java.io.IOException("offline")
+                return DeletionStatus.DELETED
+            }
+        }
+        fun lifecycle()=CommercialSessionLifecycle(l,j,NoRenew(),{error("do not revoke before proof")},{now},transport)
+        assertEquals(SessionAccessResult.DeletionPending,lifecycle().deleteAccount(adult,candidate,"synthetic-assertion"))
+        assertFalse(lifecycle().accept(adult));assertEquals(1,requests)
+        assertEquals(SessionAccessResult.DeletionPending,lifecycle().open());assertEquals(2,resolutions)
+        network=true;j.clearFails=true
+        assertEquals(SessionAccessResult.StorageUnavailable,lifecycle().open())
+        assertTrue(j.record!!.deletion!!.confirmed)
+        network=false;j.clearFails=false
+        assertEquals(SessionAccessResult.AccountDeleted,lifecycle().open())
+        assertNull(j.record);assertEquals(3,resolutions);assertEquals(1,requests)
+        assertEquals(SessionAccessResult.Empty,lifecycle().open())
+    }
+    @Test fun activeProofCancelsPendingDeletionAndUnknownNeverClaimsSuccess(){
+        val j=MemoryJournal();val l=Legacy(null);val adult=session()
+        j.record=RenewalRecord(UUID.randomUUID(),adult)
+        var verdict=DeletionStatus.ACTIVE;var revocations=0
+        val transport=object:AccountDeletionTransport{
+            override fun request(session:CommercialFamilySession,assertion:String){throw FamilyApiException(401,"not confirmed")}
+            override fun resolve(session:CommercialFamilySession,nonce:String)=verdict
+        }
+        val lifecycle=CommercialSessionLifecycle(l,j,NoRenew(),{revocations++},{now},transport)
+        assertEquals(SessionAccessResult.DeletionNotCompleted,lifecycle.deleteAccount(adult,candidate,"fixture"))
+        assertNull(j.record!!.deletion);assertEquals(SessionAccessResult.Ready(adult),lifecycle.open())
+        verdict=DeletionStatus.UNKNOWN
+        assertEquals(SessionAccessResult.DeletionUnknown,lifecycle.deleteAccount(adult,candidate,"fixture"))
+        assertNotNull(j.record);assertEquals(0,revocations)
+        assertEquals(SessionAccessResult.Empty,lifecycle.logout())
+        assertEquals(1,revocations);assertNull(j.record)
+    }
+    @Test fun staleSessionOrUnconfirmedMarkerCannotDispatchDeletion(){
+        val j=MemoryJournal();val l=Legacy(null);val adult=session()
+        j.record=RenewalRecord(UUID.randomUUID(),adult)
+        var sent=0
+        val transport=object:AccountDeletionTransport{
+            override fun request(session:CommercialFamilySession,assertion:String){sent++}
+            override fun resolve(session:CommercialFamilySession,nonce:String)=DeletionStatus.DELETED
+        }
+        val lifecycle=CommercialSessionLifecycle(l,j,NoRenew(),{},{now},transport)
+        val stale=CommercialFamilySession(FamilyRole.PARENT,candidate,adult.expiresAt)
+        assertEquals(SessionAccessResult.StorageUnavailable,lifecycle.deleteAccount(stale,candidate,"fixture"))
+        assertEquals(0,sent);assertNull(j.record!!.deletion)
+        j.record=j.record!!.copy(pending=PendingRenewal(candidate))
+        assertEquals(SessionAccessResult.StorageUnavailable,lifecycle.deleteAccount(adult,candidate,"fixture"))
+        assertEquals(0,sent)
+        j.record=RenewalRecord(UUID.randomUUID(),adult)
+        assertEquals(SessionAccessResult.AccountDeleted,lifecycle.deleteAccount(adult,candidate,"fixture"))
+        assertEquals(1,sent);assertNull(j.record)
+    }
 }

@@ -108,4 +108,17 @@ class CommercialAuthClientTest {
         val falseProof=CommercialAuthClient(CommercialAuthTransport{_,_,_->FamilyResponse(200,"""{"deleted":"true"}""")},{now})
         assertThrows(IllegalArgumentException::class.java){falseProof.deleteAccount(adult,"fixture-signed-assertion",true)}
     }
+    @Test fun deletionResolutionOnlyAcceptsExactServerStateAndNeverSendsAssertion(){
+        val adult=CommercialFamilySession(FamilyRole.PARENT,session,now.plusSeconds(300))
+        var body=FamilyResponse(200,"""{"state":"deleted"}""")
+        val api=CommercialAuthClient(CommercialAuthTransport{path,bearer,raw->
+            assertEquals("/v1/auth/account-delete/status",path);assertEquals(session,bearer)
+            assertEquals(1,JSONObject(raw).length());assertEquals("E".repeat(43),JSONObject(raw).getString("nonce"))
+            body
+        },{now}).accountDeletionTransport()
+        assertEquals(DeletionStatus.DELETED,api.resolve(adult,"E".repeat(43)))
+        body=FamilyResponse(200,"""{"state":"active"}""");assertEquals(DeletionStatus.ACTIVE,api.resolve(adult,"E".repeat(43)))
+        body=FamilyResponse(200,"""{"state":"unknown"}""");assertEquals(DeletionStatus.UNKNOWN,api.resolve(adult,"E".repeat(43)))
+        body=FamilyResponse(200,"""{"state":"ok"}""");assertThrows(IllegalStateException::class.java){api.resolve(adult,"E".repeat(43))}
+    }
 }

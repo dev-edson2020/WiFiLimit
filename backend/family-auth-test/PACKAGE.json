@@ -12,19 +12,19 @@
     },
     {
       "path": "commercial-test-runtime.mjs",
-      "sha256": "9b522e5f0e3c19baad81b0d4c5f606af0d39552e8d7e53b962e690ff393dc26c"
+      "sha256": "623b30569bf57691a26e352c21b25023038a3527449d259f714ee5b812ec072e"
     },
     {
       "path": "commercial-test-db.mjs",
-      "sha256": "876818c7ccdc283125a678c096c3857b95fa65576aed51a9d269ba38fa572e2b"
+      "sha256": "7e2edd0d594103d5cb2963dd886e05fc97e7b7495170c0f89a296910975d8e60"
     },
     {
       "path": "commercial-web.mjs",
-      "sha256": "887b2d368ef2aa9150793c3ffefb35f2193d2b8293d7acdf3aeaf092079ff53b"
+      "sha256": "0ade3f6b53dd15111928b4e1c7811143b46461736d9dc3e4cd33b592ed69dca1"
     },
     {
       "path": "commercial-auth.mjs",
-      "sha256": "de568534ed9c5b06a78cce727b1cabf9930b6a77384ba0838dc4c7f5fafa9d11"
+      "sha256": "20df02197de378a7e13d5aedac16ef80cdc49c35af31037d91bfd06fd29a26c5"
     },
     {
       "path": "family-api.mjs",

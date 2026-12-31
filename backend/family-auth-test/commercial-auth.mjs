@@ -72,6 +72,8 @@ export function createCommercialAuthStore(query) {
   if(typeof query!=='function')throw new TypeError('Explicit scoped DB query required');
   const scalar=async(sql,params)=>(await query(sql,params)).rows[0]?.result??null;
   return {
+    resolveDeletion:(token,nonce)=>scalar('select family_private.resolve_account_deletion($1,$2) as result',[hash(token),hash(nonce)]),
+    pruneDeletionArtifacts:()=>query('select family_private.prune_deletion_artifacts()'),
     deletionChallenge:(token,nonce)=>scalar('select family_private.issue_deletion_challenge($1,$2) as result',[hash(token),hash(nonce)]),
     deleteParent:(token,sub,nonce,assertion)=>scalar('select family_private.delete_commercial_parent($1,$2,$3,$4) as result',[hash(token),sub,hash(nonce),hash(assertion)]),
     releaseOnly:token=>canonicalOpaque(token)?scalar('select family_private.release_only_valid($1) as result',[hash(token)]):false,
@@ -96,7 +98,7 @@ export function createCommercialAuthHandler({verifyGoogle,store,allowAttempt}) {
     if(request.headers.has('Origin'))return json(403,{error:'origin_not_allowed'});
     if(request.method!=='POST')return json(405,{error:'method_not_allowed'});
     const route=new URL(request.url).pathname;
-    if(!['/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/renew-safe','/v1/auth/session-status','/v1/auth/logout','/v1/auth/account-delete/challenge','/v1/auth/account-delete'].includes(route))
+    if(!['/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/renew-safe','/v1/auth/session-status','/v1/auth/logout','/v1/auth/account-delete/challenge','/v1/auth/account-delete','/v1/auth/account-delete/status'].includes(route))
       return json(404,{error:'not_found'});
     try{
       // Rate limiter supplied by a trusted deployment adapter, not client input.
@@ -129,6 +131,14 @@ export function createCommercialAuthHandler({verifyGoogle,store,allowAttempt}) {
       }
       const token=bearer(request);
       if(!token)return json(401,{error:'authentication_required'});
+      if(route==='/v1/auth/account-delete/status'){
+        if(!canonicalOpaque(token))return json(401,{error:'authentication_required'});
+        const b=await body(request,['nonce']);
+        if(!b||!canonicalOpaque(b.nonce))return json(400,{error:'invalid_input'});
+        const state=await store.resolveDeletion(token,b.nonce);
+        if(!['deleted','active','unknown'].includes(state))return json(503,{error:'authentication_unavailable'});
+        return json(200,{state});
+      }
       if(route==='/v1/auth/account-delete/challenge'||route==='/v1/auth/account-delete'){
         if(!canonicalOpaque(token))return json(401,{error:'authentication_required'});
         if(route.endsWith('/challenge')){

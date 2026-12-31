@@ -190,6 +190,39 @@ begin
     values(p_session,p_nonce,p_assertion,v_now+interval '5 minutes');
   return true;
 end $$;
+-- Recover after an interrupted confirmation or process death without keeping
+-- a Google ID token on disk. Only the exact old session/challenge pair knows
+-- the receipt. If still active, cancel that challenge atomically, so a delayed
+-- original deletion request cannot commit after "active" is returned.
+create function family_private.resolve_account_deletion(p_session bytea,p_nonce bytea)
+returns text language plpgsql security invoker set search_path='' as $$
+declare v_now timestamptz;
+begin
+  if p_session is null or octet_length(p_session)<>32 or p_nonce is null or octet_length(p_nonce)<>32
+    then return 'unknown'; end if;
+  lock table family_private.commercial_sessions, family_private.deletion_challenges, family_private.deletion_receipts
+    in share row exclusive mode;
+  v_now:=clock_timestamp();
+  if exists(select 1 from family_private.deletion_receipts
+    where session_digest=p_session and nonce_digest=p_nonce and expires_at>v_now) then return 'deleted'; end if;
+  if exists(select 1 from family_private.commercial_sessions
+    where digest=p_session and kind='parent' and revoked_at is null and expires_at>v_now) then
+    delete from family_private.deletion_challenges where session_digest=p_session and digest=p_nonce;
+    return 'active';
+  end if;
+  return 'unknown';
+end $$;
+
+create function family_private.prune_deletion_artifacts()
+returns void language plpgsql security invoker set search_path='' as $$
+begin
+  delete from family_private.deletion_challenges where expires_at<=clock_timestamp();
+  delete from family_private.release_only where expires_at<=clock_timestamp();
+  delete from family_private.deletion_receipts where expires_at<=clock_timestamp();
+end $$;
+revoke all on function family_private.resolve_account_deletion(bytea,bytea),family_private.prune_deletion_artifacts() from public,anon,authenticated;
+grant execute on function family_private.resolve_account_deletion(bytea,bytea),family_private.prune_deletion_artifacts() to family_backend;
+
 revoke all on function family_private.issue_deletion_challenge(bytea,bytea), family_private.purge_release_only(),
  family_private.release_only_valid(bytea),
  family_private.delete_commercial_parent(bytea,text,bytea,bytea) from public,anon,authenticated;
