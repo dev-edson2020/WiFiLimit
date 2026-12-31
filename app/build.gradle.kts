@@ -9,7 +9,9 @@ val speedOrigin = providers.gradleProperty("wifiSpeedOrigin").orNull.orEmpty()
 require(speedOrigin.isEmpty() || Regex("https://[A-Za-z0-9.-]+").matches(speedOrigin))
 val commercialOrigin=providers.gradleProperty("wifiCommercialOrigin").orNull.orEmpty()
 val commercialClient=providers.gradleProperty("wifiGoogleClientId").orNull.orEmpty()
+val safeCommercialSession=providers.gradleProperty("wifiSafeSession").orNull=="true"
 require(commercialOrigin.isEmpty()==commercialClient.isEmpty()) { "Configure both commercial origin and Google Web client ID" }
+require(!safeCommercialSession || commercialOrigin.isNotEmpty()) { "Safe session needs the dedicated compatible API" }
 require(commercialOrigin.isEmpty() || Regex("https://[A-Za-z0-9.-]+/?").matches(commercialOrigin))
 require(commercialClient.isEmpty() || Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com").matches(commercialClient))
 android {
@@ -24,6 +26,7 @@ android {
         buildConfigField("boolean", "FAMILY_STAGING", "false")
         buildConfigField("String", "FAMILY_COMMERCIAL_ORIGIN", "\"$commercialOrigin\"")
         buildConfigField("String", "FAMILY_GOOGLE_WEB_CLIENT_ID", "\"$commercialClient\"")
+        buildConfigField("boolean", "FAMILY_SAFE_SESSION", safeCommercialSession.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

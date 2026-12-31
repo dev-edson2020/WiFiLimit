@@ -1,0 +1,114 @@
+package br.com.edson.wifilimit.family
+
+import java.time.Instant
+import java.util.UUID
+
+/** The v1 credential is kept until the v2 journal has a verified copy. */
+internal interface LegacyCommercialSession {
+    fun hasStoredValue():Boolean
+    /** Read even an expired credential; expiry is checked by the caller. */
+    fun readStored():CommercialFamilySession?
+    fun clearStored():Boolean
+}
+internal interface ManagedRenewalJournal:RenewalJournal {
+    fun seedLegacy(session:CommercialFamilySession):Boolean
+    fun clear(expectedVersion:UUID):Boolean
+}
+internal sealed interface SessionAccessResult {
+    data class Ready(val session:CommercialFamilySession):SessionAccessResult
+    data object Empty:SessionAccessResult
+    data object RetryLater:SessionAccessResult
+    data object Reauthenticate:SessionAccessResult
+    data object StorageUnavailable:SessionAccessResult
+    data object LogoutPending:SessionAccessResult
+}
+
+/** Serialize the session lifecycle within the app. All network and storage
+ * calls belong on an IO thread. A logout-pending record never authorizes access.
+ * Do not store any additional credentials outside the encrypted journal. */
+internal class CommercialSessionLifecycle(
+    private val legacy:LegacyCommercialSession,
+    private val journal:ManagedRenewalJournal,
+    private val transport:SafeRenewalTransport,
+    private val revoke:(String)->Unit,
+    private val clock:()->Instant=Instant::now,
+) {
+    private val renewal=SessionRenewalCoordinator(journal,transport,clock)
+
+    /** Never create an empty replacement on a read/decryption failure. */
+    @Synchronized fun open():SessionAccessResult=try {
+        val record=prepare()
+        if(record==null){
+            if(legacy.hasStoredValue()) SessionAccessResult.Reauthenticate else SessionAccessResult.Empty
+        }else if(record.logoutPending) finishLogout(record)
+        else when(renewal.renewIfDue()){
+            RenewalOutcome.NOT_DUE,RenewalOutcome.RENEWED,RenewalOutcome.SUPERSEDED -> {
+                val current=journal.read()
+                if(current==null)SessionAccessResult.Empty
+                else if(current.logoutPending)SessionAccessResult.LogoutPending
+                else if(current.pending!=null)SessionAccessResult.RetryLater
+                else if(!current.session.valid(clock()))SessionAccessResult.Reauthenticate
+                else SessionAccessResult.Ready(current.session)
+            }
+            RenewalOutcome.REAUTH_REQUIRED->SessionAccessResult.Reauthenticate
+            RenewalOutcome.RETRY_LATER->SessionAccessResult.RetryLater
+            RenewalOutcome.STORAGE_UNAVAILABLE->SessionAccessResult.StorageUnavailable
+        }
+    }catch(_:Exception){SessionAccessResult.StorageUnavailable}
+
+    /** A newly authenticated credential cannot overwrite an unresolved old login. */
+    @Synchronized fun accept(session:CommercialFamilySession):Boolean=runCatching {
+        if(!session.valid(clock())||journal.read()!=null||legacy.hasStoredValue())return@runCatching false
+        if(!journal.seedLegacy(session))return@runCatching false
+        journal.read()?.let{!it.logoutPending&&it.pending==null&&same(it.session,session)}==true
+    }.getOrDefault(false)
+
+    /** Disable access durably FIRST. Revoke old and candidate independently;
+     * an interrupted request keeps the encrypted marker and must be retried. */
+    @Synchronized fun logout():SessionAccessResult=try {
+        val record=prepare()
+        if(record==null){
+            if(!legacy.hasStoredValue())SessionAccessResult.Empty
+            else {
+                val expired=legacy.readStored()?:error("Legacy credential unavailable")
+                if(expired.valid(clock())||!legacy.clearStored()||legacy.hasStoredValue())SessionAccessResult.StorageUnavailable
+                else SessionAccessResult.Empty
+            }
+        }else if(record.logoutPending)finishLogout(record)
+        else {
+            val marked=record.copy(version=UUID.randomUUID(),logoutPending=true)
+            if(!journal.replace(record.version,marked))SessionAccessResult.StorageUnavailable
+            else finishLogout(marked)
+        }
+    }catch(_:Exception){SessionAccessResult.StorageUnavailable}
+
+    private fun prepare():RenewalRecord? {
+        var record=journal.read()
+        if(!legacy.hasStoredValue())return record
+        val stored=legacy.readStored()?:error("Legacy credential unavailable")
+        if(record==null){
+            if(!stored.valid(clock()))return null
+            check(journal.seedLegacy(stored))
+            record=journal.read()?:error("Journal not durable")
+        }
+        // Finish migration only while the unchanged source matches the saved
+        // copy; never revive a stale legacy credential after journal logout.
+        check(same(record.session,stored))
+        check(legacy.clearStored())
+        check(!legacy.hasStoredValue())
+        return record
+    }
+
+    private fun finishLogout(record:RenewalRecord):SessionAccessResult {
+        check(record.logoutPending)
+        val oldRevoked=runCatching{revoke(record.session.tokenForServer())}.isSuccess
+        val candidateRevoked=record.pending?.let{runCatching{revoke(it.tokenForServer())}.isSuccess}?:true
+        if(!oldRevoked||!candidateRevoked)return SessionAccessResult.LogoutPending
+        // A stale worker must not clear a different version.
+        return if(journal.clear(record.version))SessionAccessResult.Empty else SessionAccessResult.StorageUnavailable
+    }
+
+    private fun same(a:CommercialFamilySession,b:CommercialFamilySession)=
+        a.role==b.role&&a.tokenForServer()==b.tokenForServer()&&a.expiresAt==b.expiresAt&&
+            a.pendingParentApproval==b.pendingParentApproval
+}

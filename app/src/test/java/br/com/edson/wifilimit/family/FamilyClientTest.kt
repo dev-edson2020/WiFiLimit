@@ -35,6 +35,13 @@ class FamilyClientTest {
         }
         assertTrue(f.requests.isEmpty())
     }
+    @Test fun transientSessionRecoveryDoesNotPretendLogoutOrCallTransport(){
+        val f=Fixture()
+        val error=assertThrows(FamilyApiException::class.java){FamilyClient(f.transport){
+            throw FamilyApiException(0,"session_confirmation_unavailable")
+        }.children()}
+        assertEquals(0,error.httpStatus);assertTrue(f.requests.isEmpty())
+    }
     @Test fun explicitConsentIsRequiredBeforeRegisterOrClaim() {
         val f = Fixture(); val api = FamilyClient(f.transport) { token }
         assertThrows(IllegalArgumentException::class.java) { api.register(false) }

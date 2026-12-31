@@ -162,7 +162,8 @@ private fun JSONObject.report(): DeviceReport? = nullOr("applied_revision") {
 class FamilyClient(private val transport: FamilyTransport, private val sessionToken: () -> String?) {
     private fun <T> request(path: String, body: JSONObject? = null, decode: (JSONObject) -> T): T {
         require(path in PATHS)
-        val token = runCatching { sessionToken() }.getOrNull()?.takeIf(::validAccessToken) ?: throw FamilyApiException(401, "authentication_required")
+        val supplied=try {sessionToken()} catch(e:FamilyApiException){throw e} catch(_:Exception){null}
+        val token = supplied?.takeIf(::validAccessToken) ?: throw FamilyApiException(401, "authentication_required")
         val response = try { transport.exchange(path, token, body?.toString()) }
         catch (e: FamilyApiException) { throw e }
         catch (_: Exception) { throw FamilyApiException(0, "connection_unavailable") }

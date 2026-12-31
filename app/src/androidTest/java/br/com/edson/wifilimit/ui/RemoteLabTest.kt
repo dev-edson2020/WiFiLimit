@@ -371,7 +371,14 @@ class RemoteLabTest {
             assertEquals(candidate,current.session.tokenForServer());assertNull(current.pending)
             assertEquals(legacy.tokenForServer(),(readLegacy.invoke(vault) as CommercialFamilySession).tokenForServer())
             assertFalse(reopened.clear(pending.version))
-            assertTrue(reopened.clear(current.version))
+            val signedOut=current.copy(version=java.util.UUID.randomUUID(),logoutPending=true)
+            assertTrue(reopened.replace(current.version,signedOut))
+            val afterRestart=EncryptedRenewalJournal(context,origin)
+            assertTrue(requireNotNull(afterRestart.read()).logoutPending)
+            assertEquals(RenewalOutcome.REAUTH_REQUIRED,SessionRenewalCoordinator(afterRestart,api,{now},{candidate}).renewIfDue())
+            assertFalse(afterRestart.replace(signedOut.version,current.copy(version=java.util.UUID.randomUUID())))
+            assertFalse(afterRestart.clear(current.version))
+            assertTrue(afterRestart.clear(signedOut.version))
             assertNull(reopened.read())
             assertTrue(reopened.seedLegacy(decrypted)) // explicitly new local record
             assertFalse(reopened.clear(current.version))
@@ -389,6 +396,50 @@ class RemoteLabTest {
         }finally{
             removeFixture(origin);removeFixture(other)
             clearLegacy.invoke(vault)
+        }
+    }
+
+    @Test fun encryptedLifecycleMigratesLegacyAndRemembersPendingLogout() {
+        assumeTrue(BuildConfig.FAMILY_STAGING)
+        assertTrue("Disposable emulator required",Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"))
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val origin=java.net.URI("https://lifecycle-${java.util.UUID.randomUUID()}.invalid")
+        val type=Class.forName("br.com.edson.wifilimit.staging.CommercialSessionVault")
+        val vault=type.getDeclaredConstructor(android.content.Context::class.java,java.net.URI::class.java)
+            .newInstance(context,origin) as LegacyCommercialSession
+        val save=type.getDeclaredMethod("save",CommercialFamilySession::class.java)
+        val now=java.time.Instant.now()
+        val old="A".repeat(43);val candidate="E".repeat(43)
+        val session=CommercialFamilySession(FamilyRole.PARENT,old,now.plusSeconds(20L*86400))
+        val transport=object:SafeRenewalTransport {
+            override fun renew(old:String,candidate:String):RenewalProof=error("Renewal not expected")
+            override fun status(candidate:String):RenewalProof=error("Status not expected")
+        }
+        var online=false;val attempts=mutableListOf<String>()
+        val revoke:(String)->Unit={token->
+            assertTrue(requireNotNull(EncryptedRenewalJournal(context,origin).read()).logoutPending)
+            attempts+=token;if(token==candidate&&!online)error("Test connection interrupted")
+        }
+        fun lifecycle(journal:EncryptedRenewalJournal)=CommercialSessionLifecycle(vault,journal,transport,revoke,{now})
+        val journal=EncryptedRenewalJournal(context,origin)
+        try {
+            assertFalse(vault.hasStoredValue());assertEquals(true,save.invoke(vault,session))
+            val restored=lifecycle(journal).open() as SessionAccessResult.Ready
+            assertEquals(old,restored.session.tokenForServer());assertFalse(vault.hasStoredValue())
+            val seeded=requireNotNull(journal.read());assertTrue(journal.replace(seeded.version,
+                seeded.copy(version=java.util.UUID.randomUUID(),pending=PendingRenewal(candidate))))
+            assertEquals(SessionAccessResult.LogoutPending,lifecycle(journal).logout())
+            assertEquals(listOf(old,candidate),attempts)
+            val reopened=EncryptedRenewalJournal(context,origin)
+            assertTrue(requireNotNull(reopened.read()).logoutPending)
+            online=true;attempts.clear()
+            assertEquals(SessionAccessResult.Empty,lifecycle(reopened).open())
+            assertEquals(listOf(old,candidate),attempts);assertNull(reopened.read())
+            assertFalse(vault.hasStoredValue())
+            assertEquals(SessionAccessResult.Empty,lifecycle(EncryptedRenewalJournal(context,origin)).open())
+        }finally{
+            runCatching{journal.read()?.let{journal.clear(it.version)}}
+            vault.clearStored()
         }
     }
 

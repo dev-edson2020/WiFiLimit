@@ -86,7 +86,15 @@ private object LabIdentity {
     var client: FamilyClient? = null
     var role: FamilyRole? = null
     @Volatile var commercialSession:CommercialFamilySession?=null
-    fun clear() { client = null; role = null; commercialSession=null }
+    @Volatile var commercialActivation:UUID?=null
+    @Synchronized fun updateCommercial(activation:UUID,session:CommercialFamilySession):Boolean {
+        val before=commercialSession?:return false
+        if(commercialActivation!=activation||before.role!=session.role)return false
+        if(before.tokenForServer()!=session.tokenForServer()||before.expiresAt!=session.expiresAt||
+            before.pendingParentApproval!=session.pendingParentApproval)commercialSession=session
+        return true
+    }
+    @Synchronized fun clear() { commercialActivation=null;client = null; role = null; commercialSession=null }
 }
 
 class StagingActivity : ComponentActivity() {
@@ -96,13 +104,22 @@ class StagingActivity : ComponentActivity() {
     private val commercialApi by lazy { commercialOrigin?.let { CommercialAuthClient(HttpsCommercialAuthTransport(it)) } }
     private val commercialGoogle by lazy { commercialApi?.let { CommercialGoogleSignIn(it,BuildConfig.FAMILY_GOOGLE_WEB_CLIENT_ID) } }
     private val commercialVault by lazy { commercialOrigin?.let { CommercialSessionVault(this,it) } }
+    private val safeLifecycle by lazy {
+        if(!BuildConfig.FAMILY_SAFE_SESSION)null else commercialOrigin?.let { address ->
+            val api=requireNotNull(commercialApi)
+            CommercialSessionLifecycle(requireNotNull(commercialVault),EncryptedRenewalJournal(applicationContext,address),
+                api.safeRenewalTransport(),api::logoutToken)
+        }
+    }
     private val commercialGate by lazy { CommercialParentAccess(this) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // test tokens/invitations
         QuotaRuntime.initialize(this)
         // An optional dedicated commercial build never reuses closed lab identities.
-        if(commercialOrigin!=null) LabIdentity.clear()
+        val activeDevice=BuildConfig.FAMILY_SAFE_SESSION&&LabIdentity.role==FamilyRole.DEVICE&&
+            (QuotaRuntime.state.value.running||QuotaRuntime.state.value.pending)
+        if(commercialOrigin!=null && !activeDevice) LabIdentity.clear()
         val appearance = getSharedPreferences("staging_appearance", MODE_PRIVATE)
         setContent {
             var dark by remember { mutableStateOf(appearance.getBoolean("dark", true)) }
@@ -340,11 +357,32 @@ class StagingActivity : ComponentActivity() {
         }
 
         val canExit = !monitor.running && !monitor.pending && startLink == null && !busy && recoveryPrompt==null
+        fun resetIdentity(message:String) {
+            LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
+            selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
+            claimPending = false; editLink = null; profileDialog = false; manageFamilyDialog = false; entryMode = EntryMode.CHOOSE
+            lastRefresh = null; notice = message
+        }
         fun logout() {
             if (!canExit) return
             val commercial=LabIdentity.commercialSession
             if(commercial!=null) {
                 commercialGate.lock()
+                val lifecycle=safeLifecycle
+                if(lifecycle!=null) {
+                    busy=true
+                    scope.launch {
+                        val result=withContext(Dispatchers.IO){lifecycle.logout()}
+                        if(result==SessionAccessResult.Empty)runCatching{commercialGoogle?.clearProvider(this@StagingActivity)}
+                        resetIdentity(when(result){
+                            SessionAccessResult.Empty->"Sessão encerrada."
+                            SessionAccessResult.LogoutPending->"Saída pendente. Conecte-se para confirmar."
+                            else->"Saída não confirmada. Volte ao acesso familiar para tentar novamente."
+                        })
+                        busy=false
+                    }
+                    return
+                }
                 commercialVault?.clear()
                 scope.launch {
                     try { withContext(Dispatchers.IO){requireNotNull(commercialApi).logout(commercial)} }
@@ -352,10 +390,7 @@ class StagingActivity : ComponentActivity() {
                     runCatching { commercialGoogle?.clearProvider(this@StagingActivity) }
                 }
             }
-            LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
-            selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
-            claimPending = false; editLink = null; profileDialog = false; manageFamilyDialog = false; entryMode = EntryMode.CHOOSE
-            lastRefresh = null; notice = "Sessão encerrada."
+            resetIdentity("Sessão encerrada.")
         }
         var settings by remember(entryMode) { mutableStateOf(false) }
         var support by remember(entryMode, role) { mutableStateOf<SupportPage?>(null) }
@@ -495,11 +530,25 @@ class StagingActivity : ComponentActivity() {
             } else if (role == null && commercialOrigin!=null) {
                 Box(Modifier.fillMaxWidth().heightIn(min=loginViewport),contentAlignment=Alignment.Center) {
                     CommercialEntry(this@StagingActivity,requireNotNull(commercialApi),requireNotNull(commercialGoogle),
-                        requireNotNull(commercialVault),commercialGate,onVerified={ session ->
+                        requireNotNull(commercialVault),commercialGate,safeLifecycle,onVerified={ session ->
                             if(commercialGate.authorized(session)) {
+                                val lifecycle=safeLifecycle
+                                val activation=UUID.randomUUID()
+                                val expectedRole=session.role
+                                val localGate=commercialGate
                                 LabIdentity.commercialSession=session
+                                LabIdentity.commercialActivation=activation
                                 LabIdentity.client=FamilyClient(HttpsFamilyTransport(requireNotNull(commercialOrigin))) {
-                                    LabIdentity.commercialSession?.takeIf {it.valid()}?.tokenForServer()
+                                    if(LabIdentity.commercialActivation!=activation)null
+                                    else if(lifecycle==null)LabIdentity.commercialSession?.takeIf {it.valid()}?.tokenForServer()
+                                    else when(val access=lifecycle.open()){
+                                        is SessionAccessResult.Ready->if(access.session.role==expectedRole&&
+                                            (expectedRole==FamilyRole.DEVICE||localGate.authorized(access.session))&&
+                                            LabIdentity.updateCommercial(activation,access.session))access.session.tokenForServer() else null
+                                        SessionAccessResult.RetryLater,SessionAccessResult.StorageUnavailable->
+                                            throw FamilyApiException(0,"session_confirmation_unavailable")
+                                        else->null
+                                    }
                                 }
                                 LabIdentity.role=session.role
                                 role=session.role

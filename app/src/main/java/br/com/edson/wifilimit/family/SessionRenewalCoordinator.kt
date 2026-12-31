@@ -19,8 +19,8 @@ internal data class PendingRenewal(private val token: String) {
     override fun toString() = "PendingRenewal(redacted)"
 }
 internal data class RenewalRecord(val version: UUID, val session: CommercialFamilySession,
-                                  val pending: PendingRenewal? = null) {
-    override fun toString() = "RenewalRecord(version=$version,role=${session.role},pending=${pending != null})"
+                                  val pending: PendingRenewal? = null, val logoutPending:Boolean=false) {
+    override fun toString() = "RenewalRecord(version=$version,role=${session.role},pending=${pending != null},logoutPending=$logoutPending)"
 }
 internal interface RenewalJournal {
     fun read(): RenewalRecord?
@@ -49,6 +49,7 @@ internal class SessionRenewalCoordinator(
     @Synchronized fun renewIfDue(): RenewalOutcome {
         var record = runCatching { journal.read() }.getOrElse { return RenewalOutcome.STORAGE_UNAVAILABLE }
             ?: return RenewalOutcome.REAUTH_REQUIRED
+        if(record.logoutPending)return RenewalOutcome.REAUTH_REQUIRED
         if (record.pending == null) {
             if (!record.session.valid(clock())) return RenewalOutcome.REAUTH_REQUIRED
             if (Duration.between(clock(), record.session.expiresAt) > Duration.ofDays(7)) return RenewalOutcome.NOT_DUE

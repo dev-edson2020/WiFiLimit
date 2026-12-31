@@ -22,6 +22,7 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon :app:testStagingUnitTest :app:lintStaging :app:assembleStaging \
             -PwifiCommercialOrigin=https://wifilimit-auth-test-api.vercel.app \
+            -PwifiSafeSession=true \
             -PwifiGoogleClientId=718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com
       - name: Verificar manifesto, configuração e assinatura do intermediário
         run: |

@@ -33,11 +33,13 @@ internal fun CommercialEntry(
     google:CommercialGoogleSignIn,
     vault:CommercialSessionVault,
     gate:CommercialParentAccess,
+    safeSession:CommercialSessionLifecycle?=null,
     onVerified:(CommercialFamilySession)->Unit
 ) {
     val scope=rememberCoroutineScope()
-    var session by remember { mutableStateOf(vault.read()) }
-    var busy by remember { mutableStateOf(false) }
+    var session by remember { mutableStateOf(if(safeSession==null)vault.read() else null) }
+    var busy by remember { mutableStateOf(safeSession!=null) }
+    var restoreIssue by remember { mutableStateOf<SessionAccessResult?>(null) }
     var notice by remember { mutableStateOf("") }
     var consentFor by remember { mutableStateOf<FamilyRole?>(null) }
     var qr by remember { mutableStateOf<PairingInput?>(null) }
@@ -46,8 +48,32 @@ internal fun CommercialEntry(
     var repeat by remember { mutableStateOf("") }
     var pinExists by remember { mutableStateOf(gate.hasPin()) }
     fun fail(message:String){notice=message;busy=false}
+    fun presentAccess(result:SessionAccessResult) {
+        busy=false
+        restoreIssue=when(result){is SessionAccessResult.Ready,SessionAccessResult.Empty->null;else->result}
+        session=(result as? SessionAccessResult.Ready)?.session
+        notice=when(result){
+            SessionAccessResult.RetryLater->"Não foi possível confirmar a sessão. Tente novamente."
+            SessionAccessResult.LogoutPending->"Saída pendente. Conecte-se para confirmar."
+            SessionAccessResult.StorageUnavailable->"Acesso salvo indisponível. Tente novamente."
+            SessionAccessResult.Reauthenticate->"Sessão expirada. Encerre o acesso anterior."
+            else->""
+        }
+        session?.takeIf{it.role==FamilyRole.DEVICE}?.let(onVerified)
+    }
+    fun retryAccess(end:Boolean=false) {
+        val lifecycle= safeSession?:return
+        if(busy)return
+        busy=true
+        if(end)gate.lock()
+        scope.launch {
+            val result=withContext(Dispatchers.IO){if(end)lifecycle.logout() else lifecycle.open()}
+            if(end && result==SessionAccessResult.Empty)runCatching{google.clearProvider(activity)}
+            presentAccess(result)
+        }
+    }
     suspend fun accept(s:CommercialFamilySession) {
-        if(!withContext(Dispatchers.IO){vault.save(s)}) {
+        if(!withContext(Dispatchers.IO){safeSession?.accept(s)?:vault.save(s)}) {
             runCatching {withContext(Dispatchers.IO){api.logout(s)}}
             fail("Não foi possível salvar o acesso. Tente novamente.")
             return
@@ -100,8 +126,11 @@ internal fun CommercialEntry(
         }
     }
     LaunchedEffect(Unit) {
-        val saved=session
-        if(saved?.role==FamilyRole.DEVICE && saved.valid())onVerified(saved)
+        if(safeSession!=null)presentAccess(withContext(Dispatchers.IO){safeSession.open()})
+        else {
+            val saved=session
+            if(saved?.role==FamilyRole.DEVICE && saved.valid())onVerified(saved)
+        }
     }
     val colors=MaterialTheme.colorScheme
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
@@ -127,13 +156,24 @@ internal fun CommercialEntry(
                     if(s!=null&&s.valid())gate.biometric(activity){ok->if(ok)onVerified(s)else notice="Use seu PIN."}
                 }) { Text("Usar biometria") }
                 TextButton(enabled=!busy,onClick={
-                    val previous=session;session=null;gate.lock();vault.clear()
-                    if(previous!=null)scope.launch {
-                        runCatching {withContext(Dispatchers.IO){api.logout(previous)}}
-                            .onFailure {notice="Acesso local removido; revogação não confirmada."}
-                        runCatching {google.clearProvider(activity)}
+                    if(safeSession!=null)retryAccess(end=true)
+                    else {
+                        val previous=session;session=null;gate.lock();vault.clear()
+                        if(previous!=null)scope.launch {
+                            runCatching {withContext(Dispatchers.IO){api.logout(previous)}}
+                                .onFailure {notice="Acesso local removido; revogação não confirmada."}
+                            runCatching {google.clearProvider(activity)}
+                        }
                     }
                 }) {Text("Trocar conta")}
+            } else if(safeSession!=null&&(restoreIssue!=null||busy&&session==null&&qr==null&&!childConsent)) {
+                if(busy)CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.CenterHorizontally))
+                else {
+                    PureActionButton("Tentar novamente",icon=null,onClick={retryAccess()})
+                    if(restoreIssue==SessionAccessResult.Reauthenticate)TextButton(onClick={retryAccess(end=true)}) {
+                        Text("Encerrar acesso anterior")
+                    }
+                }
             } else {
                 FamilyChoices(!busy, onParent = { consentFor = FamilyRole.PARENT },
                     onDevice = { consentFor = FamilyRole.DEVICE })

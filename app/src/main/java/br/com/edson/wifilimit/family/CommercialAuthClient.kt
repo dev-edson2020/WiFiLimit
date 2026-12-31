@@ -116,7 +116,11 @@ class CommercialAuthClient(private val transport:CommercialAuthTransport,private
         return RenewalProof(role,expires)
     }
     fun logout(session:CommercialFamilySession) {
-        require(call("/v1/auth/logout",JSONObject(),session.tokenForServer()).getBoolean("revoked"))
+        logoutToken(session.tokenForServer())
+    }
+    internal fun logoutToken(token:String) {
+        require(SESSION.matches(token))
+        require(call("/v1/auth/logout",JSONObject(),token).getBoolean("revoked"))
     }
     private fun decode(json:JSONObject,expected:FamilyRole,pending:Boolean):CommercialFamilySession {
         val role=FamilyRole.valueOf(json.getString("role").uppercase(java.util.Locale.ROOT))

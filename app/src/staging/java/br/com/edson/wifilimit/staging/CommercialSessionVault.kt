@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import br.com.edson.wifilimit.family.CommercialFamilySession
 import br.com.edson.wifilimit.family.FamilyRole
+import br.com.edson.wifilimit.family.LegacyCommercialSession
 import org.json.JSONObject
 import java.net.URI
 import java.nio.charset.StandardCharsets
@@ -19,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** Opaque commercial sessions only. Never store the Google assertion or the lab token.
  * Keystore encryption is independent of the local PIN; parent controls must also
  * pass the foreground ParentPinStore/biometric gate before this session is used. */
-internal class CommercialSessionVault(context:Context,origin:URI) {
+internal class CommercialSessionVault(context:Context,origin:URI):LegacyCommercialSession {
     private val prefs=context.applicationContext.getSharedPreferences("family_commercial_session_v1",Context.MODE_PRIVATE)
     private val aad=("wifilimit-commercial-v1:"+origin.toString()).toByteArray(StandardCharsets.UTF_8)
     private val alias="wifilimit.commercial.session.v1"
@@ -48,7 +49,9 @@ internal class CommercialSessionVault(context:Context,origin:URI) {
                 Base64.encodeToString(sealed,Base64.NO_WRAP)).commit()
         } finally {plain.fill(0)}
     }.getOrDefault(false)
-    fun read():CommercialFamilySession?=runCatching {
+    fun read():CommercialFamilySession?=runCatching {readStored()?.takeIf{it.valid()}}.getOrNull()
+    override fun hasStoredValue():Boolean=prefs.contains("sealed")
+    override fun readStored():CommercialFamilySession? {
         val value=prefs.getString("sealed",null)?:return null
         val parts=value.split('.',limit=2)
         require(parts.size==2)
@@ -58,13 +61,14 @@ internal class CommercialSessionVault(context:Context,origin:URI) {
         val plain=cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP))
         try {
             val json=JSONObject(String(plain,Charsets.UTF_8))
-            CommercialFamilySession(FamilyRole.valueOf(json.getString("role")),json.getString("token"),
-                Instant.parse(json.getString("expires")),json.getBoolean("pending")).takeIf{it.valid()}
+            return CommercialFamilySession(FamilyRole.valueOf(json.getString("role")),json.getString("token"),
+                Instant.parse(json.getString("expires")),json.getBoolean("pending"))
         } finally {plain.fill(0)}
-    }.getOrNull()
+    }
     fun clear():Boolean {
         val removed=prefs.edit().clear().commit()
         runCatching {KeyStore.getInstance("AndroidKeyStore").apply {load(null)}.deleteEntry(alias)}
         return removed
     }
+    override fun clearStored():Boolean=clear()
 }

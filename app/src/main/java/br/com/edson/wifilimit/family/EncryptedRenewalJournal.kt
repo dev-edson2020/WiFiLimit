@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Family runs in the single app process; the isolated router process does
  * not use this journal. A production multi-process design would need IPC.
  */
-internal class EncryptedRenewalJournal(context:Context, origin:URI):RenewalJournal {
+internal class EncryptedRenewalJournal(context:Context, origin:URI):ManagedRenewalJournal {
     private val address=origin.also {
         require(it.scheme=="https" && !it.host.isNullOrBlank() && it.rawUserInfo==null &&
             it.rawQuery==null && it.rawFragment==null && it.rawPath in listOf("","/"))
@@ -61,7 +61,7 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):RenewalJourn
             val pending=if(j.isNull("pending"))null else PendingRenewal(j.getString("pending"))
             require(pending?.tokenForServer()!=session.tokenForServer())
             // An expired old token must remain readable if rotation was pending.
-            return RenewalRecord(UUID.fromString(j.getString("version")),session,pending)
+            return RenewalRecord(UUID.fromString(j.getString("version")),session,pending,j.optBoolean("logoutPending",false))
         }finally{plain.fill(0)}
     }
 
@@ -72,7 +72,8 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):RenewalJourn
         val plain=JSONObject().put("schema",1).put("version",record.version.toString())
             .put("role",record.session.role.name).put("token",record.session.tokenForServer())
             .put("expires",record.session.expiresAt.toString()).put("approvalPending",record.session.pendingParentApproval)
-            .put("pending",record.pending?.tokenForServer()?:JSONObject.NULL).toString().toByteArray(Charsets.UTF_8)
+            .put("pending",record.pending?.tokenForServer()?:JSONObject.NULL)
+            .put("logoutPending",record.logoutPending).toString().toByteArray(Charsets.UTF_8)
         try{
             val sealed=cipher.doFinal(plain)
             return prefs.edit().putString("sealed",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+"."+
@@ -88,7 +89,7 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):RenewalJourn
     /** Seed only from a successfully decrypted active v1 session. Do not
      * overwrite any existing journal or delete the legacy credential here.
      */
-    fun seedLegacy(session:CommercialFamilySession):Boolean=synchronized(gate){
+    override fun seedLegacy(session:CommercialFamilySession):Boolean=synchronized(gate){
         if(prefs.contains("sealed") || !session.valid())return@synchronized false
         runCatching{write(RenewalRecord(UUID.randomUUID(),session))}.getOrDefault(false)
     }
@@ -99,6 +100,14 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):RenewalJourn
             if(before.version!=expectedVersion || record.version==before.version ||
                 record.session.role!=before.session.role ||
                 record.session.pendingParentApproval!=before.session.pendingParentApproval)return@synchronized false
+            // Persist local logout before any remote request. Both credentials
+            // remain encrypted so an interrupted logout can still revoke them.
+            if(before.logoutPending)return@synchronized false
+            if(record.logoutPending){
+                if(record.session.tokenForServer()!=before.session.tokenForServer() ||
+                    record.session.expiresAt!=before.session.expiresAt || record.pending!=before.pending)return@synchronized false
+                return@synchronized write(record)
+            }
             val pending=before.pending
             if(pending==null){
                 // Phase one: only add a new candidate, keep current credential.
@@ -117,7 +126,7 @@ internal class EncryptedRenewalJournal(context:Context, origin:URI):RenewalJourn
     /** Local deletion on explicitly confirmed logout with CAS. Remote token
      * revocation is a separate step and must include any pending candidate.
      */
-    fun clear(expectedVersion:UUID):Boolean=synchronized(gate){
+    override fun clear(expectedVersion:UUID):Boolean=synchronized(gate){
         runCatching{
             if(read()?.version!=expectedVersion)return@synchronized false
             if(!prefs.edit().remove("sealed").commit())return@synchronized false
