@@ -1,7 +1,7 @@
 name: OAuth fechado - PostgreSQL real e limitador
 on:
   push:
-    branches: [qa/router-native]
+    branches: [qa/router-native, qa/pairing-guard]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,3 +38,12 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
           node --test commercial-test-postgres.test.mjs
+      - name: Verificar pacote fechado sem segredos e sem configuração
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/wifilimit-auth-package"
+          node scripts/package-commercial-test.mjs "$target"
+          node --input-type=module -e "import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';const d=process.argv[1],p=JSON.parse(readFileSync(d+'/PACKAGE.json'));assert.equal(p.configured,false);assert.equal(p.files.length,10);for(const f of p.files)assert.equal(createHash('sha256').update(readFileSync(d+'/'+f.path)).digest('hex'),f.sha256)" "$target"
+          for f in "$target"/*.mjs "$target"/api/*.mjs; do node --check "$f"; done
+          ln -s "$GITHUB_WORKSPACE/backend/family/node_modules" "$target/node_modules"
+          node --input-type=module -e "import assert from 'node:assert/strict';const x=(await import('file://'+process.argv[1]+'/api/index.mjs')).default;assert.equal((await x.fetch(new Request('https://fixture.invalid/health'))).status,503)" "$target"
