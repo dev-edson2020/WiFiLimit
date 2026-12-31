@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import re
 import subprocess
+import zipfile
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
@@ -58,7 +59,26 @@ if remote:
     assert "RouterActivity" in manifest and '":router"' in manifest, "Router must run in an isolated, internal activity"
     router_activities = [m.group(0) for m in re.finditer(r"E: activity[^\n]*\n(?:[ ]+A:[^\n]*\n)*", manifest) if "RouterActivity" in m.group(0)]
     assert len(router_activities) == 1 and re.search(r"android:exported[^\n]*=\(type 0x12\)0x0", router_activities[0]), "Router activity must not be exported"
-    cfg = aapt("dump", "xmltree", str(args.apk), "res/xml/router_network_security.xml")
+    xml_path = "res/xml/router_network_security.xml"
+    if args.commercial:
+        # Optimized candidates may shorten the physical path in the ZIP. Follow
+        # the exact resource ID from the merged manifest through the compiled
+        # resource table; do not accidentally inspect an unreferenced XML file.
+        link = re.findall(r"android:networkSecurityConfig[^=\n]*=@0x([0-9a-fA-F]{8})(?:\s|$)", manifest)
+        assert len(link) == 1, "Expected exactly one network security resource reference"
+        table = subprocess.check_output([str(args.aapt.with_name("aapt2")), "dump", "resources", str(args.apk)], text=True)
+        resource_headers = list(re.finditer(r"^\s*resource\s+0x([0-9a-fA-F]{8})\b[^\n]*", table, re.MULTILINE))
+        matches = [i for i, entry in enumerate(resource_headers) if entry.group(1).lower() == link[0].lower()]
+        assert len(matches) == 1, "Manifest network security configuration must resolve to one compiled resource"
+        idx = matches[0]
+        block = table[resource_headers[idx].start():resource_headers[idx+1].start() if idx+1<len(resource_headers) else len(table)]
+        # AAPT2 emits each file as '(file) res/[optimized-path] type=XML'.
+        paths = set(re.findall(r"\(file\)\s+(res/[^\s]+)", block))
+        assert len(paths) == 1, "Expected one network security XML across all resource configurations"
+        xml_path = paths.pop()
+        with zipfile.ZipFile(args.apk) as apk:
+            assert xml_path in apk.namelist(), "Referenced network security XML is not packaged"
+    cfg = aapt("dump", "xmltree", str(args.apk), xml_path)
     assert len(re.findall(r"^\s*E: domain(?:\s|\()", cfg, re.MULTILINE)) == 1, "Exactly one cleartext host"
     assert re.search(r'C: "192\.168\.1\.1"', cfg), "Router exception must be the exact private IP"
     assert re.search(r"E: base-config[^\n]*\n\s*A: cleartextTrafficPermitted[^\n]*=\(type 0x12\)0x0", cfg), "Other cleartext traffic must be disabled"
