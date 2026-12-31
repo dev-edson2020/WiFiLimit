@@ -26,6 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
@@ -442,7 +444,7 @@ class StagingActivity : ComponentActivity() {
                 finally{busy=false}
             }
         }
-        var settings by remember(entryMode) { mutableStateOf(false) }
+        var settings by remember(role) { mutableStateOf(false) }
         var support by remember(entryMode, role) { mutableStateOf<SupportPage?>(null) }
         BackHandler(enabled = settings || support != null) {
             if (support != null) support = null else settings = false
@@ -464,7 +466,34 @@ class StagingActivity : ComponentActivity() {
             if (canMirror || qaCapture) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        fun openRouter() {
+            gateway = NetworkReader.read(this@StagingActivity).routerAddress
+            routerNotice = null
+            settings = false
+            routerOrigin = EntryMode.CHOOSE
+            entryMode = EntryMode.ROUTER
+        }
+        fun openPage(destination: FamilyPage) {
+            settings = false
+            profileId = null
+            detailId = null
+            rootPage = destination
+            page = destination
+            if (!mirrorTest || commercialOrigin!=null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            entryMode = EntryMode.FAMILY
+        }
+        val tab = when {
+            role == FamilyRole.DEVICE || support != null || recoveryPrompt != null ||
+                profileDialog || manageFamilyDialog || editLink != null || ticket != null -> -1
+            choosing -> if (settings) 4 else 0
+            entryMode == EntryMode.ROUTER -> 1
+            role != FamilyRole.PARENT -> -1
+            page == FamilyPage.LIMITS -> 2
+            page == FamilyPage.PEOPLE -> 3
+            else -> -1
+        }
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
             Column(Modifier.fillMaxSize().verticalScroll(key(entryMode, settings, support, page, detailId, profileId) { rememberScrollState() }).padding(if (entryMode == EntryMode.FAMILY && role == null) 18.dp else 16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -484,14 +513,6 @@ class StagingActivity : ComponentActivity() {
                 Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
             if (choosing) {
-                fun openPage(destination: FamilyPage) {
-                    profileId = null
-                    detailId = null
-                    rootPage = destination
-                    page = destination
-                    if (!mirrorTest || commercialOrigin!=null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    entryMode = EntryMode.FAMILY
-                }
                 val openFamily: () -> Unit = { openPage(FamilyPage.PEOPLE) }
                 when (support) {
                     SupportPage.ACCOUNT -> AccountPage(role == FamilyRole.PARENT, canExit, openFamily) {
@@ -523,12 +544,7 @@ class StagingActivity : ComponentActivity() {
                         NetworkReader.read(this@StagingActivity).description
                     })
                     null -> if (settings) V1Settings(dark, toggleTheme, role == FamilyRole.PARENT) { support = it }
-                    else V1Home(router = {
-                        gateway = NetworkReader.read(this@StagingActivity).routerAddress
-                        routerNotice = null
-                        routerOrigin = entryMode
-                        entryMode = EntryMode.ROUTER
-                    }, limits = { openPage(FamilyPage.LIMITS) }, family = openFamily, settings = { settings = true },
+                    else V1Home(router = ::openRouter, limits = { openPage(FamilyPage.LIMITS) }, family = openFamily, settings = { settings = true },
                         speed = { support = SupportPage.SPEED })
                 }
                 if (BuildConfig.FAMILY_STAGING && support == null && (!settings || role != null || commercialOrigin != null)) Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1080,6 +1096,28 @@ class StagingActivity : ComponentActivity() {
                 }
             }
             }
+        }
+        if (tab >= 0) {
+            NavigationBar(Modifier.testTag("owner_tabs"), windowInsets = WindowInsets(0,0,0,0)) {
+                val labels = listOf("Início","Meu Wi-Fi","Limites","Família","Ajustes")
+                val icons = listOf(R.drawable.ic_nav_home,R.drawable.ic_nav_network,
+                    R.drawable.ic_nav_limits,R.drawable.v2_family,R.drawable.ic_nav_settings)
+                labels.forEachIndexed { index, label ->
+                    NavigationBarItem(selected = tab == index,
+                        modifier = Modifier.testTag("owner_tab_$index").semantics { contentDescription = label },
+                        onClick = {
+                            if (index != tab) when (index) {
+                                1 -> openRouter()
+                                2 -> openPage(FamilyPage.LIMITS)
+                                3 -> openPage(FamilyPage.PEOPLE)
+                                else -> { entryMode = EntryMode.CHOOSE; settings = index == 4 }
+                            }
+                        },
+                        icon = { Icon(painterResource(icons[index]),null,Modifier.size(24.dp)) },
+                        label = { Text(label,Modifier.clearAndSetSemantics {},fontSize=11.sp,maxLines=1) })
+                }
+            }
+        }
         }
         if(BuildConfig.FAMILY_STAGING && testDataDialog && role==null && entryMode==EntryMode.FAMILY) {
             AlertDialog(onDismissRequest={testDataDialog=false},title={Text("Dados do teste")},

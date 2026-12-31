@@ -125,7 +125,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                             .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             V1Header(if (create == null) "Agendamento" else "Adicionar aparelho", dark)
-                            if (create == null) SchedulePage(title)
+                            if (create == null) SchedulePage(title, onDismissRouter = { draft = null })
                             else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
                                 onCreate = { name, plan ->
                                     if (current && clients?.contains(create) == true && pendingRef == null) {

@@ -100,58 +100,36 @@ class SupportJourneyTest {
                     cards.setInteractivity(true, null, false)
                 }
                 tap("Notebook")
-                ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
-                ui.onNodeWithText("Seg").assertDoesNotExist()
-                tap("Por horário")
-                for (day in listOf("Seg","Ter","Qua","Qui","Sex")) {
-                    tap(day)
-                    ui.onNodeWithText(day).assertIsSelected()
-                }
-                ui.onNodeWithText("Termina no dia seguinte.").assertIsDisplayed()
-                ui.onNodeWithText("Dom").assertIsDisplayed()
+                ui.onNodeWithText("Salvar bloqueio").assertDoesNotExist()
+                ui.onNodeWithText("Por horário").assertDoesNotExist()
+                ui.onNodeWithText("Edite o horário no painel original do roteador.").assertIsDisplayed()
                 save("schedule-$theme",ui.onNodeWithTag("schedule_page"))
-                tap("Sempre")
-                ui.onNodeWithText("Seg").assertDoesNotExist()
-                ui.onNodeWithText("Salvar bloqueio").assertIsNotEnabled()
+                tap("Voltar")
+                ui.onNodeWithText("Notebook").assertExists()
                 assertEquals(0,writes)
             }
         }
     }
 
-    // Design review only. Never packaged in the app.
     @Test fun navigationProposal() {
-        for (dark in listOf(true,false)) {
-            ActivityScenario.launch<Activity>(launcher).use { scenario ->
-                scenario.onActivity {
-                    (it as ComponentActivity).setContent {
-                        WiFiLimitTheme(dark) {
-                            Surface(Modifier.fillMaxSize()) {
-                                Column(Modifier.safeDrawingPadding()) {
-                                    Column(Modifier.weight(1f).padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        V1Header("WiFi Limit", dark) {}
-                                        V1Home({}, {}, {}, {}, {})
-                                    }
-                                    NavigationBar(windowInsets = WindowInsets(0,0,0,0)) {
-                                        val labels = listOf("Início","Meu Wi-Fi","Limites","Família","Ajustes")
-                                        val icons = listOf(R.drawable.ic_nav_home,R.drawable.ic_nav_network,
-                                            R.drawable.ic_nav_limits,R.drawable.v2_family,R.drawable.ic_nav_settings)
-                                        labels.forEachIndexed { i, label ->
-                                            NavigationBarItem(selected = i==0,onClick = {},
-                                                icon = { Icon(painterResource(icons[i]),null,Modifier.size(24.dp)) },
-                                                label = { Text(label,fontSize=11.sp,maxLines=1) })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+        val prefs = target.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
+        try {
+            for (dark in listOf(true,false)) {
+                prefs.edit().putBoolean("dark",dark).commit()
+                ActivityScenario.launch<Activity>(launcher).use {
+                    ui.onNodeWithTag("owner_tab_0").assertIsSelected()
+                    ui.onNodeWithText("Velocidade").assertIsDisplayed()
+                    save(if(dark) "nav-preview-dark" else "nav-preview-light")
+                    ui.onNodeWithTag("owner_tab_4").performClick()
+                    ui.onNodeWithText("Tema escuro").assertExists()
+                    ui.onNodeWithTag("owner_tab_1").performClick()
+                    ui.onNodeWithText("Roteador da sua rede").assertExists()
+                    ui.onNodeWithTag("owner_tab_0").performClick()
+                    tap("Velocidade")
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                 }
-                ui.onNodeWithText("Início").assertIsDisplayed()
-                ui.onNodeWithText("Velocidade").assertIsDisplayed()
-                save(if(dark) "nav-preview-dark" else "nav-preview-light")
             }
-        }
+        } finally { prefs.edit().remove("dark").commit() }
     }
 
     @Test fun isolatedStates() {

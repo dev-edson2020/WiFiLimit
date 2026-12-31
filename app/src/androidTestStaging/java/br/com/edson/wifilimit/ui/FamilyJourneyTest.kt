@@ -60,7 +60,7 @@ class FamilyJourneyTest {
     }
 
     @Test fun ownerDestination() {
-        check(BuildConfig.FAMILY_STAGING && BuildConfig.QA_SCREEN_CAPTURE &&
+        check(BuildConfig.FAMILY_STAGING && !BuildConfig.QA_SCREEN_CAPTURE &&
             BuildConfig.FAMILY_COMMERCIAL_ORIGIN=="https://127.0.0.1")
         val pins = ParentPinStore(context)
         check(!pins.configured())
@@ -84,11 +84,13 @@ class FamilyJourneyTest {
                     }
                     tap(target)
                     ready("Informe seu PIN.")
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                     secure(true)
                     back()
                     ready("Meu Wi-Fi")
                     tap(target)
                     ready("Informe seu PIN.")
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                     enter("581624")
                     ready("PIN incorreto.")
                     secure(true)
@@ -98,21 +100,36 @@ class FamilyJourneyTest {
                     ui.waitUntil(10000) {
                         ui.onAllNodesWithText("Verifique a conexão", substring=true).fetchSemanticsNodes().isNotEmpty()
                     }
-                    secure(false)
-                    save(if (target=="Família") "verified-family" else "verified-limit")
+                    secure(true)
+                    fun tab(i: Int) {
+                        ui.onNodeWithTag("owner_tab_$i").assertIsDisplayed().performClick()
+                        ui.onNodeWithTag("owner_tab_$i").assertIsSelected()
+                        secure(true)
+                    }
+                    tab(3)
+                    ready("+  Adicionar perfil")
+                    tab(4)
+                    ready("Tema escuro")
+                    tab(1)
+                    ready("Roteador da sua rede")
+                    tab(0)
+                    ready("Velocidade")
+                    tab(2)
+                    ready("Vincular aparelho")
                     back()
                     ready("Meu Wi-Fi")
                     tap("Limite diário")
                     ready("Vincular aparelho")
-                    secure(false)
+                    secure(true)
                     ui.onNodeWithText("Controles rápidos").assertDoesNotExist()
                     tap("Vincular aparelho")
                     ready("Gerar QR Code")
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                     secure(true)
                     ui.onNodeWithText("Gerar QR Code").assertIsNotEnabled()
                     back()
                     ready("Vincular aparelho")
-                    secure(false)
+                    secure(true)
                 }
             }
         } finally { clear(); pins.remove(record) }
@@ -288,6 +305,7 @@ class FamilyJourneyTest {
                     fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
                     if (role == FamilyRole.DEVICE) {
                         ready("Ler QR Code")
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                         ui.onNodeWithText("Vincular").assertIsNotEnabled()
                         ui.onNodeWithText("Família").assertDoesNotExist()
                         save("pair-child-$theme")

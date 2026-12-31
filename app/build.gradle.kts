@@ -29,7 +29,7 @@ android {
         applicationId = "br.com.edson.wifilimit"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (qaScreenCapture) 27 else 26
+        versionCode = if (qaScreenCapture) 27 else if (commercialCandidate) 28 else 26
         versionName = if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
         buildConfigField("boolean", "QA_SCREEN_CAPTURE", qaScreenCapture.toString())
         buildConfigField("boolean", "FAMILY_STAGING", "false")

@@ -226,7 +226,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
 
 @Composable internal fun SchedulePage(
     name: String, policy: DevicePolicy? = null, editable: Boolean = false,
-    clientDraft: Boolean = false, existingNames: List<String> = emptyList(),
+    onDismissRouter: (() -> Unit)? = null, clientDraft: Boolean = false, existingNames: List<String> = emptyList(),
     onCreate: ((String, WeeklySchedule) -> Unit)? = null,
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
@@ -265,7 +265,11 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
             label = { Text("Nome da regra") }, singleLine = true, isError = nameError.isNotEmpty(),
             supportingText = { Text(nameError.ifEmpty { "1 a 10 caracteres" }) })
     }
-    else Hint("Para editar esta regra, use o painel original do roteador.")
+    else {
+        Hint("Edite o horário no painel original do roteador.")
+        TextButton(onClick = { onDismissRouter?.invoke() }) { Text("Voltar") }
+        return
+    }
     Text(if (clientDraft) "Horário no roteador" else "Bloqueio", fontWeight = FontWeight.Bold)
     if (!clientDraft) Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
         val choices = if (policy == null) listOf("Sempre","Por horário") else listOf("Sempre","Por horário","Desativado")
@@ -341,11 +345,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
         }
         return
     }
-    if (policy == null || publish == null) {
-        FamilyButton("Salvar bloqueio", false) {}
-        Hint("Gravação indisponível. O rascunho será descartado ao sair.", true)
-        return
-    }
+    if (policy == null || publish == null) return
     val pause = mode == 0
     val message = when (mode) {
         0 -> "Ativa a pausa manual contínua e desativa o horário."
