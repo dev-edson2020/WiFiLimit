@@ -46,3 +46,21 @@ test('Unknown firmware and AP cannot inherit router menus from a shared product 
    assert.ok(list.some(x=>x.mode==='AP')&&list.some(x=>x.mode==='ROUTER'));
  }
 });
+
+test('Every distinct public URL has exactly one evidence row and a supported classification',()=>{
+ const facts=fs.readFileSync(new URL('observations.jsonl',import.meta.url),'utf8').trim().split('\n').map(s=>JSON.parse(s));
+ const seen=new Set();
+ for(const item of facts){
+   const x=rows[item.id];
+   assert.equal(x.model,item.model);
+   assert.equal(x.family,item.family);
+   assert.equal(seen.has(x.url),false);
+   seen.add(x.url);
+   const tags=item.checks.flatMap(c=>c.steps.flatMap(s=>s[1]));
+   const local=item.local && !item.local.startsWith('Sem conteúdo');
+   const flow=item.checks.some(c=>c.steps.some(([action,list],i)=>i>0&&/parental|controle dos pais/i.test(action)&&
+     list.some(k=>['clients','schedule','profile','paused'].includes(k)&&!c.steps[i-1][1].includes(k))));
+   assert.equal(item.stage,flow||item.local?.includes('grupos, períodos')?'flow':tags.length||local?'gui':'inconclusive');
+ }
+ assert.equal(seen.size,new Set(rows.map(x=>x.url)).size);
+});

@@ -1,11 +1,42 @@
 """Only anonymous socket pairs between ephemeral guests. No host network adapter."""
-import os, socket, subprocess, time, select, re
+import os, socket, subprocess, time, re, threading, uuid
 
 guests = []
+class Console:
+    def __init__(self,p):
+        self.p=p
+        self.buf=b''
+        self.cv=threading.Condition()
+        threading.Thread(target=self.read,daemon=True).start()
+    def read(self):
+        while True:
+            data=os.read(self.p.stdout.fileno(),8192)
+            with self.cv:
+                if not data:
+                    self.cv.notify_all()
+                    return
+                self.buf+=data
+                self.cv.notify_all()
+    def wait(self,pattern,seconds):
+        end=time.monotonic()+seconds
+        with self.cv:
+            while True:
+                m=re.search(pattern,self.buf)
+                if m:
+                    result=self.buf[:m.end()]
+                    self.buf=self.buf[m.end():]
+                    return result.decode(errors='replace')
+                remaining=end-time.monotonic()
+                if remaining<=0 or self.p.poll() is not None:
+                    raise RuntimeError(self.buf[-1600:])
+                self.cv.wait(min(remaining,0.5))
+consoles={}
 def launch(n, links):
     args = ['qemu-system-x86_64','-accel','tcg','-m','192','-display','none',
             '-nodefaults','-serial','stdio','-no-reboot','-nic','none',
             '-drive','file=disk,format=raw,snapshot=on,if=ide']
+    if os.getenv('QEMU_DATA'):
+        args += ['-L',os.environ['QEMU_DATA']]
     if os.getenv('BIOS'):
         args += ['-bios', os.environ['BIOS']]
     for j, sock in enumerate(links):
@@ -14,28 +45,24 @@ def launch(n, links):
     p = subprocess.Popen(args, pass_fds=[s.fileno() for s in links],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     guests.append(p)
+    consoles[p]=Console(p)
     return p
 
 def until(p,pattern,seconds=25):
-    buf = b''
-    end = time.monotonic()+seconds
-    while time.monotonic()<end:
-        if not select.select([p.stdout],[],[],1)[0]:
-            continue
-        data=os.read(p.stdout.fileno(),8192)
-        if not data:
-            break
-        buf=(buf+data)[-4096:]
-        if re.search(pattern,buf):
-            return buf.decode(errors='replace')
-    raise RuntimeError(buf[-420:])
+    return consoles[p].wait(pattern,seconds)
 
-def run(p,cmd):
-    p.stdin.write((cmd+"; echo LAB_DONE:$?\n").encode())
+def send(p,cmd):
+    p.stdin.write((cmd+'\n').encode())
     p.stdin.flush()
-    out=until(p,rb'LAB_DONE:\d+')
-    if 'LAB_DONE:0' not in out:
-        raise RuntimeError(out[-500:])
+
+def run(p,cmd,seconds=45):
+    # Anchored random completion tag prevents terminal echo and boot chatter from
+    # being mistaken for a completed command.
+    tag='WFLAB_'+uuid.uuid4().hex
+    send(p,cmd+'; printf "\\n'+tag+':%s\\n" "$?"')
+    out=until(p,rb'(?m)^'+tag.encode()+rb':\d+\r?$',seconds)
+    if not re.search(r'(?m)^'+tag+r':0\r?$',out):
+        raise RuntimeError(out[-1000:])
     return out
 
 def fetch(p,expected):
@@ -52,11 +79,19 @@ try:
         for s in pair:
             s.close()
     for p in guests:
-        until(p,b'Please press Enter',100)
-        p.stdin.write(b'\n')
-        p.stdin.flush()
+        until(p,b'Please press Enter',150)
+        # Wait for console activation after the message; continuously draining
+        # every guest prevents QEMU from blocking on full stdout pipes.
+        send(p,'')
     for p in guests:
-        until(p,rb'root@OpenWrt:[^#]*#',60)
+        for attempt in range(6):
+            send(p,'')
+            try:
+                print('console ready',guests.index(p),run(p,'true',15)[-120:],flush=True)
+                break
+            except RuntimeError:
+                if attempt==5:
+                    raise
         run(p,'echo 1 >/proc/sys/kernel/printk')
     # Let factory init finish before detaching the virtual LAN bridge.
     time.sleep(20)

@@ -1,5 +1,7 @@
 # Laboratório de roteadores
 
+
+Consulte a [rodada posterior de demonstrações e OpenWrt](RESULTADOS.md). As limitações abaixo referem-se ao primeiro ensaio local.
 ## Reprodução e aceitação
 
 Na raiz do projeto, com Node 22 ou posterior, executar `node --test tests/virtual/*.test.mjs`. Nenhuma dependência externa. Cada execução começa com estado vazio e abre apenas portas efêmeras em 127.0.0.1. O cliente de teste escolhe um canal por porta. Isso isola cenários, sem autenticar dispositivos. O intermediário toma a decisão por canal e ignora cabeçalhos de identidade. O destino HTTP registra só o contador em memória.
