@@ -1097,7 +1097,9 @@ public final class RouterActivity extends ComponentActivity {
         if (sent) {
             reviewRule = null;
             show(rows);
-            Toast.makeText(this,"ligado".equals(after) ? "Bloqueio ativado" : "Bloqueio desativado",Toast.LENGTH_SHORT).show();
+            String label = !"ligado".equals(after) ? "Desbloqueado" :
+                    "agendado".equals(target.optString("periodo")) ? "Agendado" : "Bloqueado";
+            Toast.makeText(this,label,Toast.LENGTH_SHORT).show();
             return;
         }
         status.setText("Conferindo a regra…");

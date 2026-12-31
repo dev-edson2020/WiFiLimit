@@ -98,11 +98,16 @@ class RouterCardsTest {
                 uncertain.getJSONObject(3).put("periodo","incerto")
                 setRows.invoke(cards,uncertain)
             }
-            compose.onNodeWithText("Bloqueio ativado").assertIsDisplayed()
-            compose.onNodeWithText("Bloqueado").assertDoesNotExist()
+            compose.onNodeWithText("Bloqueado").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueio ativado").assertDoesNotExist()
             assertEquals(if (dark) 0xff431e29.toInt() else 0xffffe5e8.toInt(), iconColor(3))
             compose.onNodeWithTag("router_wifi_glyph_locked_3",useUnmergedTree=true).assertExists()
             compose.onNodeWithContentDescription("Bloqueio ativado, horário não confirmado, cadeado fechado",useUnmergedTree=true).assertIsDisplayed()
+            compose.onNodeWithText("Bloqueio ligado; horário não confirmado pelo roteador.").assertDoesNotExist()
+            compose.onNodeWithText("Aparelho 4").performClick()
+            compose.onNodeWithText("Bloqueio ligado; horário não confirmado pelo roteador.").assertIsDisplayed()
+            androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+            compose.waitForIdle()
             scenario.onActivity {
                 setRows.invoke(cards,rows)
                 interactivity.invoke(cards,true,"fixture-1",true)
@@ -126,8 +131,7 @@ class RouterCardsTest {
                 val preview = JSONArray()
                 listOf(Triple("Celular Lara", "desligado", "integral"),
                     Triple("Celular Lucas", "ligado", "integral"),
-                    Triple("Notebook", "ligado", "agendado"),
-                    Triple("Tablet", "ligado", "incerto")).forEachIndexed { i, (name, state, period) ->
+                    Triple("Notebook", "ligado", "agendado")).forEachIndexed { i, (name, state, period) ->
                     preview.put(JSONObject().put("nome",name).put("tipo","internet")
                         .put("estado",state).put("ref","preview-$i").put("periodo",period))
                 }
@@ -140,7 +144,7 @@ class RouterCardsTest {
             compose.onNodeWithText("Desbloqueado").assertIsDisplayed()
             compose.onNodeWithText("Bloqueado").assertIsDisplayed()
             compose.onNodeWithText("Agendado").assertIsDisplayed()
-            compose.onNodeWithText("Bloqueio ativado").assertIsDisplayed()
+            compose.onNodeWithText("Bloqueio ativado").assertDoesNotExist()
             val bitmap = compose.onNodeWithTag("router_cards_list",useUnmergedTree=true)
                 .captureToImage().asAndroidBitmap()
             val file = File(target.filesDir, "router-icons-${if (dark) "dark" else "light"}.png")

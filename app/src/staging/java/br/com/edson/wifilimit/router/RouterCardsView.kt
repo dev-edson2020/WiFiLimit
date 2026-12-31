@@ -123,8 +123,12 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                             .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             V1Header(if (create == null) "Agendamento" else "Adicionar aparelho", dark)
-                            if (create == null) SchedulePage(title)
-                            else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
+                            if (create == null) {
+                                if (draft?.state == "ligado" && draft?.period == "incerto")
+                                    Text("Bloqueio ligado; horário não confirmado pelo roteador.",
+                                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                SchedulePage(title)
+                            } else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
                                 onCreate = { name, plan ->
                                     if (current && clients?.contains(create) == true && pendingRef == null) {
                                         newClient = null
@@ -148,14 +152,15 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !current -> "Último estado consultado"
                             row.kind == "sites" -> "Filtro de sites · somente leitura"
                             !row.editable -> "Somente leitura"
-                            row.state == "desligado" -> if (client == null) "Desbloqueado" else "Regra desativada"
-                            row.state == "ligado" && row.period == "integral" -> "Bloqueado"
+                            // The card labels describe the confirmed router rule, not a connectivity probe.
+                            // A missing period is surfaced in the details and accessibility description.
+                            row.state == "desligado" -> "Desbloqueado"
                             row.state == "ligado" && row.period == "agendado" -> "Agendado"
-                            row.state == "ligado" -> "Bloqueio ativado"
+                            row.state == "ligado" -> "Bloqueado"
                             else -> "Estado não confirmado"
                         }
                         // Red communicates a confirmed enabled restriction; a known schedule remains neutral.
-                        // Only a confirmed integral period may be described as currently blocked.
+                        // The detailed period and live traffic are not inferred from a confirmation.
                         val blockedRed = if (dark) Color(0xFFFF737D) else Color(0xFFB42332)
                         val blockedTile = if (dark) Color(0xFF431E29) else Color(0xFFFFE5E8)
                         val tint = when {
