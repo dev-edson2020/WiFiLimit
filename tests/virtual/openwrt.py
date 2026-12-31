@@ -62,8 +62,15 @@ try:
         net=['192.0.2','203.0.113','198.51.100'][i]
         run(r,f'ip link set eth{i} up && ip addr add {net}.1/24 dev eth{i}')
         run(p,f'ip addr add {net}.2/24 dev eth0 && ip route add default via {net}.1')
+    # Clear only volatile factory rules in these standalone, physically disconnected guests.
+    for p in guests:
+        run(p,'nft flush ruleset')
+        print(run(p,'ip route show; ip -br link 2>/dev/null || ip link show')[-850:])
     run(r,"echo 1 >/proc/sys/net/ipv4/ip_forward && nft add table inet lab && nft 'add chain inet lab wfl_filter { type filter hook forward priority 0; policy accept; }'")
     run(server,'mkdir -p /tmp/site && echo payload42 >/tmp/site/probe && uhttpd -p 198.51.100.2:8080 -h /tmp/site && sleep 1')
+    for p in guests:
+        print(run(p,'nft list tables; ping -c 1 -W 2 198.51.100.2 || echo unreachable')[-300:])
+    print(run(server,'netstat -lnt')[-380:])
     fetch(child,True)
     fetch(adult,True)
     run(r,'nft add rule inet lab wfl_filter ip saddr 192.0.2.2 ip daddr 198.51.100.2 tcp dport 8080 counter drop')
