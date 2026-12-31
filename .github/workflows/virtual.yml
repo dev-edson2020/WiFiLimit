@@ -34,20 +34,21 @@ jobs:
           fi
           qemu-system-x86_64 --version
           url=https://downloads.openwrt.org/releases/24.10.5/targets/x86/64/openwrt-24.10.5-x86-64-generic-ext4-combined.img.gz
-          for start in 0 3145728 6291456 9437184 12582912; do
-            end=$((start+3145727))
+          export url
+          seq 0 13 | xargs -P 3 -n 1 bash -ec '
+            start=$(($1 * 1048576))
+            end=$((start+1048575))
             if (( end >= 13704852 )); then end=13704851; fi
-            curl --http1.1 -fsS --max-time 25 --range "$start-$end" "$url" -o part
-            size=$(stat -c%s part)
-            if (( size == 13704852 )); then mv part disk.gz; break; fi
-            test "$size" = "$((end-start+1))"
-            cat part >> disk.gz
-          done
+            file=$(printf "part%02d" "$1")
+            curl -fsS --retry 1 --max-time 25 --range "$start-$end" "$url" -o "$file"
+            test "$(stat -c%s "$file")" = "$((end-start+1))"
+          ' _
+          cat part?? > disk.gz
           echo '5b854a7a2909a0b21887ba9be773b0964eb28fef81d6b8399d32a0f270a5d8ff  disk.gz' | sha256sum -c -
           gzip -d disk.gz
           timeout 260 python3 -u "$GITHUB_WORKSPACE/tests/virtual/openwrt.py"
   demos:
-    if: github.event.repository.private == false && github.repository == 'dev-edson2020/WiFiLimit'
+    if: contains(github.event.head_commit.message, '[demos]') && github.event.repository.private == false && github.repository == 'dev-edson2020/WiFiLimit'
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     steps:
