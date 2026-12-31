@@ -32,4 +32,3 @@ A Claro publica guias de consulta de dispositivos para [ZTE F6645](https://confi
 ## Próxima validação autorizada
 
 Registrar modelo, revisão da etiqueta, firmware do painel, operadora, modo e permissões. Parar em senha desconhecida. Começar por leitura de clientes e regras, sanitizar o inventário e comparar contra dois clientes descartáveis. Sem correspondência inequívoca ou com sessão vencida, suspender a operação. Exigir autorização adicional para gravar. Com acesso de recuperação separado, observar uma regra desativada, reler, conferir as demais, testar pausa e liberação apenas do cliente escolhido, medir IPv4 e IPv6, remover só a regra descartável e conferir o inventário original. Exigir nova evidência para modo AP, virada de dia e mudança de firmware.
-

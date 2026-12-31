@@ -57,8 +57,8 @@ async function inspect(browser,url){
 }
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME,chromiumSandbox:true});
- const urls=[...new Set(rows.filter(x=>x.family==='TP-Link' ||
- ['AC12G','MR30G','MR50G','MR80X','MR70X'].includes(x.model)).map(x=>x.url))];
+ const pending=new Set([25,33,42,45,46,47,48,49,50,51,52,53,54,55,56,59,64,65,66,67,68,69,70]);
+ const urls=[...new Set(rows.filter((x,i)=>process.env.REMAINING!=='yes'||pending.has(i)).map(x=>x.url))];
  for(let i=0;i<urls.length;i+=2)await Promise.all(urls.slice(i,i+2).map(u=>inspect(b,u)));
  await b.close();
 })().catch(e=>{console.error(e.message.slice(0,300));process.exit(1)});
