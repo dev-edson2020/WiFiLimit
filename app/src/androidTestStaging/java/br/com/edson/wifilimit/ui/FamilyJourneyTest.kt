@@ -155,6 +155,8 @@ class FamilyJourneyTest {
             val links = List(3) { UUID.nameUUIDFromBytes("device$it".toByteArray()).toString() }
             val inviteRequested = AtomicReference(false)
             val submitted = AtomicReference<JSONObject?>()
+            val bonus = AtomicReference<JSONObject?>()
+            val today = LocalDate.now(java.time.ZoneOffset.UTC)
             val night = AtomicReference<JSONObject?>()
             val failOnce = java.util.concurrent.atomic.AtomicBoolean(true)
             val transport = FamilyTransport { path, _, body ->
@@ -165,9 +167,15 @@ class FamilyJourneyTest {
                     "/v1/links" -> JSONObject().put("links", JSONArray().apply {
                         if (role == FamilyRole.PARENT) links.forEachIndexed { i, id ->
                             val saved = night.get()?.takeIf { it.getString("linkId") == id }
+                            val award = bonus.get()?.takeIf { i == 2 }
                             val waiting = submitted.get()?.optString("linkId") == id
                             put(JSONObject().put("role","parent").put("link_id",id).put("child_id",ids[i])
-                                .put("revision",if (waiting || saved != null) "2" else "1").put("applied_revision",if (saved != null) "2" else "1")
+                                .put("revision",if (waiting || saved != null || award != null) "2" else "1").put("applied_revision",if (saved != null) "2" else "1")
+                                .put("bonus_capable", i == 2).put("server_time", Instant.now().toString())
+                                .put("eligible_day", if (i == 2 && award == null) today.toString() else JSONObject.NULL)
+                                .put("bonus_minutes",award?.getInt("minutes") ?: 0)
+                                .put("bonus_date",today.toString()).put("grant_zone","UTC")
+                                .put("bonus_until",today.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString())
                                 .put("limit_minutes", if (waiting) 135 else 120)
                                 .put("schedule_enabled",saved != null).put("day_mask",saved?.getInt("dayMask") ?: 127)
                                 .put("start_minute",1320).put("end_minute",420).put("manual_pause",i==1 && saved == null)
@@ -189,6 +197,10 @@ class FamilyJourneyTest {
                         inviteRequested.set(true)
                         JSONObject().put("inviteId", UUID.randomUUID().toString())
                             .put("token","Q".repeat(32)).put("expiresInSeconds",300)
+                    }
+                    "/v1/bonus" -> {
+                        check(bonus.compareAndSet(null,JSONObject(requireNotNull(body))))
+                        JSONObject().put("status","pending_device_confirmation").put("revision","2")
                     }
                     "/v1/policy" -> {
                         val request = JSONObject(requireNotNull(body))
@@ -253,6 +265,22 @@ class FamilyJourneyTest {
                         tap("Limite diário")
                         ready("Lara")
                         save("limits-$theme")
+                        tap("Sofia")
+                        tap("Tempo extra hoje")
+                        tap("30 min")
+                        save("bonus-$theme", true)
+                        tap("Fechar")
+                        assertNull(bonus.get())
+                        tap("Tempo extra hoje")
+                        tap("30 min")
+                        tap("Adicionar")
+                        ready("Aguardando confirmação")
+                        val award = requireNotNull(bonus.get())
+                        assertEquals(30,award.getInt("minutes"))
+                        assertEquals(links[2],award.getString("linkId"))
+                        assertFalse(award.has("limitMinutes"))
+                        save("bonus-pending-$theme")
+                        back()
                         tap("Lucas")
                         ui.onNodeWithContentDescription("Pausar Wi-Fi de Lucas").assertIsOn()
                         ui.onNodeWithText("65%", useUnmergedTree = true).assertExists()

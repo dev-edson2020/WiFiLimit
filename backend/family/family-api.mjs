@@ -9,6 +9,8 @@ const bool = value => typeof value === 'boolean';
 const childName = value => typeof value === 'string' && value === value.trim() && value.length >= 1 && value.length <= 48 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
 const hash = token => createHash('sha256').update(token, 'ascii').digest();
 const statusValues = new Set(['inactive','counting','blocked','paused','error']);
+const validDay=d=>typeof d==='string' && /^20\d\d-\d\d-\d\d$/.test(d) &&
+  Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
 const MAX_BODY = 8192;
 const NOTICE_VERSION = 'family-alpha-v1';
 class HttpProblem extends Error {
@@ -143,6 +145,20 @@ export function createFamilyHandler({ authenticate, commands }) {
           const revision=await commands.publishPolicy(actor.uid,b);
           return revision===null?reply(409,{error:'policy_not_updated'}):reply(200,{revision:String(revision),status:'pending_device_confirmation'});
         }
+        case '/v1/bonus': {
+          authorize(actor,'parent');
+          const b=await jsonBody(request,['linkId','expectedRevision','requestId','day','minutes']);
+          requireInput(isUuid(b.linkId)&&decimal(b.expectedRevision,1n)&&isUuid(b.requestId)&&validDay(b.day)&&[15,30,60].includes(b.minutes));
+          const revision=await commands.grantToday(actor.uid,b);
+          return revision===null?reply(409,{error:'bonus_conflict'}):reply(200,{revision:String(revision),status:'pending_device_confirmation'});
+        }
+        case '/v1/report-clock': {
+          authorize(actor,'device');
+          const b=await jsonBody(request,['linkId','appliedRevision','reportSeq','usedSeconds','status','zone','day','extraMinutes']);
+          requireInput(isUuid(b.linkId)&&decimal(b.appliedRevision,1n)&&decimal(b.reportSeq,1n)&&int(b.usedSeconds,0,86400)&&
+            statusValues.has(b.status)&&validDay(b.day)&&typeof b.zone==='string'&&/^[A-Za-z0-9_+\/-]{1,80}$/.test(b.zone)&&int(b.extraMinutes,0,1440));
+          return await commands.clockReport(actor.uid,b)?reply(200,{accepted:true}):reply(409,{error:'clock_conflict'});
+        }
         case '/v1/report': {
           authorize(actor,'device');
           const b=await jsonBody(request,['linkId','appliedRevision','reportSeq','usedSeconds','status']);
@@ -185,6 +201,10 @@ export function createFamilyCommands(query) {
     revokeLink:(id,uid)=>value('select family_private.revoke_link($1,$2) as result',[id,uid]),
     publishPolicy:(uid,b)=>value('select family_private.publish_policy($1,$2,$3,$4,$5,$6,$7,$8,$9) as result',
       [b.linkId,uid,b.expectedRevision,b.limitMinutes,b.scheduleEnabled,b.dayMask,b.startMinute,b.endMinute,b.manualPause]),
+    grantToday:(uid,b)=>value('select family_private.grant_today($1,$2,$3,$4,$5,$6) as result',
+      [b.linkId,uid,b.expectedRevision,b.requestId,b.day,b.minutes]),
+    clockReport:(uid,b)=>value('select family_private.clock_report($1,$2,$3,$4,$5,$6,$7,$8,$9) as result',
+      [b.linkId,uid,b.appliedRevision,b.reportSeq,b.usedSeconds,b.status,b.zone,b.day,b.extraMinutes]),
     reportStatus:(uid,b)=>value('select family_private.report_status($1,$2,$3,$4,$5,$6) as result',
       [b.linkId,uid,b.appliedRevision,b.reportSeq,b.usedSeconds,b.status]),
     listLinks:async uid => (await query(`
@@ -193,6 +213,13 @@ export function createFamilyCommands(query) {
         case when l.parent_uid=$1 then l.child_id else null end as child_id,
         l.created_at, p.revision::text as revision, p.limit_minutes,
         p.schedule_enabled,p.day_mask,p.start_minute,p.end_minute,p.manual_pause,
+        coalesce(to_jsonb(p) ? 'bonus_minutes',false) as bonus_capable,
+        to_jsonb(p)->'bonus_minutes' as bonus_minutes,to_jsonb(p)->>'bonus_date' as bonus_date,
+        to_jsonb(p)->>'bonus_until' as bonus_until,to_jsonb(p)->>'grant_zone' as grant_zone,
+        clock_timestamp() as server_time,
+        case when to_jsonb(s)->>'clock_sequence'=s.report_seq::text and s.reported_at>clock_timestamp()-interval '90 seconds'
+              and s.applied_revision=p.revision and s.status in ('counting','blocked','paused')
+             then to_jsonb(s)->>'bonus_day' end as eligible_day,
         s.applied_revision::text as applied_revision,s.used_seconds,s.status,s.reported_at
       from public.family_links l
       left join public.family_policies p on p.link_id=l.id

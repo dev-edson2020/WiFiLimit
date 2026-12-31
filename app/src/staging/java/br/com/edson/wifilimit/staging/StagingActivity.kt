@@ -616,6 +616,22 @@ class StagingActivity : ComponentActivity() {
                                     distinguish = device.childId == null || links.count { it.childId == device.childId } > 1,
                                     pause = { paused -> policy?.let { publish(it.limitMinutes, paused) } },
                                     save = { publish(it, policy?.manualPause ?: false) },
+                                    grant = { amount ->
+                                        val requestId = UUID.randomUUID()
+                                        val previous = policy?.bonus?.takeIf { it.day == device.eligibleDay }?.minutes ?: 0
+                                        api {
+                                            val revision = withContext(Dispatchers.IO) {
+                                                requireNotNull(LabIdentity.client).grantToday(device, amount, requestId)
+                                            }
+                                            refresh()
+                                            val read = links.singleOrNull { it.id == device.id }?.policy
+                                            if (read?.revision != revision || read?.bonus?.minutes != previous + amount ||
+                                                read?.bonus?.day != device.eligibleDay || read?.limitMinutes != policy?.limitMinutes) {
+                                                lastRefresh = null
+                                                notice = "Tempo extra não confirmado. Atualize os dados."
+                                            } else notice = "Dados consultados."
+                                        }
+                                    },
                                     schedule = { page = FamilyPage.SCHEDULE },
                                     manage = { selectedChild = device.childId; editLink = device.id })
                             }

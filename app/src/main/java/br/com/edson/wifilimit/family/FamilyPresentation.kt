@@ -40,7 +40,8 @@ object FamilyPresentation {
             }
             return FamilyCardState(label, StateTone.NEUTRAL, null, limit)
         }
-        val remaining = limit?.let { (it * 60 - requireNotNull(device.report).usedSeconds).coerceAtLeast(0) }
+        val extra = policy?.bonus?.takeIf { it.active(now) }?.minutes ?: 0
+        val remaining = limit?.let { ((it + extra).coerceAtMost(1440) * 60 - requireNotNull(device.report).usedSeconds).coerceAtLeast(0) }
         return when (confirmation.status) {
             DeviceStatus.COUNTING -> FamilyCardState("Wi-Fi livre", StateTone.POSITIVE, remaining, limit)
             DeviceStatus.BLOCKED -> FamilyCardState("Wi-Fi bloqueado", StateTone.NEGATIVE, remaining, limit)

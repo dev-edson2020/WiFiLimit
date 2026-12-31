@@ -40,7 +40,7 @@ private fun count(n: Int) = if (n == 1) "1 aparelho" else "$n aparelhos"
 internal fun LinkedDevice.label(distinguish: Boolean) =
     if (distinguish) "Aparelho · " + id.toString().takeLast(6) else "Aparelho"
 private val FamilyCardState.fraction: Float?
-    get() = remainingSeconds?.let { left -> limitMinutes?.let { left / (60f * it) } }
+    get() = remainingSeconds?.let { left -> limitMinutes?.let { (left / (60f * it)).coerceIn(0f,1f) } }
 
 @Composable private fun Caption(text: String, tint: Color = colors.onSurfaceVariant) {
     Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = tint)
@@ -191,19 +191,22 @@ private val FamilyCardState.fraction: Float?
     }
 }
 
-@Composable private fun ExtraDialog(name: String, close: () -> Unit) {
+@Composable private fun ExtraDialog(name: String, room: Int, grant: (Int) -> Unit, close: () -> Unit) {
     FamilyModal("Tempo extra hoje", close) {
         Caption(name)
+        var chosen by remember(room) { mutableIntStateOf(0) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("15 min", "30 min", "1h").forEach {
-                OutlinedButton(enabled = false, onClick = {}, contentPadding = PaddingValues(2.dp),
-                    modifier = Modifier.weight(1f)) { Text(it) }
+            listOf(15,30,60).forEach { amount ->
+                OutlinedButton(enabled = room >= amount, onClick = { chosen = amount },
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (chosen == amount) DesignV1.tonal(dark) else Color.Transparent),
+                    contentPadding = PaddingValues(2.dp), modifier = Modifier.weight(1f)) { Text("$amount min") }
             }
         }
-        Caption("Tempo extra indisponível para aparelhos vinculados.")
+        Caption(if (room >= 15) "Até a meia-noite do aparelho. Pausa e horários continuam valendo."
+            else "Indisponível. Confira o limite e a confirmação recente do aparelho.")
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = close, modifier = Modifier.weight(1f)) { Text("Fechar") }
-            Box(Modifier.weight(1f)) { FamilyButton("Adicionar", false) {} }
+            Box(Modifier.weight(1f)) { FamilyButton("Adicionar", chosen in 15..room) { close(); grant(chosen) } }
         }
     }
 }
@@ -221,11 +224,15 @@ private val FamilyCardState.fraction: Float?
 
 @Composable internal fun LimitPage(
     device: LinkedDevice, name: String, state: FamilyCardState, enabled: Boolean, distinguish: Boolean,
-    pause: (Boolean) -> Unit, save: (Int) -> Unit, schedule: () -> Unit, manage: () -> Unit
+    pause: (Boolean) -> Unit, save: (Int) -> Unit, grant: (Int) -> Unit, schedule: () -> Unit, manage: () -> Unit
 ) {
     val policy = device.policy
     var minutes by remember(device.id, policy?.revision) { mutableIntStateOf(policy?.limitMinutes ?: 120) }
-    var extra by remember(device.id) { mutableStateOf(false) }
+    val bonus = policy?.bonus?.takeIf { it.active(java.time.Instant.now()) }?.minutes ?: 0
+    val room = if (enabled && device.bonusCapable && device.eligibleDay != null && policy != null &&
+        minutes == policy.limitMinutes && device.report?.revision == policy.revision && state.remainingSeconds != null)
+        1440 - minutes - bonus else 0
+    var extra by remember(device.id, policy?.revision) { mutableStateOf(false) }
     val left = state.remainingSeconds
     val blocked = left != null && device.report?.status == DeviceStatus.BLOCKED
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -255,7 +262,11 @@ private val FamilyCardState.fraction: Float?
     }
     Line({ extra = true }) {
         Glyph(R.drawable.v2_plus)
-        Column(Modifier.weight(1f)) { Name("Tempo extra hoje"); Caption("Indisponível · Ver detalhes") }
+        Column(Modifier.weight(1f)) { Name("Tempo extra hoje"); Caption(when {
+                bonus > 0 -> "+$bonus min · Só hoje"
+                room >= 15 -> "15, 30 ou 60 min"
+                else -> "Indisponível · Ver detalhes"
+            }) }
     }
     Line {
         Glyph(if (blocked) R.drawable.v1_icon_wifi_lock else R.drawable.v1_icon_wifi,
@@ -274,7 +285,7 @@ private val FamilyCardState.fraction: Float?
     if (policy == null || minutes != policy.limitMinutes) Caption("Salve o limite antes de agendar.")
     if (policy?.schedule?.enabled == true) Caption("Horário configurado · A pausa manual tem prioridade.")
     TextButton(onClick = manage, modifier = Modifier.fillMaxWidth()) { Text("Configurar aparelho") }
-    if (extra) ExtraDialog(name) { extra = false }
+    if (extra) ExtraDialog(name, room, grant) { extra = false }
 }
 
 @Composable internal fun ChildTime(quota: DailyQuota, blocked: Boolean, status: String) {

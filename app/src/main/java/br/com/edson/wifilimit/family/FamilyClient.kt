@@ -7,6 +7,8 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.time.Instant
+import java.time.ZoneId
+import java.time.LocalDate
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
@@ -19,6 +21,7 @@ data class DevicePolicy(
     val limitMinutes: Int,
     val schedule: WeeklySchedule,
     val manualPause: Boolean,
+    val bonus: DailyBonus? = null,
 ) {
     init { require(revision > 0 && limitMinutes in 1..1440) }
 }
@@ -31,6 +34,9 @@ data class LinkedDevice(
     val childId: UUID?,
     val policy: DevicePolicy?,
     val report: DeviceReport?,
+    val bonusCapable: Boolean = false,
+    val eligibleDay: LocalDate? = null,
+    val serverTime: Instant? = null,
 )
 class PairingTicket(val id: UUID, private val token: String, val expiresInSeconds: Int) {
     init { require(PairingSecret.acceptable(token) && expiresInSeconds == 300) }
@@ -103,7 +109,7 @@ class HttpsFamilyTransport(origin: URI) : FamilyTransport {
 private val PATHS = setOf(
     "/v1/register", "/v1/children", "/v1/children/create", "/v1/children/rename", "/v1/children/assign",
     "/v1/pairing/invite", "/v1/pairing/claim", "/v1/pairing/approve", "/v1/pairing/revoke",
-    "/v1/links", "/v1/links/revoke", "/v1/policy", "/v1/report",
+    "/v1/links", "/v1/links/revoke", "/v1/policy", "/v1/report", "/v1/bonus", "/v1/report-clock",
 )
 private fun validAccessToken(token: String) =
     token.isNotEmpty() && token.length <= 8185 && token.all { it in '!'..'~' }
@@ -142,7 +148,9 @@ private fun JSONArray.objects(): List<JSONObject> {
 private fun JSONObject.policy(): DevicePolicy? = nullOr("revision") {
     DevicePolicy(decimal("revision"), intExact("limit_minutes"),
         WeeklySchedule(flag("schedule_enabled"), intExact("day_mask"), intExact("start_minute"), intExact("end_minute")),
-        flag("manual_pause"))
+        flag("manual_pause"), if (optBoolean("bonus_capable") && intExact("bonus_minutes") != 0)
+            DailyBonus(intExact("bonus_minutes"), LocalDate.parse(text("bonus_date")),
+                ZoneId.of(text("grant_zone")), Instant.parse(text("bonus_until"))) else null)
 }
 private fun JSONObject.report(): DeviceReport? = nullOr("applied_revision") {
     DeviceReport(decimal("applied_revision"), intExact("used_seconds"), DeviceStatus.valueOf(text("status").uppercase(java.util.Locale.ROOT)),
@@ -220,7 +228,10 @@ class FamilyClient(private val transport: FamilyTransport, private val sessionTo
             val role = FamilyRole.valueOf(link.text("role").uppercase(java.util.Locale.ROOT))
             val child = link.nullOr("child_id") { link.uuid("child_id") }
             require(role == FamilyRole.PARENT || child == null)
-            LinkedDevice(link.uuid("link_id"), role, child, link.policy(), link.report())
+            val capable = link.optBoolean("bonus_capable")
+            LinkedDevice(link.uuid("link_id"), role, child, link.policy(), link.report(), capable,
+                if (capable && !link.isNull("eligible_day")) LocalDate.parse(link.text("eligible_day")) else null,
+                if (capable) Instant.parse(link.text("server_time")) else null)
         }.also { require(it.map(LinkedDevice::id).toSet().size == it.size) }
     }
     /** Returns a published revision, NOT confirmation by the child's device. */
@@ -233,11 +244,27 @@ class FamilyClient(private val transport: FamilyTransport, private val sessionTo
             it.decimal("revision").also { revision -> require(revision == expectedRevision + 1) }
         }
     }
+    fun grantToday(link: LinkedDevice, minutes: Int, requestId: UUID): Long {
+        val revision = requireNotNull(link.policy).revision
+        require(link.role == FamilyRole.PARENT && link.bonusCapable && minutes in listOf(15,30,60))
+        require(link.report?.revision == revision)
+        return request("/v1/bonus", json("linkId" to link.id.toString(), "expectedRevision" to revision.toString(),
+            "minutes" to minutes, "day" to requireNotNull(link.eligibleDay).toString(), "requestId" to requestId.toString())) {
+            require(it.text("status") == "pending_device_confirmation")
+            it.decimal("revision").also { next -> require(next == revision + 1) }
+        }
+    }
+
     /** Must be called only from a real locally confirmed monitor snapshot. */
-    fun reportStatus(linkId: UUID, appliedRevision: Long, reportSeq: Long, usedSeconds: Int, status: DeviceStatus) {
+    fun reportStatus(linkId: UUID, appliedRevision: Long, reportSeq: Long, usedSeconds: Int, status: DeviceStatus, extra: Int? = null) {
         require(appliedRevision >= 0 && reportSeq > 0 && usedSeconds in 0..86400)
-        request("/v1/report", json("linkId" to linkId.toString(), "appliedRevision" to appliedRevision.toString(),
+        val body = json("linkId" to linkId.toString(), "appliedRevision" to appliedRevision.toString(),
             "reportSeq" to reportSeq.toString(), "usedSeconds" to usedSeconds,
-            "status" to status.name.lowercase(java.util.Locale.ROOT))) { require(it.flag("accepted")) }
+            "status" to status.name.lowercase(java.util.Locale.ROOT))
+        if (extra != null) {
+            val zone = ZoneId.systemDefault()
+            body.put("zone", zone.id).put("day", LocalDate.now(zone).toString()).put("extraMinutes", extra)
+        }
+        request(if (extra == null) "/v1/report" else "/v1/report-clock", body) { require(it.flag("accepted")) }
     }
 }

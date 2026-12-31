@@ -79,7 +79,7 @@ before(async () => {
     grant usage on schema auth to anon,authenticated,service_role,family_backend;
     grant execute on function auth.uid() to anon,authenticated,service_role,family_backend;
   `);
-  await db.exec(await readFile(new URL('./schema.prototype.sql', import.meta.url), 'utf8'));
+  for (const file of ['schema.prototype.sql','schema.bonus.sql']) await db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
 });
 after(async () => { if (db) await db.close(); });
 
@@ -440,4 +440,41 @@ test('family client groups children and distinguishes a confirmed block from sta
   const stale=familyOverview(profiles,reported,Date.parse(reported[0].reported_at)+130000);
   assert.equal(stale.profiles[0].confirmedBlocked,0);
   assert.equal(stale.profiles[0].pendingOrUnknown,1);
+});
+
+test('bonus requires owner, current device clock and acknowledged revision; retry is idempotent',async()=>{
+  const f=await fixture(),api=apiFor(f),linkId=await linkViaApi(api);
+  const zone='America/Sao_Paulo',day=new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date());
+  const grant={linkId,expectedRevision:'1',requestId:uuid(),day,minutes:30};
+  const post=(body=grant,actor='parent-session')=>call(api,'/v1/bonus',actor,body);
+  const status={linkId,appliedRevision:'1',reportSeq:'1',usedSeconds:7200,status:'blocked',zone,day,extraMinutes:0};
+  const clock=body=>call(api,'/v1/report-clock','device-session',body);
+  assert.equal((await call(api,'/v1/policy','parent-session',{...apiPolicy(linkId),manualPause:true})).status,200);
+  assert.equal((await post()).status,409);
+  assert.equal((await clock({...status,day:'2020-01-01'})).status,409);
+  assert.equal((await clock(status)).status,200);
+  assert.equal((await post(grant,'device-session')).status,403);
+  assert.equal((await post(grant,'stranger-session')).status,409);
+  assert.equal((await post({...grant,minutes:45})).status,400);
+  assert.equal((await post({...grant,day:'2020-01-01'})).status,409);
+  assert.equal((await post()).body.revision,'2');
+  assert.equal((await post()).body.revision,'2');
+  assert.equal((await post({...grant,minutes:60})).status,409);
+  assert.equal((await post({...grant,requestId:uuid()})).status,409);
+  const [row]=(await call(api,'/v1/links','device-session',null,'GET')).body.links;
+  assert.equal(row.limit_minutes,120);
+  assert.equal(row.bonus_minutes,30);
+  assert.equal(row.bonus_date,day);
+  assert.equal(row.grant_zone,zone);
+  assert.equal(row.manual_pause,true);
+  assert.equal(row.schedule_enabled,true);
+  assert.equal(row.eligible_day,null);
+  assert.equal(new Date(row.bonus_until).getTime(),Date.parse(day+'T03:00:00Z')+86400000);
+  const updated={...status,appliedRevision:'2',reportSeq:'2'};
+  assert.equal((await clock(updated)).status,409);
+  assert.equal((await clock({...updated,extraMinutes:30})).status,200);
+  assert.equal((await post({...grant,requestId:uuid(),expectedRevision:'2',minutes:15})).body.revision,'3');
+  await as('authenticated',f.parent,()=>assert.rejects(()=>db.query('select * from family_private.daily_grants')));
+  await call(api,'/v1/links/revoke','parent-session',{linkId});
+  assert.equal((await post()).status,409);
 });

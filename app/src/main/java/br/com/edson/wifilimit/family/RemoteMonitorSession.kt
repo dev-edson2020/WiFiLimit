@@ -10,7 +10,7 @@ import java.util.UUID
 object RemoteReading {
     fun from(policy: DevicePolicy, state: MonitorState): AppliedReading? {
         if (!state.running || !state.protectionArmed || state.blockError != null ||
-            state.quota.limitMinutes != policy.limitMinutes || state.quota.extraMinutes != 0 ||
+            state.quota.limitMinutes != policy.limitMinutes || state.quota.extraMinutes != (policy.bonus?.deviceMinutes() ?: 0) ||
             state.schedule != policy.schedule || state.manualPaused != policy.manualPause) return null
         val expectedBlock = BlockPolicy.shouldEnforce(state.protectionArmed, state.running,
             state.restriction != null, state.network.connection, state.network.validated, state.network.vpn) &&
@@ -21,7 +21,7 @@ object RemoteReading {
             state.counting -> DeviceStatus.COUNTING
             else -> DeviceStatus.PAUSED
         }
-        return AppliedReading(policy, (state.quota.usedMs / 1000L).coerceIn(0L, 86400L).toInt(), status)
+        return AppliedReading(policy, (state.quota.usedMs / 1000L).coerceIn(0L, 86400L).toInt(), status, state.quota.extraMinutes)
     }
 }
 
@@ -41,10 +41,20 @@ object RemoteMonitorSession {
         check(BuildConfig.FAMILY_STAGING && current == null)
         val session = Session(linkId)
         val control = object : DeviceControl {
+            private var verifiedClock = false
+            override fun clockVerified(valid: Boolean) = synchronized(this@RemoteMonitorSession) {
+                if (current === session && !session.revoked) {
+                    if (!valid && session.policy?.bonus != null) {
+                        QuotaRuntime.clearExtra()
+                        session.reading = null
+                    }
+                    verifiedClock = valid
+                }
+            }
             override fun request(policy: DevicePolicy): Boolean = synchronized(this@RemoteMonitorSession) {
                 if (current !== session || session.revoked) return@synchronized false
-                if (session.policy == policy) return@synchronized true
-                if (!QuotaRuntime.applyStagingPolicy(policy)) return@synchronized false
+                if (session.policy == policy && policy.bonus == null) return@synchronized true
+                if (!QuotaRuntime.applyStagingPolicy(policy, verifiedClock)) return@synchronized false
                 session.policy = policy
                 session.reading = null
                 true
@@ -54,6 +64,7 @@ object RemoteMonitorSession {
             }
             override fun releaseAfterRevocation() = synchronized(this@RemoteMonitorSession) {
                 if (current === session) {
+                    if (session.policy?.bonus != null) QuotaRuntime.clearExtra()
                     session.revoked = true
                     session.reading = null
                 }
@@ -88,5 +99,5 @@ object RemoteMonitorSession {
         if (!isCurrent(session)) return SyncOutcome.RETRY
         return session.coordinator.poll()
     }
-    @Synchronized fun end() { current = null }
+    @Synchronized fun end() { if (current?.policy?.bonus != null) QuotaRuntime.clearExtra(); current = null }
 }

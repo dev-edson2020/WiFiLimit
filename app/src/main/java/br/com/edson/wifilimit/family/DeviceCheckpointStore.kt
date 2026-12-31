@@ -41,6 +41,10 @@ class DeviceCheckpointStore(context: Context) : CheckpointPersistence {
             val p = c.cachedPolicy
             put("policy", if (p == null) JSONObject.NULL else JSONObject().apply {
                 put("revision", p.revision.toString()); put("limit", p.limitMinutes); put("pause", p.manualPause)
+                p.bonus?.let { b ->
+                    put("bonus",b.minutes); put("date",b.day.toString())
+                    put("zone",b.zone.id); put("until",b.until.toString())
+                }
                 put("enabled", p.schedule.enabled); put("days", p.schedule.daysMask)
                 put("start", p.schedule.startMinute); put("end", p.schedule.endMinute)
             })
@@ -60,7 +64,9 @@ class DeviceCheckpointStore(context: Context) : CheckpointPersistence {
             require(j.has("policy"))
             val p = if (j.isNull("policy")) null else j.getJSONObject("policy").let {
                 DevicePolicy(decimal(it, "revision"), exactInt(it, "limit"),
-                    WeeklySchedule(flag(it, "enabled"), exactInt(it, "days"), exactInt(it, "start"), exactInt(it, "end")), flag(it, "pause"))
+                    WeeklySchedule(flag(it, "enabled"), exactInt(it, "days"), exactInt(it, "start"), exactInt(it, "end")), flag(it, "pause"),
+                    if (it.has("bonus")) DailyBonus(exactInt(it,"bonus"), java.time.LocalDate.parse(it.getString("date")),
+                        java.time.ZoneId.of(it.getString("zone")), java.time.Instant.parse(it.getString("until"))) else null)
             }
             return DeviceCheckpoint(id, p, decimal(j, "applied"), decimal(j, "seq"))
         }

@@ -44,6 +44,8 @@ object QuotaRuntime {
     private lateinit var prefs: SharedPreferences
     private var engine = QuotaState(DailyQuota(LocalDate.now()))
     private var lastCheckpointMs = 0L
+    private var remoteBonus: br.com.edson.wifilimit.family.DailyBonus? = null
+    private var bonusDeadline = 0L
     private var saved: DailyQuota? = null
     private var history: List<UsageDay> = emptyList()
     private val _state = MutableStateFlow(MonitorState())
@@ -143,10 +145,12 @@ object QuotaRuntime {
 
     /** Closed staging only. Apply all remote rule fields together, preserving
      * today's consumption. No local bonus may silently exceed a remote limit. */
-    @Synchronized fun applyStagingPolicy(policy: br.com.edson.wifilimit.family.DevicePolicy): Boolean {
+    @Synchronized fun applyStagingPolicy(policy: br.com.edson.wifilimit.family.DevicePolicy, verifiedClock: Boolean = false): Boolean {
         val current = _state.value
         if (!BuildConfig.FAMILY_STAGING || !::prefs.isInitialized || !current.running || !current.protectionArmed) return false
-        val candidate = engine.quota.copy(limitMinutes = policy.limitMinutes, extraMinutes = 0)
+        val instant = java.time.Instant.now()
+        val bonus = policy.bonus?.takeIf { verifiedClock && it.deviceMinutes(instant) > 0 && it.day == engine.quota.day }
+        val candidate = engine.quota.copy(limitMinutes = policy.limitMinutes, extraMinutes = bonus?.minutes ?: 0)
         val schedule = policy.schedule
         if (!prefs.edit().putInt("limit", candidate.limitMinutes).putInt("extra", 0)
                 .putString("day", candidate.day.toString()).putLong("used", candidate.usedMs)
@@ -154,6 +158,9 @@ object QuotaRuntime {
                 .putBoolean("schedule_enabled", schedule.enabled).putInt("schedule_days", schedule.daysMask)
                 .putInt("schedule_start", schedule.startMinute).putInt("schedule_end", schedule.endMinute)
                 .commit()) return false
+        remoteBonus = bonus
+        bonusDeadline = if (bonus == null) 0L else SystemClock.elapsedRealtime() +
+            java.time.Duration.between(instant, bonus.until).toMillis()
         engine = QuotaState(candidate)
         saved = candidate
         lastCheckpointMs = SystemClock.elapsedRealtime()
@@ -207,6 +214,7 @@ object QuotaRuntime {
 
     @Synchronized fun clearExtra() {
         if (!::prefs.isInitialized) return
+        remoteBonus = null
         engine = QuotaEngine.clearExtra(engine)
         val stored = checkpoint(true)
         _state.value = _state.value.copy(quota = engine.quota, message = if (stored) "Tempo extra retirado. Consumo de hoje preservado." else "Não foi possível confirmar a retirada do tempo.")
@@ -216,6 +224,10 @@ object QuotaRuntime {
         val before = engine.quota
         val localNow = LocalDateTime.now()
         val now = SystemClock.elapsedRealtime()
+        if (remoteBonus != null && (now >= bonusDeadline || remoteBonus?.deviceMinutes() == 0)) {
+            remoteBonus = null
+            engine = QuotaEngine.clearExtra(engine)
+        }
         engine = QuotaEngine.observe(engine, UsageSample(
             date = localNow.toLocalDate(), elapsedRealtimeMs = now,
             connection = snapshot.quotaConnection, screenInteractive = snapshot.screenInteractive,
@@ -233,7 +245,7 @@ object QuotaRuntime {
         val q = engine.quota
         if (saved == q && !force) return true
         val edit = prefs.edit().putString("day", q.day.toString()).putInt("limit", q.limitMinutes)
-            .putLong("used", q.usedMs).putInt("extra", q.extraMinutes)
+            .putLong("used", q.usedMs).putInt("extra", if (remoteBonus == null) q.extraMinutes else 0)
             .putString("history_v1", UsageHistory.encode(history))
         if (force) {
             if (!edit.commit()) return false
