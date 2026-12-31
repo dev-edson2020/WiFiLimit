@@ -34,16 +34,9 @@ jobs:
           fi
           qemu-system-x86_64 --version
           url=https://downloads.openwrt.org/releases/24.10.5/targets/x86/64/openwrt-24.10.5-x86-64-generic-ext4-combined.img.gz
-          export url
-          seq 0 13 | xargs -P 3 -n 1 bash -ec '
-            start=$(($1 * 1048576))
-            end=$((start+1048575))
-            if (( end >= 13704852 )); then end=13704851; fi
-            file=$(printf "part%02d" "$1")
-            curl -fsS --retry 1 --max-time 25 --range "$start-$end" "$url" -o "$file"
-            test "$(stat -c%s "$file")" = "$((end-start+1))"
-          ' _
-          cat part?? > disk.gz
+          # A mirror can supply bytes only. The digest below comes from downloads.openwrt.org.
+          curl -fsS --max-time 60 "${url/https:\/\/downloads.openwrt.org/https:\/\/mirrors.aliyun.com\/openwrt}" -o disk.gz ||
+            curl -fsS --max-time 80 "$url" -o disk.gz
           echo '5b854a7a2909a0b21887ba9be773b0964eb28fef81d6b8399d32a0f270a5d8ff  disk.gz' | sha256sum -c -
           gzip -d disk.gz
           timeout 260 python3 -u "$GITHUB_WORKSPACE/tests/virtual/openwrt.py"

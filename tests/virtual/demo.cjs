@@ -39,14 +39,15 @@ async function inspect(browser,url){
    const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:14000});
    result.http=res?.status();
    if(!res?.ok())return;
+   await page.locator('body').filter({hasText:/network map|wireless|password|senha|login|parental|client|advanced|configura|welcome|system/i}).waitFor({timeout:6500}).catch(()=>{});
    let tags=await state('initial');
    for(const labels of [['Advanced','Avançado'],['Parental Controls','Parental Control','Controle dos Pais','Controle Parental']]){
      if(tags.includes('login')&&!tags.includes('map'))break;
      outer:for(const f of page.frames())for(const name of labels){
        const el=f.getByText(name,{exact:true}).filter({visible:true});
        if(await el.count()!==1)continue;
-       await el.click({timeout:2000});
-       await page.waitForTimeout(750);
+       await el.click({timeout:3000});
+       await page.waitForTimeout(1600);
        tags=await state(name);
        break outer;
      }
@@ -56,8 +57,8 @@ async function inspect(browser,url){
 }
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME,chromiumSandbox:true});
- const urls=[...new Set(rows.filter(x=>['TP-Link','Mercusys'].includes(x.family) ||
- ['RX3','RX2 Pro','TX2 Pro','AC23','AC10','N301','AC8','WR1500','WR3000','WR1300','X6'].includes(x.model)).map(x=>x.url))];
+ const urls=[...new Set(rows.filter(x=>x.family==='TP-Link' ||
+ ['AC12G','MR30G','MR50G','MR80X','MR70X'].includes(x.model)).map(x=>x.url))];
  for(let i=0;i<urls.length;i+=2)await Promise.all(urls.slice(i,i+2).map(u=>inspect(b,u)));
  await b.close();
 })().catch(e=>{console.error(e.message.slice(0,300));process.exit(1)});
