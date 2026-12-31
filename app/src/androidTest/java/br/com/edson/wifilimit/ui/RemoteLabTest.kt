@@ -313,7 +313,17 @@ class RemoteLabTest {
         val target = instrument.targetContext
         val ui = UiDevice.getInstance(instrument)
         val parent = FamilyClient(fixtureTransport()) { "fixture-parent-not-a-credential" }
-        val child = FamilyClient(fixtureTransport()) { "fixture-device-not-a-credential" }
+        val offline = java.util.concurrent.atomic.AtomicBoolean(false)
+        val failedPolls = java.util.concurrent.atomic.AtomicInteger(0)
+        val leaseClock = java.util.concurrent.atomic.AtomicLong(1L)
+        val childTransport = fixtureTransport()
+        val child = FamilyClient(FamilyTransport { path, token, body ->
+            if (offline.get()) {
+                if (path == "/v1/links") failedPolls.incrementAndGet()
+                throw java.io.IOException("fixture server unavailable")
+            }
+            childTransport.exchange(path, token, body)
+        }) { "fixture-device-not-a-credential" }
         val other = FamilyClient(fixtureTransport()) { "fixture-other-parent-not-a-credential" }
         assertEquals(FamilyRole.PARENT,parent.register(true))
         assertEquals(FamilyRole.DEVICE,child.register(true))
@@ -354,7 +364,7 @@ class RemoteLabTest {
                 // Exercise the actual service after explicit OS consent; identities
                 // and transport are the loopback test fixture, not real accounts.
                 scenario.onActivity {
-                    RemoteMonitorSession.begin(child,DeviceCheckpointStore(target),link)
+                    RemoteMonitorSession.begin(child,DeviceCheckpointStore(target),link,leaseClock::get)
                     assertTrue(QuotaRuntime.pendingStart())
                     ContextCompat.startForegroundService(it,Intent(it,WifiUsageService::class.java)
                         .setAction(WifiUsageService.ACTION_START).putExtra(WifiUsageService.EXTRA_PROTECTION,true))
@@ -372,6 +382,26 @@ class RemoteLabTest {
                 await("No unpause confirmation") { parent.links().single().report?.let { it.revision == 2L && it.status != DeviceStatus.BLOCKED } == true }
                 assertEquals(3L,parent.publishPolicy(link,2,120,WeeklySchedule(),true))
                 await("Second remote pause not applied") { QuotaRuntime.state.value.blocking }
+                probe(false)
+                await("No second pause confirmation") {
+                    parent.links().single().report?.let { it.revision == 3L && it.status == DeviceStatus.BLOCKED } == true
+                }
+                offline.set(true)
+                await("Offline poll not observed") { failedPolls.get() > 0 }
+                val lastFailure = failedPolls.get()
+                leaseClock.set(86_400_000L) // one millisecond before expiry
+                await("Offline policy did not survive another failed poll") { failedPolls.get() > lastFailure }
+                assertTrue(QuotaRuntime.state.value.blocking)
+                probe(false)
+                leaseClock.set(86_400_001L) // exact 24h from last verified proof
+                await("Expired remote lease did not release the tunnel") {
+                    QuotaRuntime.state.value.running && !QuotaRuntime.state.value.blocking
+                }
+                probe(true)
+                offline.set(false)
+                await("Fresh authenticated policy did not regain control") {
+                    QuotaRuntime.state.value.running && QuotaRuntime.state.value.blocking
+                }
                 probe(false)
                 parent.revokeLink(link)
                 await("Remote revocation did not stop the monitor") { !QuotaRuntime.state.value.running && !QuotaRuntime.state.value.blocking }

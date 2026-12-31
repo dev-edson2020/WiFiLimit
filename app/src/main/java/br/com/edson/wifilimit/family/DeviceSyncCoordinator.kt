@@ -16,12 +16,14 @@ interface DeviceControl {
     fun request(policy: DevicePolicy): Boolean
     fun confirmed(): AppliedReading?
     fun clockVerified(valid: Boolean) {}
+    /** Only after authenticated link identity, revision and checkpoint validation. */
+    fun verifiedPolicy(policy: DevicePolicy) {}
     fun releaseAfterRevocation()
 }
 enum class SyncOutcome { REPORTED, WAITING_MONITOR, WAITING_POLICY, OFFLINE, RETRY, REVOKED }
 
 /** One serial poll for an explicitly selected, already approved link.
- * Transport error retains the prior policy. An authenticated missing link
+ * Transport error retains the prior policy within the runtime lease. An authenticated missing link
  * is the only remote revocation signal; never turn a timeout into revocation.
  */
 class DeviceSyncCoordinator(
@@ -57,9 +59,10 @@ class DeviceSyncCoordinator(
             java.time.Duration.between(it, java.time.Instant.now()).abs().seconds <= 30
         } == true
         control.clockVerified(clockOk)
+        control.verifiedPolicy(policy)
         val applied = control.confirmed()
         if (applied?.policy != policy) {
-            control.request(policy)
+            if (control.request(policy)) control.verifiedPolicy(policy)
             return SyncOutcome.WAITING_MONITOR
         }
         val confirmed = current.confirmApplied(policy)

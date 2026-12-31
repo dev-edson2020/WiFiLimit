@@ -30,7 +30,10 @@ class DeviceSyncCoordinatorTest {
         var requested: DevicePolicy? = null
         var actual: AppliedReading? = null
         var releases = 0
-        override fun request(policy: DevicePolicy): Boolean { requested = policy; return true }
+        var requestsSucceed = true
+        val verified = mutableListOf<DevicePolicy>()
+        override fun request(policy: DevicePolicy): Boolean { requested = policy; return requestsSucceed }
+        override fun verifiedPolicy(policy: DevicePolicy) { verified.add(policy) }
         override fun confirmed() = actual
         override fun releaseAfterRevocation() { releases++ }
     }
@@ -118,6 +121,20 @@ class DeviceSyncCoordinatorTest {
         assertEquals(SyncOutcome.REVOKED, h.sync.poll())
         assertEquals(1, h.control.releases)
         assertTrue(h.reports.isEmpty())
+    }
+    @Test fun noAuthenticatedPolicyProofOnTransportFailureOrRollback() {
+        val h = Harness()
+        h.policy = p.copy(revision = 2)
+        h.sync.poll()
+        val proofs = h.control.verified.size
+        assertTrue(proofs > 0)
+        h.offline = true
+        assertEquals(SyncOutcome.OFFLINE, h.sync.poll())
+        h.offline = false; h.policy = p
+        assertEquals(SyncOutcome.RETRY, h.sync.poll())
+        h.role = "parent"
+        assertEquals(SyncOutcome.RETRY, h.sync.poll())
+        assertEquals(proofs, h.control.verified.size)
     }
     @Test fun successfulRevocationClearsCheckpoint() {
         val h = Harness(); h.sync.poll(); h.revoked = true

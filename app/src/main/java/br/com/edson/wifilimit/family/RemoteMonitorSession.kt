@@ -1,5 +1,6 @@
 package br.com.edson.wifilimit.family
 
+import android.os.SystemClock
 import br.com.edson.wifilimit.BuildConfig
 import br.com.edson.wifilimit.domain.BlockPolicy
 import br.com.edson.wifilimit.monitor.MonitorState
@@ -29,17 +30,19 @@ object RemoteReading {
  * variant; no persisted bearer token; a stopped/replaced session cannot apply
  * a delayed result. The service owns the polling lifetime. */
 object RemoteMonitorSession {
-    class Session internal constructor(val linkId: UUID) {
+    class Session internal constructor(val linkId: UUID, internal val elapsedNow: () -> Long) {
         internal var policy: DevicePolicy? = null
         internal var reading: AppliedReading? = null
         internal var revoked = false
+        internal var lease = RemotePolicyLease()
         internal lateinit var coordinator: DeviceSyncCoordinator
     }
     private var current: Session? = null
 
-    @Synchronized fun begin(client: FamilyClient, store: CheckpointPersistence, linkId: UUID): Session {
+    @Synchronized fun begin(client: FamilyClient, store: CheckpointPersistence, linkId: UUID,
+                            elapsedNow: () -> Long = SystemClock::elapsedRealtime): Session {
         check(BuildConfig.FAMILY_STAGING && current == null)
-        val session = Session(linkId)
+        val session = Session(linkId, elapsedNow)
         val control = object : DeviceControl {
             private var verifiedClock = false
             override fun clockVerified(valid: Boolean) = synchronized(this@RemoteMonitorSession) {
@@ -59,14 +62,23 @@ object RemoteMonitorSession {
                 session.reading = null
                 true
             }
+            override fun verifiedPolicy(policy: DevicePolicy) = synchronized(this@RemoteMonitorSession) {
+                if (current === session && !session.revoked && session.policy == policy) {
+                    val now = session.elapsedNow()
+                    if (!session.lease.validAt(now)) session.reading = null
+                    session.lease = session.lease.renewed(now)
+                }
+            }
             override fun confirmed() = synchronized(this@RemoteMonitorSession) {
-                if (current === session && !session.revoked) session.reading else null
+                if (current === session && !session.revoked &&
+                    session.lease.validAt(session.elapsedNow())) session.reading else null
             }
             override fun releaseAfterRevocation() = synchronized(this@RemoteMonitorSession) {
                 if (current === session) {
                     // Disable enforcement immediately. Do not touch quota storage
                     // on the revocation path before the service closes the tunnel.
                     session.revoked = true
+                    session.lease = RemotePolicyLease()
                     session.reading = null
                 }
             }
@@ -91,10 +103,16 @@ object RemoteMonitorSession {
     }
     @Synchronized fun get() = current
     @Synchronized fun isCurrent(session: Session) = current === session
-    @Synchronized fun mayEnforce() = current?.let { !it.revoked && it.policy != null } == true
+    @Synchronized fun mayEnforce() = current?.let {
+        !it.revoked && it.policy != null && it.lease.validAt(it.elapsedNow())
+    } == true
+    @Synchronized fun leaseExpired() = current?.let {
+        !it.revoked && it.policy != null && !it.lease.validAt(it.elapsedNow())
+    } == true
     @Synchronized fun observe(state: MonitorState) {
         val session = current ?: return
-        session.reading = if (session.revoked) null else session.policy?.let { RemoteReading.from(it, state) }
+        session.reading = if (session.revoked || !session.lease.validAt(session.elapsedNow())) null
+            else session.policy?.let { RemoteReading.from(it, state) }
     }
     fun poll(session: Session): SyncOutcome {
         if (!isCurrent(session)) return SyncOutcome.RETRY

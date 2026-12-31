@@ -328,6 +328,8 @@ class WifiUsageService : VpnService() {
                 null -> "Confirmando liberação do Wi-Fi."
             }
             state.blockError != null -> state.blockError
+            BuildConfig.FAMILY_STAGING && RemoteMonitorSession.leaseExpired() ->
+                "Sem conexão com o servidor. Wi-Fi temporariamente liberado."
             state.restriction != null && state.protectionArmed -> "Restrição ativa; aguardando Wi-Fi verificável."
             state.restriction != null -> "Há uma restrição; bloqueio desativado."
             TimeNotice.lowTime(state.running, state.blocking, state.quota.remainingMs) ->
