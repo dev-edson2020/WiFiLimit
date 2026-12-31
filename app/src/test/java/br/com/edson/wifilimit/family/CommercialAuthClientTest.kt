@@ -55,4 +55,34 @@ class CommercialAuthClientTest {
         val expired=CommercialFamilySession(FamilyRole.DEVICE,session,now)
         assertThrows(IllegalArgumentException::class.java){api.renew(expired)}
     }
+    @Test fun safeRenewalUsesPersistedCandidateAndConfirmsOnlyExactProof() {
+        val candidate="E".repeat(43)
+        val expires=now.plusSeconds(2592000)
+        var requests=0
+        val api=CommercialAuthClient(CommercialAuthTransport { path,bearer,body ->
+            requests++
+            when(path){
+                "/v1/auth/renew-safe"->{assertEquals(session,bearer);assertEquals(candidate,JSONObject(body).getString("candidate"))}
+                "/v1/auth/session-status"->{assertEquals(candidate,bearer);assertEquals(0,JSONObject(body).length())}
+                else->error("Unexpected auth route")
+            }
+            FamilyResponse(200,JSONObject().put("role","parent").put("expiresAt",expires.toString()).toString())
+        },{now}).safeRenewalTransport()
+        val proof=api.renew(session,candidate)
+        assertEquals(RenewalProof(FamilyRole.PARENT,expires),proof)
+        assertEquals(proof,api.status(candidate));assertEquals(2,requests)
+        assertThrows(IllegalArgumentException::class.java){api.renew(session,session)}
+        assertThrows(IllegalArgumentException::class.java){api.status("B".repeat(43))}
+        assertEquals(2,requests)
+    }
+    @Test fun safeRenewalRejectsUnexpectedOrExpiredProofAndPropagatesUnauthorized() {
+        val candidate="E".repeat(43)
+        fun transport(response:FamilyResponse)=CommercialAuthClient(CommercialAuthTransport{_,_,_->response},{now}).safeRenewalTransport()
+        val bad=JSONObject().put("role","parent").put("expiresAt",now.plusSeconds(300).toString()).put("sessionToken",session)
+        assertThrows(IllegalArgumentException::class.java){transport(FamilyResponse(200,bad.toString())).status(candidate)}
+        val expired=JSONObject().put("role","parent").put("expiresAt",now.toString())
+        assertThrows(IllegalArgumentException::class.java){transport(FamilyResponse(200,expired.toString())).status(candidate)}
+        val api=transport(FamilyResponse(401,"{}"))
+        assertEquals(401,assertThrows(FamilyApiException::class.java){api.status(candidate)}.httpStatus)
+    }
 }

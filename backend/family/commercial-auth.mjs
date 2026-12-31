@@ -10,6 +10,7 @@ const OPAQUE=/^[A-Za-z0-9_-]{43}$/;
 const INVITE=/^[A-Za-z0-9_-]{32}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX=8192;
+const canonicalOpaque=value=>typeof value==='string'&&OPAQUE.test(value)&&Buffer.from(value,'base64url').length===32&&Buffer.from(value,'base64url').toString('base64url')===value;
 const hash=value=>createHash('sha256').update(value,'ascii').digest();
 const opaque=()=>randomBytes(32).toString('base64url');
 const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{
@@ -79,6 +80,8 @@ export function createCommercialAuthStore(query) {
       return (await query('select uid,kind from family_private.commercial_sessions where digest=$1 and revoked_at is null and expires_at>clock_timestamp()',[hash(token)])).rows[0]??null;
     },
     rotate:async(oldToken,newToken)=>(await query('select uid,kind from family_private.rotate_commercial_session($1,$2)',[hash(oldToken),hash(newToken)])).rows[0]??null,
+    renewSafely:async(oldToken,candidate)=>(await query('select role,session_expires from family_private.renew_session_safe($1,$2)',[hash(oldToken),hash(candidate)])).rows[0]??null,
+    sessionStatus:async token=>(await query('select kind as role,expires_at as session_expires from family_private.commercial_sessions where digest=$1 and revoked_at is null and expires_at>clock_timestamp()',[hash(token)])).rows[0]??null,
     revoke:async token=>Boolean((await query('update family_private.commercial_sessions set revoked_at=clock_timestamp() where digest=$1 and revoked_at is null returning uid',[hash(token)])).rowCount)
   };
 }
@@ -90,7 +93,7 @@ export function createCommercialAuthHandler({verifyGoogle,store,allowAttempt}) {
     if(request.headers.has('Origin'))return json(403,{error:'origin_not_allowed'});
     if(request.method!=='POST')return json(405,{error:'method_not_allowed'});
     const route=new URL(request.url).pathname;
-    if(!['/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/logout'].includes(route))
+    if(!['/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/renew-safe','/v1/auth/session-status','/v1/auth/logout'].includes(route))
       return json(404,{error:'not_found'});
     try{
       // Rate limiter supplied by a trusted deployment adapter, not client input.
@@ -123,6 +126,17 @@ export function createCommercialAuthHandler({verifyGoogle,store,allowAttempt}) {
       }
       const token=bearer(request);
       if(!token)return json(401,{error:'authentication_required'});
+      if(route==='/v1/auth/renew-safe'||route==='/v1/auth/session-status'){
+        if(!canonicalOpaque(token))return json(401,{error:'authentication_required'});
+        const renewing=route==='/v1/auth/renew-safe';
+        const b=await body(request,renewing?['candidate']:[]);
+        if(!b||(renewing&&(!canonicalOpaque(b.candidate)||b.candidate===token)))return json(400,{error:'invalid_input'});
+        const proof=renewing?await store.renewSafely(token,b.candidate):await store.sessionStatus(token);
+        if(!proof)return json(401,{error:'authentication_required'});
+        if(!['parent','device'].includes(proof.role)||!Number.isFinite(new Date(proof.session_expires).getTime()))
+          return json(503,{error:'authentication_unavailable'});
+        return json(200,{role:proof.role,expiresAt:new Date(proof.session_expires).toISOString()});
+      }
       if(!await body(request,[]))return json(400,{error:'invalid_input'});
       if(route==='/v1/auth/logout'){
         await store.revoke(token);

@@ -7,7 +7,7 @@ import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
 private val SESSION=Regex("[A-Za-z0-9_-]{43}")
-private val AUTH_ROUTES=setOf("/v1/auth/google/challenge","/v1/auth/google","/v1/auth/device/claim","/v1/auth/renew","/v1/auth/logout")
+private val AUTH_ROUTES=setOf("/v1/auth/google/challenge","/v1/auth/google","/v1/auth/device/claim","/v1/auth/renew","/v1/auth/renew-safe","/v1/auth/session-status","/v1/auth/logout")
 
 /** Only the server can issue a family session; do not place the raw token in logs or UI. */
 class CommercialFamilySession(
@@ -93,6 +93,27 @@ class CommercialAuthClient(private val transport:CommercialAuthTransport,private
     fun renew(previous:CommercialFamilySession):CommercialFamilySession {
         require(previous.valid(clock()))
         return decode(call("/v1/auth/renew",JSONObject(),previous.tokenForServer()),previous.role,false)
+    }
+    /** The journal supplies an already persisted candidate. No second token is
+     * accepted from the response, and no redirect can disclose credentials. */
+    internal fun safeRenewalTransport():SafeRenewalTransport=object:SafeRenewalTransport {
+        override fun renew(old:String,candidate:String):RenewalProof {
+            val prior=PendingRenewal(old).tokenForServer()
+            require(PendingRenewal(candidate).tokenForServer()!=prior)
+            return decodeProof(call("/v1/auth/renew-safe",JSONObject().put("candidate",candidate),prior))
+        }
+        override fun status(candidate:String):RenewalProof {
+            val persisted=PendingRenewal(candidate).tokenForServer()
+            return decodeProof(call("/v1/auth/session-status",JSONObject(),persisted))
+        }
+    }
+    private fun decodeProof(json:JSONObject):RenewalProof {
+        require(json.length()==2 && json.has("role") && json.has("expiresAt"))
+        val role=FamilyRole.valueOf(json.getString("role").uppercase(java.util.Locale.ROOT))
+        val expires=Instant.parse(json.getString("expiresAt"))
+        val now=clock()
+        require(expires.isAfter(now) && !expires.isAfter(now.plusSeconds(2592060)))
+        return RenewalProof(role,expires)
     }
     fun logout(session:CommercialFamilySession) {
         require(call("/v1/auth/logout",JSONObject(),session.tokenForServer()).getBoolean("revoked"))

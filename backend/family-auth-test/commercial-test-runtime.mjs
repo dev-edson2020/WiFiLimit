@@ -3,7 +3,7 @@ import {createScopedQuery} from './transport.mjs';
 import {createCommercialWebHandler} from './commercial-web.mjs';
 import {validateCommercialTestDbUrl,createCommercialTestBudget,verifyCommercialTestDatabase} from './commercial-test-db.mjs';
 
-const paths=new Set(['/health','/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/logout','/v1/links','/v1/children','/v1/register','/v1/children/create','/v1/children/rename','/v1/children/assign','/v1/pairing/invite','/v1/pairing/claim','/v1/pairing/approve','/v1/pairing/revoke','/v1/links/revoke','/v1/policy','/v1/report','/v1/bonus','/v1/report-clock']);
+const paths=new Set(['/health','/v1/auth/google/challenge','/v1/auth/google','/v1/auth/device/claim','/v1/auth/renew','/v1/auth/renew-safe','/v1/auth/session-status','/v1/auth/logout','/v1/links','/v1/children','/v1/register','/v1/children/create','/v1/children/rename','/v1/children/assign','/v1/pairing/invite','/v1/pairing/claim','/v1/pairing/approve','/v1/pairing/revoke','/v1/links/revoke','/v1/policy','/v1/report','/v1/bonus','/v1/report-clock']);
 const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export function parseCommercialTestConfig(env,now=Date.now()){
   if(env.FAMILY_AUTH_TEST_ENABLED!=='true'||env.FAMILY_AUTH_TEST_BEHIND_TLS!=='true')throw new Error('Explicit closed HTTPS test required');

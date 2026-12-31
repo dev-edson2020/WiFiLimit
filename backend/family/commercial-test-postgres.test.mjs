@@ -103,3 +103,49 @@ test('Closed test runtime: Google fixture, QR approval, daily extra time and dev
   assert.equal((await send('/v1/bonus',grant,parent)).status,409);
   await assert.rejects(()=>pool.query('select * from family_private.daily_grants'));
 });
+
+test('Closed test runtime: safe session renewal, response retry, concurrent contenders and revocation',async()=>{
+  await admin.query('delete from family_private.commercial_test_budget');
+  const store=createCommercialAuthStore(query);
+  const auth=createCommercialAuthHandler({store,allowAttempt:()=>budget('auth'),verifyGoogle:async token=>{
+    const nonce=/^fixture-renew-([A-Za-z0-9_-]{43})$/.exec(token)?.[1];
+    return nonce?{sub:'renew-'+nonce,nonce}:null;
+  }});
+  const family=createFamilyHandler({authenticate:store.authenticate,commands:createFamilyCommands(query)});
+  const runtime=createCommercialTestWebHandler({getRuntime:()=>({endsAt:Date.now()+60000,
+    ready:()=>verifyCommercialTestDatabase(pool,query),budget,
+    handle:request=>new URL(request.url).pathname.startsWith('/v1/auth/')?auth(request):family(request)})});
+  const send=async(path,body=null,token=null)=>{
+    const response=await runtime(new Request('https://fixture.invalid'+path,{method:body===null?'GET':'POST',
+      headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+      ...(body===null?{}:{body:JSON.stringify(body)})}));
+    return {status:response.status,body:await response.json()};
+  };
+  async function login(){
+    const challenge=await send('/v1/auth/google/challenge',{});assert.equal(challenge.status,200);
+    const result=await send('/v1/auth/google',{idToken:'fixture-renew-'+challenge.body.nonce,consent:true});
+    assert.equal(result.status,200);return result.body.sessionToken;
+  }
+  const old=await login(), other=await login();const candidate=randomBytes(32).toString('base64url');
+  assert.equal((await send('/v1/auth/renew-safe',{candidate:old},old)).status,400);
+  const expectedActor=await store.authenticate(old);
+  const first=await send('/v1/auth/renew-safe',{candidate},old);assert.equal(first.status,200);
+  assert.equal(first.body.role,'parent');assert.equal(typeof first.body.expiresAt,'string');
+  assert.equal(Object.hasOwn(first.body,'sessionToken'),false);
+  assert.equal((await send('/v1/links',null,old)).status,401);
+  assert.deepEqual(await store.authenticate(candidate),expectedActor);
+  const concurrent=await Promise.all([send('/v1/auth/renew-safe',{candidate},old),
+    send('/v1/auth/renew-safe',{candidate},old),send('/v1/auth/renew-safe',{candidate:randomBytes(32).toString('base64url')},old)]);
+  assert.deepEqual(concurrent[0],first);assert.deepEqual(concurrent[1],first);assert.equal(concurrent[2].status,401);
+  assert.deepEqual((await send('/v1/auth/session-status',{},candidate)).body,first.body);
+  assert.equal((await send('/v1/auth/session-status',{},old)).status,401);
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},other)).status,401);
+  assert.ok(await store.authenticate(other));
+  await admin.query("update family_private.session_rotation_receipts set expires_at=clock_timestamp()-interval '1 second'");
+  assert.equal((await send('/v1/auth/renew-safe',{candidate},old)).status,401);
+  assert.deepEqual((await send('/v1/auth/session-status',{},candidate)).body,first.body);
+  assert.equal((await send('/v1/auth/logout',{},candidate)).status,200);
+  assert.equal((await send('/v1/auth/session-status',{},candidate)).status,401);
+  assert.ok(await store.authenticate(other));
+  await assert.rejects(()=>pool.query('select * from family_private.session_rotation_receipts'));
+});
