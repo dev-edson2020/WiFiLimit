@@ -37,6 +37,8 @@ import org.json.JSONObject
 
 private data class Client(val name: String, val network: String, val ip: String, val rule: Int, val pick: String) {
     val connection get() = if (ip.isBlank()) network else "$network · $ip"
+    // The adapter uses "Aparelho" when neither alias nor hostname is available.
+    val displayName get() = if (name == "Aparelho") "Desconhecido" else name
 }
 
 private data class RuleCard(
@@ -143,7 +145,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                 verticalArrangement = Arrangement.spacedBy(DesignV1.list)) {
                 @Composable fun Rule(index: Int, client: Client? = null) {
                     val row = rows[index]
-                    val name = client?.name ?: row.name
+                    val name = client?.name?.takeUnless { it == "Aparelho" } ?: row.name
                     key(row.ref.ifEmpty { "row-$index" }) {
                         val editing = pendingRef != null && pendingRef == row.ref
                         val known = current && row.state in listOf("ligado", "desligado")
@@ -250,10 +252,10 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                             tint = if (available) colors.primary else colors.onSurfaceVariant)
                                     }
                                     Column(Modifier.weight(1f)) {
-                                        Text(client.name, color = colors.onSurface, fontWeight = FontWeight.Bold)
+                                        Text(client.displayName, color = colors.onSurface, fontWeight = FontWeight.Bold)
                                         Text(client.connection, color = colors.onSurfaceVariant, fontSize = 13.sp)
                                         Text(when (client.rule) {
-                                            -1 -> "Sem regra configurada"
+                                            -1 -> "Sem regra"
                                             else -> "Identificação ambígua"
                                         }, fontSize = 13.sp, color = colors.onSurfaceVariant)
                                     }

@@ -137,6 +137,22 @@ class RouterCardsTest {
                 }
                 setRows.invoke(cards,preview)
                 interactivity.invoke(cards,true,null,false)
+                type.getMethod("setScanListener", Runnable::class.java).invoke(cards,Runnable {})
+                val creatorType = Class.forName("br.com.edson.wifilimit.router.RouterCardsView\$OnCreate")
+                val creator = java.lang.reflect.Proxy.newProxyInstance(
+                    creatorType.classLoader,arrayOf(creatorType)
+                ) { _, method, _ ->
+                    if (method.name == "request") error("A captura não deve criar regras no roteador")
+                    null
+                }
+                type.getMethod("setCreateListener",creatorType).invoke(cards,creator)
+                val clients = JSONArray()
+                listOf("Celular Lara","Celular Lucas","Notebook","Aparelho").forEachIndexed { i, name ->
+                    clients.put(JSONObject().put("nome",name).put("rede","Wi-Fi")
+                        .put("ip","192.0.2."+(10+i)).put("regra",if (i == 3) -1 else i)
+                        .put("pick",if (i == 3) "preview-opaque-pick" else ""))
+                }
+                type.getMethod("setClients",JSONArray::class.java).invoke(cards,clients)
             }
             compose.onNodeWithText("Celular Lara").assertIsDisplayed()
             compose.onNodeWithText("Celular Lucas").assertIsDisplayed()
@@ -145,6 +161,10 @@ class RouterCardsTest {
             compose.onNodeWithText("Bloqueado").assertIsDisplayed()
             compose.onNodeWithText("Agendado").assertIsDisplayed()
             compose.onNodeWithText("Bloqueio ativado").assertDoesNotExist()
+            compose.onNodeWithText("Desconhecido").assertIsDisplayed()
+            compose.onNodeWithText("Wi-Fi · 192.0.2.13").assertIsDisplayed()
+            compose.onNodeWithText("Sem regra").assertIsDisplayed()
+            compose.onNodeWithText("Adicionar").assertIsDisplayed().assertIsEnabled()
             val bitmap = compose.onNodeWithTag("router_cards_list",useUnmergedTree=true)
                 .captureToImage().asAndroidBitmap()
             val file = File(target.filesDir, "router-icons-${if (dark) "dark" else "light"}.png")

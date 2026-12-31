@@ -204,7 +204,7 @@ class SupportJourneyTest {
                 ui.onNodeWithText("Regras sem aparelho conectado").assertExists()
                 ui.onNodeWithText("Identificação ambígua").assertExists()
                 ui.onNodeWithText("LAN").assertExists()
-                ui.onNodeWithText("Sem regra configurada").assertExists()
+                ui.onNodeWithText("Sem regra").assertExists()
                 ui.onNodeWithText("Agendado").assertExists()
                 ui.onNodeWithTag("router_wifi_glyph_locked_2",useUnmergedTree=true).assertDoesNotExist()
                 ui.onNodeWithContentDescription("Regra de bloqueio de TV").assertIsOff().assertIsEnabled().performClick()
