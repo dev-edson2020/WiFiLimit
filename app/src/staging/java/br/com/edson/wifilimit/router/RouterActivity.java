@@ -951,6 +951,12 @@ public final class RouterActivity extends ComponentActivity {
                     status.setText("Consultando regras…");
                 }
                 if ("incompativel".equals(type)) {
+                    // A snapshot from an earlier compatible model is no longer evidence.
+                    COOKIE_LEASE.clear();
+                    cards.clearRows();
+                    lastConfirmedRows=null;
+                    pendingVisual=false;
+                    session.exit();
                     fail("Modelo ou firmware não compatível com este adaptador. Use o controle familiar.");
                     return;
                 }
@@ -963,6 +969,13 @@ public final class RouterActivity extends ComponentActivity {
                     if (stalled > (step<0 ? ROUTE_TIMEOUT : 3500L) && readAgain(token)) return;
                     if (stalled > (returningWithSession ? RETURN_TIMEOUT : 3500L) &&
                             retryReadDocument()) return;
+                }
+                if ("lista".equals(type) && !result.optBoolean("identidadeConfirmada",false)) {
+                    // Partial document / logged-out panel; do not treat it as authenticated.
+                    samples=0;
+                    previous=null;
+                    handler.postDelayed(() -> poll(token),120);
+                    return;
                 }
                 if ("lista".equals(type) || "ambiguo".equals(type)) {
                     samples = raw.equals(previous) ? samples+1 : 1;

@@ -179,6 +179,36 @@ test('reordenação e novo índice mantêm identidade, somente um Aplicar e rele
   assert.equal(show(html)[1].estado,'desligado');
   assert.ok(!JSON.stringify(read(0)).includes('020000000001'));
 });
+test('identidade exata impede escrita para modelos ou firmwares parecidos',()=>{
+  const variants=['F670L V9.0.11P3N100','F670L V9.0.11P3N10-beta',
+    'F670L-PLUS V9.0.11P3N10','XF670L V9.0.11P3N10',
+    'F670LЖ V9.0.11P3N10','F670L V9.0.11P3N10 V9.0.11P3N11',
+    'F670L F670L2 V9.0.11P3N10'];
+  for(const identity of variants){
+    const f=fixture();
+    f.doc.getElementById('page_footer').textContent=identity;
+    assert.equal(f.read(0,f.req).tipo,'incompativel',identity);
+    assert.deepEqual(f.saves,[]);
+    f.doc.defaultView.close();
+  }
+  const f=fixture();
+  f.doc.getElementById('page_footer').insertAdjacentHTML('afterend','<footer id="page_footer">F670L V9.0.11P3N10</footer>');
+  assert.equal(f.read(0,f.req).tipo,'incompativel');
+  assert.deepEqual(f.saves,[]);
+  f.doc.defaultView.close();
+});
+test('lista nativa só confirma identidade com marcador de sessão único',()=>{
+  const f=fixture();
+  f.doc.getElementById('page_footer').textContent='Produto: ZXHN F670L | Software: V9.0.11P3N10';
+  assert.equal(f.read(0).identidadeConfirmada,true);
+  f.doc.getElementById('LogOffLnk').insertAdjacentHTML('afterend','<button id="LogOffLnk">Sair</button>');
+  assert.equal(f.read(0).identidadeConfirmada,false);
+  assert.equal(f.read(0,f.req).tipo,'mudou');
+  f.doc.querySelectorAll('#LogOffLnk').forEach(el=>el.remove());
+  assert.equal(f.read(0).identidadeConfirmada,false);
+  assert.deepEqual(f.saves,[]);
+  f.doc.defaultView.close();
+});
 test('mudanças concorrentes, duplicações ou sessão inválida impedem Aplicar',()=>{
   for(const mutate of [
     f=>f.show(form(1,'Alvo','03')),
@@ -557,6 +587,7 @@ test('deduplica amostras idênticas e recusa MAC conflitante, inválido ou regra
   assert.equal(statusScan('',form(1,'A','01')+form(2,'B','01')).result.clientes[0].regra,-2);
   assert.equal(statusScan(c=>c(14,'02:00:00:00:00:07','192.0.2.1')).result.clientes[0].ip,'');
   assert.equal(statusScan('',undefined,undefined,'V9.0.11P3N101').clicks.length,0);
+  assert.equal(statusScan('',undefined,undefined,'V9.0.11P3N10-beta').clicks.length,0);
 });
 
 const createJs=require('node:fs').readFileSync('app/src/staging/assets/router/zte_create.js','utf8');
@@ -608,6 +639,10 @@ function creation(mode='',override={}) {
   };
   if(mode==='expired')w[Symbol.for('controlepais.picks')].until=0;
   if(mode==='firmware')d.getElementById('page_footer').textContent='F670L V9.0.11P3N11';
+  if(mode==='firmware-suffix')d.getElementById('page_footer').textContent='F670L V9.0.11P3N10-beta';
+  if(mode==='model-suffix')d.getElementById('page_footer').textContent='F670L-PLUS V9.0.11P3N10';
+  if(mode==='conflicting')d.getElementById('page_footer').textContent='F670L F670L2 V9.0.11P3N10';
+  if(mode==='footer-duplicate')d.getElementById('page_footer').insertAdjacentHTML('afterend','<footer id="page_footer">F670L V9.0.11P3N10</footer>');
   if(mode==='logout')d.getElementById('LogOffLnk').remove();
   let reply=create('fixture',request);
   for(let i=0;i<22 && ['sent','wait'].includes(reply.tipo);i++) {
@@ -641,7 +676,7 @@ test('rejeita nome, horário, sessão, firmware ou referência inválidos antes 
   for(const change of [{name:''},{name:'original1'},{name:'01234567890'},{name:' X'},{mask:0},{mask:128},
     {start:1400,end:200},{start:0,end:1439},{start:1340},{ref:'unknown'}])
     assert.deepEqual(creation('',change),['unconfirmed',0,0,0]);
-  for(const mode of ['expired','firmware','logout'])assert.deepEqual(creation(mode),['unconfirmed',0,0,0]);
+  for(const mode of ['expired','firmware','firmware-suffix','model-suffix','conflicting','footer-duplicate','logout'])assert.deepEqual(creation(mode),['unconfirmed',0,0,0]);
 });
 test('cliente ambíguo, MAC errado, concorrência e padrões inseguros não gravam',()=>{
   for(const mode of ['duplicate','wrongMac','changed','enabled','wrongMode'])

@@ -64,10 +64,19 @@
         r.parts.every(v=>/^[a-f\d]{2}$/i.test(v)) && !r.field('EveryDay').checked &&
         days.every((k,i)=>r.field(k).checked===!!(t.mask&(1<<i))) &&
         times.every((k,i)=>r.field(k).selectedOptions[0].textContent.trim()===t.clock[i]);
+    // Exact observed hardware/firmware tokens; a shared private IP is not
+    // proof of compatibility. Reject look-alikes, conflicting or duplicate IDs.
+    const verifiedIdentity = () => {
+        const footers = document.querySelectorAll('[id="page_footer"]');
+        if (footers.length !== 1) return false;
+        const tokens = footers[0].textContent.match(/[\p{L}\p{N}\p{M}._-]+/gu) || [];
+        const models = tokens.filter(t => /^F\d{3}/i.test(t));
+        const versions = tokens.filter(t => /^V9\./i.test(t));
+        return models.length === 1 && models[0] === 'F670L' &&
+            versions.length === 1 && versions[0] === 'V9.0.11P3N10';
+    };
     const guard=()=>{
-        const footer=byId(document,'page_footer')?.textContent || '';
-        check(location.origin==='http://192.168.1.1' && /\bF670L\b/.test(footer) &&
-            /\bV9\.0\.11P3N10\b/.test(footer) && byId(document,'LogOffLnk') &&
+        check(location.origin==='http://192.168.1.1' && verifiedIdentity() && byId(document,'LogOffLnk') &&
             !Array.from(document.querySelectorAll('input[type=password]')).some(visible));
     };
     try {

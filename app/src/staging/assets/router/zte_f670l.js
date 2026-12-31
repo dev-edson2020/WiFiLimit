@@ -8,7 +8,8 @@
         return itens.length === 1 ? itens[0] : null;
     };
     // Só detecta a presença do formulário. Nunca consulta o conteúdo dos campos.
-    const autenticado = document.getElementById('LogOffLnk');
+    const logoffs = document.querySelectorAll('[id="LogOffLnk"]');
+    const autenticado = logoffs.length === 1 ? logoffs[0] : null;
     const painel = unica(document,'#ParentCtrl_container');
     const campoSenha = !painel ? unica(document,'input[type=password]') : null;
     const temaId = 'controlepais-neon-login';
@@ -253,9 +254,25 @@
     if (loginAction) return {tipo:'login_inseguro'};
     if (document.getElementById(temaId)) limparTema();
     if (campoSenha) return {tipo:'aguarde'};
+    // Exact observed hardware/firmware tokens; a shared private IP is not
+    // proof of compatibility. Reject look-alikes, conflicting or duplicate IDs.
+    const verifiedIdentity = () => {
+        const footers = document.querySelectorAll('[id="page_footer"]');
+        if (footers.length !== 1) return false;
+        const tokens = footers[0].textContent.match(/[\p{L}\p{N}\p{M}._-]+/gu) || [];
+        const models = tokens.filter(t => /^F\d{3}/i.test(t));
+        const versions = tokens.filter(t => /^V9\./i.test(t));
+        return models.length === 1 && models[0] === 'F670L' &&
+            versions.length === 1 && versions[0] === 'V9.0.11P3N10';
+    };
     const rodape = document.querySelector('#page_footer');
-    if (!rodape || !rodape.textContent.includes('F670L') ||
-        !rodape.textContent.includes('V9.0.11P3N10')) return autenticado && rodape && rodape.textContent.trim() ? {tipo:'incompativel'} : {tipo:'aguarde'};
+    if (!verifiedIdentity()) {
+        // Cancel volatile selections whenever identity evidence changes.
+        delete window[Symbol.for('controlepais.clientes')];
+        delete window[Symbol.for('controlepais.picks')];
+        delete window[Symbol.for('controlepais.referencias')];
+        return autenticado && rodape && rodape.textContent.trim() ? {tipo:'incompativel'} : {tipo:'aguarde'};
+    }
 
     // Opt-in, read-only traversal. Keep identities inside this document for one short scan.
     const scanKey = Symbol.for('controlepais.clientes');
@@ -265,7 +282,7 @@
     if (scan && etapa >= 10 && !editar && !pendente) {
         const stop = () => { delete window[scanKey]; return {tipo:'semClientes'}; };
         if (!autenticado || lista(document,'input[type=password]').length ||
-            !/\bF670L\b/.test(rodape.textContent) || !/\bV9\.0\.11P3N10\b/.test(rodape.textContent)) return stop();
+            !verifiedIdentity()) return stop();
         const next = numero => ({tipo:'passo',numero});
         const wait = {tipo:'aguarde'};
         const open = (selector,number) => {
@@ -324,6 +341,9 @@
         return next(0);
     }
     const withClients = (result,details) => {
+        // Native UI must not show editable/current rules or save login without
+        // a unique authenticated-session marker on the compatible device.
+        result.identidadeConfirmada = !!autenticado && verifiedIdentity();
         if (!activeScan || !snapshot.done || details.some(d=>!d) ||
             painel.querySelectorAll('[id^="sub_ChildId0:"]').length!==details.length) return result;
         const unique = new Map();

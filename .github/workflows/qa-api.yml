@@ -4,6 +4,8 @@ on:
     branches: [qa/pairing-guard]
     paths:
       - 'backend/family/**'
+      - 'app/src/staging/assets/router/**'
+      - 'tests/router/**'
       - '.github/workflows/qa-api.yml'
 permissions:
   contents: read
@@ -20,6 +22,11 @@ jobs:
           node-version: '24'
       - name: Executar testes com banco descartavel
         working-directory: backend/family
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Validar fixtures dos roteadores
+        working-directory: tests/router
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
