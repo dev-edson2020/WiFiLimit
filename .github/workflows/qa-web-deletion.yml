@@ -1,0 +1,23 @@
+name: QA - exclusão externa de conta
+on:
+  push:
+    branches: [qa/pairing-guard]
+    paths: ['.github/workflows/qa-web-deletion.yml','backend/family/qa/schema.web-deletion.qa.sql','backend/family/qa/web-deletion-contract*.mjs','backend/family/schema.account-deletion.sql','backend/family/schema.session-renewal.sql','backend/family/commercial-auth.mjs']
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Provar contrato de exclusão web isolado com identidades fictícias
+        working-directory: backend/family
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test qa/web-deletion-contract.test.mjs
