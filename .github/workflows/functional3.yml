@@ -100,6 +100,7 @@ jobs:
           java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.RouterScopeTest
           java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.RouterSessionLeaseTest
           node --test tests/functional2/bonus.test.mjs
+          node --test backend/speed/endpoint.test.mjs
           (cd backend/family && npm ci --ignore-scripts --no-audit && node --test family.test.mjs)
           cd tests/router
           npm ci --ignore-scripts --no-audit

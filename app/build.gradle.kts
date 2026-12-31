@@ -5,6 +5,8 @@ plugins {
 }
 // Public OAuth audience/origin only; never include a secret in BuildConfig.
 // Default builds keep the closed laboratory's existing auth.
+val speedOrigin = providers.gradleProperty("wifiSpeedOrigin").orNull.orEmpty()
+require(speedOrigin.isEmpty() || Regex("https://[A-Za-z0-9.-]+").matches(speedOrigin))
 val commercialOrigin=providers.gradleProperty("wifiCommercialOrigin").orNull.orEmpty()
 val commercialClient=providers.gradleProperty("wifiGoogleClientId").orNull.orEmpty()
 require(commercialOrigin.isEmpty()==commercialClient.isEmpty()) { "Configure both commercial origin and Google Web client ID" }
@@ -30,6 +32,7 @@ android {
         }
         create("staging") {
             initWith(getByName("debug"))
+            buildConfigField("String", "SPEED_ORIGIN", "\"$speedOrigin\"")
             matchingFallbacks += listOf("debug")
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"

@@ -157,7 +157,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
 
 internal data class SpeedReading(val download: Double, val upload: Double, val ping: Int)
 
-@Composable internal fun SpeedPage(connection: String, reading: SpeedReading? = null) {
+@Composable internal fun SpeedPage(connection: String, reading: SpeedReading? = null, notice: String? = null, running: Boolean = false, action: () -> Unit = {}) {
     fun metric(value: Double?) = value?.let { String.format(Locale.forLanguageTag("pt-BR"), "%.1f", it) } ?: "—"
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Symbol(R.drawable.v1_icon_wifi)
@@ -201,8 +201,8 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
                 }
             }
     }
-    FamilyButton(if (reading == null) "Iniciar teste" else "Testar novamente", false) {}
-    Hint(if (reading == null) "Medição indisponível nesta versão." else "Resultado ilustrativo", true)
+    FamilyButton(if (running) "Cancelar" else if (reading == null) "Iniciar teste" else "Testar novamente", notice != null, action)
+    Hint(notice ?: if (reading == null) "Medição indisponível nesta versão." else "Resultado ilustrativo", true)
 }
 
 @Composable internal fun SchedulePage(

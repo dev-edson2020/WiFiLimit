@@ -372,7 +372,7 @@ class StagingActivity : ComponentActivity() {
                     SupportPage.PRIVACY -> PrivacyPage()
                     SupportPage.HELP -> HelpPage()
                     SupportPage.PRO -> ProPage()
-                    SupportPage.SPEED -> SpeedPage(remember(support) {
+                    SupportPage.SPEED -> WifiSpeed(remember(support) {
                         NetworkReader.read(this@StagingActivity).description
                     })
                     null -> if (settings) V1Settings(dark, toggleTheme, role == FamilyRole.PARENT) { support = it }
