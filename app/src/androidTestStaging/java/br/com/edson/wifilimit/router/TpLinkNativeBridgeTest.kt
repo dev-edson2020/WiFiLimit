@@ -67,6 +67,90 @@ class TpLinkNativeBridgeTest {
       document.getElementById('status').textContent=on?'Habilitado':'Desabilitado';
       document.getElementById('fwid1').checked=false;window.writes++;}}</script></body></html>
     """.trimIndent()
+    @Test fun wlanFilterReviewOffline() {
+        val source=InstrumentationRegistry.getInstrumentation().context.assets.open("wlan_filter_lab.js")
+            .bufferedReader().use { it.readText() }
+        fun waitFor(label:String) {
+            ui.waitUntil(15000){ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()}
+        }
+        for(fault in listOf("disconnect","controller","reject-enable","lost-readback")) {
+            ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                lateinit var web:WebView
+                lateinit var bridge:WlanReview
+                val loaded=CountDownLatch(1)
+                scenario.onActivity { a ->
+                    web=WebView(a)
+                    web.settings.javaScriptEnabled=true
+                    web.settings.blockNetworkLoads=true
+                    web.settings.allowFileAccess=false
+                    web.settings.allowContentAccess=false
+                    val frame=FrameLayout(a)
+                    frame.addView(web,FrameLayout.LayoutParams(1,1))
+                    val cards=RouterCardsView(a,true)
+                    frame.addView(cards,FrameLayout.LayoutParams(-1,-1))
+                    a.setContentView(frame)
+                    val url="https://wlan.invalid/"
+                    bridge=WlanReview(cards,web)
+                    web.webViewClient=object:WebViewClient(){
+                        override fun onPageFinished(v:WebView,u:String) {
+                            if(u==url && loaded.count>0) {
+                                v.evaluateJavascript("!!window.fixture") { value ->
+                                    if(value=="true" && loaded.count>0) {
+                                        bridge.bind()
+                                        loaded.countDown()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val page="<html><body><script>"+source+"\nwindow.fixture=openFixture('"+fault+"');</script></body></html>"
+                    web.loadDataWithBaseURL(url,page,"text/html","UTF-8",url)
+                }
+                try {
+                    assertTrue("Offline WLAN fixture",loaded.await(20,TimeUnit.SECONDS))
+                    waitFor("Filtro inativo")
+                    val toggle=ui.onNodeWithContentDescription("Regra de bloqueio de Celular de teste")
+                    toggle.performClick()
+                    if(fault=="controller") {
+                        waitFor("Aparelho não autorizado.")
+                        ui.onNodeWithText("Confirmar").assertDoesNotExist()
+                    } else {
+                        waitFor("Aplicar filtro Wi-Fi?")
+                        if(fault=="disconnect") {
+                            ui.onNodeWithText("Cancelar").performClick()
+                            waitFor("Operação cancelada.")
+                            toggle.performClick()
+                            waitFor("Aplicar filtro Wi-Fi?")
+                        }
+                        ui.onNodeWithText("Confirmar").performClick()
+                        when(fault) {
+                            "reject-enable" -> waitFor("Estado anterior restaurado.")
+                            "lost-readback" -> waitFor("Alteração não confirmada.")
+                            else -> {
+                                waitFor("Filtro ativo")
+                                toggle.performClick()
+                                waitFor("Remover filtro Wi-Fi?")
+                                ui.onNodeWithText("Confirmar").performClick()
+                                waitFor("Filtro inativo")
+                                val checked=CountDownLatch(1)
+                                scenario.onActivity {
+                                    web.evaluateJavascript("fixture.inspect().writes===3 && !fixture.inspect().associated && !fixture.inspect().enabled"){
+                                        if(it=="true")checked.countDown()
+                                    }
+                                }
+                                assertTrue(checked.await(5,TimeUnit.SECONDS))
+                            }
+                        }
+                    }
+                    ui.onNodeWithText("Filtro ativo").assertDoesNotExist()
+                    ui.onNodeWithText("Bloqueado").assertDoesNotExist()
+                } finally {
+                    scenario.onActivity { bridge.close();web.destroy() }
+                }
+            }
+        }
+    }
+
     @Test fun nativeToggleRoundTripThroughWebViewFixture(){
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
             val loaded=CountDownLatch(1);val count=AtomicInteger();val failed=AtomicReference<String?>(null)

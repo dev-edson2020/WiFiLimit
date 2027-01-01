@@ -174,11 +174,17 @@ function inspectWireless({tip,filter,report=false,badHeader=false,duplicate=fals
     if(filter && filter!=='wrong'){
       assert.equal(r.numero,89);
       assert.equal(read(89).tipo,'aguarde');
-      const radio=checked=>({type:'radio',checked,click(){throw Error('write')}});
-      d['#acl_en']=[radio(filter==='on'||filter==='ambiguous')];
-      d['#acl_dis']=[radio(filter!=='on')];
+      const control=(tagName,show,extra)=>element('',{tagName,getClientRects:()=>show?[{}]:[],
+        classList:{contains:c=>c==='nd'&&!show},click(){throw Error('write')},...extra});
+      const active=filter==='on'||filter==='allow';
+      d['#acl_enabled']=[control('SPAN',active)];
+      d['#acl_disabled']=[control('SPAN',!active||filter==='both')];
+      d['#acl_en']=[control('INPUT',!active,{type:filter==='legacy'?'radio':'button'})];
+      d['#acl_dis']=[control('INPUT',active||filter==='both',{type:'button'})];
+      d['#deny']=[control('INPUT',true,{type:'radio',name:'rule',checked:filter!=='allow'})];
+      d['#allow']=[control('INPUT',true,{type:'radio',name:'rule',checked:filter==='allow'||filter==='ambiguous'})];
       d['#macTbl']=[{rows:[{cells:[{tagName:'TH'}]},{cells:[{tagName:'TD'},{tagName:'TD'}]}]}];
-      if(filter==='ambiguous')p.root[Symbol.for('wfl.wr840n.inspection')].start=0;
+      if(['ambiguous','both','legacy'].includes(filter))p.root[Symbol.for('wfl.wr840n.inspection')].start=0;
       r=read(89);
     }
     if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));assert.deepEqual(JSON.stringify(read(88)),JSON.stringify(r));return r.clientes;}
@@ -414,10 +420,10 @@ test('BR station counter is independent of pagination and DHCP',()=>{
   assert.equal(inspectWireless({tip:'0',missing:true,report:true}).wlan.stations,0);
 });
 test('Wi-Fi MAC filter selection is structural only and never implies allow or deny',()=>{
-  for(const filter of ['on','off','ambiguous','wrong']){
+  for(const filter of ['on','off','allow','ambiguous','both','legacy','wrong']){
     const e=inspectWireless({tip:'2',filter,report:true});
-    if(filter==='on'||filter==='off')assert.deepEqual(e.wifiFilter,
-        {selection:filter==='on'?'enabled':'disabled',tableRows:2,rows:1});
+    if(['on','off','allow'].includes(filter))assert.deepEqual(e.wifiFilter,
+        {selection:filter==='off'?'disabled':'enabled',policy:filter==='allow'?'allow':'deny',tableRows:2,rows:1});
     else assert.equal(e.wifiFilter,undefined);
     assert.equal(e.associated,2);assert.equal(e.allPagesVerified,undefined);
   }

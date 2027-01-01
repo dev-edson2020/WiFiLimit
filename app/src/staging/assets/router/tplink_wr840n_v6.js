@@ -201,14 +201,23 @@
   if(inspect && step===89){
     if(!state.base || !state.filterRequested)return incompatible('TP_SCAN_STATE');
     const table=unique(data,'#macTbl'),on=unique(data,'#acl_en'),off=unique(data,'#acl_dis');
-    // Count structural rows only. A radio selection says nothing about rule
-    // direction, successful enforcement, or the separate Internet ACL.
+    // BR 171225: the visible button offers the inverse action. The two
+    // status spans and the separate policy radios must agree independently.
+    const enabled=unique(data,'#acl_enabled'),disabled=unique(data,'#acl_disabled');
+    const deny=unique(data,'#deny'),allow=unique(data,'#allow');
+    const consistent=(e,show)=>visible(data,e)===show && e.classList.contains('nd')===!show;
     const valid=table?.rows && table.rows.length<=513 &&
-      [on,off].every(e=>e?.type==='radio' && typeof e.checked==='boolean') && on.checked!==off.checked;
+      [on,off].every(e=>e?.tagName==='INPUT' && e.type==='button') &&
+      [enabled,disabled].every(e=>e?.tagName==='SPAN') &&
+      [deny,allow].every(e=>e?.tagName==='INPUT' && e.type==='radio' && e.name==='rule' &&
+          typeof e.checked==='boolean') && deny.checked!==allow.checked &&
+      ((consistent(enabled,true) && consistent(disabled,false) && visible(data,off) && !visible(data,on)) ||
+       (consistent(enabled,false) && consistent(disabled,true) && visible(data,on) && !visible(data,off)));
     if(!valid && Date.now()-state.start<1200)return {tipo:'aguarde'};
     if(valid){
       const rows=Array.from(table.rows);
-      state.wifiFilter={selection:on.checked?'enabled':'disabled',tableRows:rows.length};
+      state.wifiFilter={selection:visible(data,enabled)?'enabled':'disabled',
+        policy:deny.checked?'deny':'allow',tableRows:rows.length};
       if(rows.length && Array.from(rows[0].cells).some(c=>c.tagName==='TH') &&
           rows.slice(1).every(row=>row.cells.length>1 && Array.from(row.cells).every(c=>c.tagName==='TD')))
         state.wifiFilter.rows=rows.length-1;

@@ -54,6 +54,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var pendingRef by mutableStateOf<String?>(null)
     private var desired by mutableStateOf(false)
     private var listener: OnToggle? = null
+    // Installed only by an offline staging fixture. A router row cannot opt in.
+    internal var wlanReview by mutableStateOf<WlanReview?>(null)
 
     fun interface OnCreate { fun request(ref: String, name: String, mask: Int, start: Int, end: Int) }
     private var creator: OnCreate? = null
@@ -172,6 +174,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             }
             Column(Modifier.fillMaxWidth().background(colors.background).padding(vertical = 4.dp).testTag("router_cards_list"),
                 verticalArrangement = Arrangement.spacedBy(DesignV1.list)) {
+                wlanReview?.Feedback()
                 @Composable fun Rule(index: Int, client: Client? = null) {
                     val row = rows[index]
                     val name = client?.name ?: row.name
@@ -183,6 +186,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             !current -> "Último estado consultado"
                             row.kind == "sites" -> "Filtro de sites · somente leitura"
                             !row.editable -> "Somente leitura"
+                            wlanReview != null -> if (row.state == "ligado") "Filtro ativo" else "Filtro inativo"
                             row.state == "desligado" -> "Desbloqueado"
                             row.state == "ligado" && row.period == "integral" -> "Bloqueado"
                             row.state == "ligado" && row.period == "agendado" -> "Agendado"
@@ -222,7 +226,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                         tint = iconTint, modifier = Modifier.size(30.dp)
                                             .testTag(if (iconLocked) "router_wifi_glyph_locked_$index" else "router_wifi_glyph_$index"))
                                 }
-                                val openSchedule = if (current && pendingRef == null && row.editable)
+                                val openSchedule = if (wlanReview == null && current && pendingRef == null && row.editable)
                                     Modifier.clickable(onClickLabel = "Abrir agendamento") { draft = row.copy(name = name) }
                                 else Modifier
                                 Column(Modifier.weight(1f).then(openSchedule).heightIn(min = 48.dp),

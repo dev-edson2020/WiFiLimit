@@ -94,6 +94,10 @@ final class TpLinkPreflight {
             if(n>9999 || n<(zeroAllowed?0:1))continue;
             out.append(' ').append(key).append('=').append(n);
         }
+        if ("wifiFilter".equals(table)) {
+            if ("deny".equals(page.optString("policy")))out.append(" TP_WIFI_MODE_DENY");
+            else if ("allow".equals(page.optString("policy")))out.append(" TP_WIFI_MODE_ALLOW");
+        }
         if ("wlan".equals(table)) {
             Object total=page.opt("stations"), rows=page.opt("rows");
             if(total instanceof Integer && (int)total>=0 && (int)total<=511 &&
