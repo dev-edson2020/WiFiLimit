@@ -57,7 +57,7 @@ async function runSetupLab(driver, request) {
   let baseline,p;
   try {baseline=await clone();p=planSetup(baseline,request);}catch(_){return fail('preflight-read');}
   if(!p.ok)return fail(p.reason);
-  const target=mac(request.target),name=ownName(target),existing=baseline.hosts.find(h=>mac(h.mac)===target);
+  const target=mac(request.target),controller=mac(baseline.controller),name=ownName(target),existing=baseline.hosts.find(h=>mac(h.mac)===target);
   const hostName=existing?.name||name;
   const host={name:hostName,mac:target,kind:'single-mac'};
   const rule={name,hostMac:target,hostRef:hostName,hostKind:'single-mac',action:'deny',destination:'any',schedule:'always',
