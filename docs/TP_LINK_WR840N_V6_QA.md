@@ -25,3 +25,9 @@ Teste: `node --test tests/router/tplink_wr840n_v6_reader.test.cjs` — 9 casos a
 2. Implementar navegação de leitura por origem local, sessão explícita e campos verificados; testar páginas vazias, sessão expirada e mudanças de rede.
 3. Em laboratório isolado, provar bloqueio apenas de um aparelho e restauração, sem mudar política global, verificar IPv4/IPv6, rede de convidados, Ethernet e horários; validar firmware físico antes de declarar suporte.
 4. A interface comercial deve mostrar somente capacidades confirmadas, e manter a modalidade Família quando o roteador for incompatível.
+
+## Estrutura do login (somente leitura)
+
+Na mesma data, a página de entrada já aberta no Chrome local mostrou o rótulo exato TL-WR840N, dois inputs visíveis e botão Login representado por um elemento `label` com um `span`, não um botão HTML padrão. O iframe informativo de QR do fabricante explica por que a sondagem genérica ZTE não aceita automaticamente aquele formulário. A leitura foi restrita aos elementos e atributos públicos, sem ler/preencher valores, executar tratamento de login ou consultar o painel autenticado.
+
+`tests/router/tplink_wr840n_v6_login.cjs` reconhece a estrutura observada e rejeita origens divergentes, campos extras, desafios e iframes desconhecidos. O retorno é apenas **candidato**; nunca habilita login nativo. Os 7 testes usam HTML sintético e não fazem requisições ao aparelho. Validar a sessão e a ação original em bancada autorizada antes de integrar o formulário nativo.
