@@ -1,7 +1,7 @@
 name: WiFi Limit · Toggle nativo TP-Link em WebView de laboratório
 on:
   push:
-    branches: [qa/tplink-activation-lab]
+    branches: [qa/codex-native-review]
 permissions:
   contents: read
 jobs:
@@ -58,7 +58,7 @@ jobs:
           test -n "$component"
           mkdir -p preview-first-link
           failed=0
-          for test in br.com.edson.wifilimit.router.TpLinkNativeBridgeTest#nativeToggleRoundTripThroughWebViewFixture; do
+          for test in br.com.edson.wifilimit.router.TpLinkNativeBridgeTest#nativeToggleRoundTripThroughWebViewFixture SupportJourneyTest#tplinkReview SupportJourneyTest#navigationProposal SupportJourneyTest#scheduleDraftNeverSubmits FamilyJourneyTest#firstLinkProfile; do
             case "$test" in br.com.*) fqcn="$test";; *) fqcn="br.com.edson.wifilimit.ui.$test";; esac
             timeout 200 adb shell am instrument -w -e class "$fqcn" "$component" | tee /tmp/result.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1

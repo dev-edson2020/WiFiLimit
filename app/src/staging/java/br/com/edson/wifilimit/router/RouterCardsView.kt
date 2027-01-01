@@ -71,6 +71,20 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var readOnlyRouter by mutableStateOf(false)
     private var aclListener: Runnable? = null
     private var aclReport by mutableStateOf("")
+    private var setupAdvice by mutableStateOf("")
+    fun setTpSetup(state: String, defaultAllow: Boolean, visibleRules: Int) {
+        setupAdvice = when {
+            state == "deny" || (state == "off" && !defaultAllow) ->
+                "A política padrão pode afetar toda a rede. Use o modo Família no Android supervisionado."
+            state == "off" && visibleRules > 0 ->
+                "Há regras salvas. Ativar o controle pode afetar outros aparelhos. Use o modo Família."
+            state == "off" ->
+                "Antes de ativar, é preciso confirmar todas as páginas, a política Permitir e um controle independente. Use o modo Família enquanto a verificação estiver incompleta."
+            state == "allow" || state == "unknown" ->
+                "Sem confirmação de todas as regras e do aparelho de controle. Use o modo Família para limitar o Wi-Fi no Android."
+            else -> ""
+        }
+    }
     fun setAclListener(action: Runnable) { aclListener = action }
     @JvmOverloads
     fun setAclReport(state: String, matches: Int, visibleRules: Int = -1) {
@@ -87,6 +101,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     fun hasClients() = !clients.isNullOrEmpty()
     fun setClients(data: JSONArray?, partial: Boolean = false) {
         aclReport = ""
+        setupAdvice = ""
         removeCallbacks(expireClients)
         expired = false
         clients = data?.let { array ->
@@ -236,6 +251,14 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                     if (readOnlyRouter) {
                         Text("Controle ainda não validado.", color = colors.onSurfaceVariant)
                         if (!expired && aclReport.isNotEmpty()) Text(aclReport)
+                        if (!expired && setupAdvice.isNotEmpty()) {
+                            var explain by remember(setupAdvice) { mutableStateOf(false) }
+                            TextButton(onClick = { explain = true }) { Text("Configurar bloqueio") }
+                            if (explain) AlertDialog(onDismissRequest = { explain = false },
+                                title = { Text("Configuração indisponível") },
+                                text = { Text(setupAdvice) },
+                                confirmButton = { TextButton(onClick = { explain = false }) { Text("Entendi") } })
+                        }
                         if (aclListener != null) {
                             var review by remember { mutableStateOf(false) }
                             TextButton(onClick = { review = true }) { Text("Verificar controle de acesso") }

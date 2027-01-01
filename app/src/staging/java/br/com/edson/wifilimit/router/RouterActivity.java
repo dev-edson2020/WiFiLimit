@@ -48,6 +48,24 @@ public final class RouterActivity extends ComponentActivity {
     private final Session session = new Session();
     private boolean loginPainted, nativeLogin, unsupportedLogin;
     private boolean tpLinkReadOnly;
+
+    // Only an independently verified inventory provider can authorize a command.
+    // The physical TL-WR840N reader currently proves visible rows only.
+    static TpLinkTransaction bindTpLink(RouterCardsView view, TpLinkWebViewCommands bridge,
+            TpLinkTransaction.Inventory inventory, java.util.function.Consumer<String> outcome) {
+        TpLinkTransaction tx=new TpLinkTransaction(bridge,inventory);
+        view.setToggleListener((row,desired)->{
+            JSONObject intent=row.optJSONObject("tpIntent");
+            if(intent==null || row.optString("ref").isEmpty() || !"internet".equals(row.optString("tipo")) || row.optBoolean("duplicada") ||
+               !(desired?"desligado":"ligado").equals(row.optString("estado"))) return false;
+            try {
+                JSONObject request=new JSONObject(intent.toString())
+                    .put("kind",desired?"enable-owned":"disable-owned").put("explicitIntent",true);
+                return tx.start(request,outcome,()->view.setInteractivity(true,row.optString("ref"),desired));
+            } catch(JSONException invalid){return false;}
+        });
+        return tx;
+    }
     private RouterUnavailableView unavailableView;
     private RouterLoginView loginView;
     private long loginAttemptAt;
@@ -1009,6 +1027,9 @@ public final class RouterActivity extends ComponentActivity {
                         cards.configureReadOnlyRouter(true);
                         show(new JSONArray());
                         cards.setClients(clients,true);
+                        // Partial lists never acquire a writer or a guessed device identity.
+                        cards.setTpSetup(result.optString("acl"),result.optBoolean("defaultAllow"),
+                            result.optInt("visibleRules",-1));
                         cards.setAclReport(result.optString("acl"),result.optInt("matches",-1),result.optInt("visibleRules",-1));
                         status.setText("Dispositivos encontrados · somente leitura");
                         renderScreen();

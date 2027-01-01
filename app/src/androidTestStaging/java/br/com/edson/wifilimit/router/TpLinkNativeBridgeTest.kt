@@ -13,7 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -34,7 +34,7 @@ class TpLinkNativeBridgeTest {
     private fun rule(enabled:Boolean)=JSONObject().put("name",name).put("hostMac",target)
         .put("hostKind","single-mac").put("action","deny").put("destination","any")
         .put("schedule","always").put("protocol","all").put("direction","internet-outbound")
-        .put("ownershipConfirmed",true).put("enabled",enabled)
+        .put("hostName","Host").put("ownershipConfirmed",true).put("enabled",enabled)
     private fun scope(enabled:Boolean)=JSONObject().put("hardware","TL-WR840N v6 00000006")
         .put("firmware","0.9.1 3.16 v004c.0 Build 171225 Rel.78450n")
         .put("mode","Roteador").put("identityConfirmed",true).put("controller",controller)
@@ -42,14 +42,20 @@ class TpLinkNativeBridgeTest {
         .put("challenge","fixture-choice").put("aclComplete",true).put("defaultAllow",true)
         .put("globalEnabled",true).put("independentControlVerified",true)
         .put("authorizedTargets",JSONArray().put(target)).put("foreignOverlap",false)
+        .put("allPagesVerified",true).put("hostsComplete",true).put("directionVerified",true)
+        .put("clients",JSONArray().put(JSONObject().put("mac",target).put("present",true).put("associated",true)))
+        .put("hosts",JSONArray().put(JSONObject().put("mac",target).put("name","Host").put("kind","single-mac"))
+            .put(JSONObject().put("mac","02:00:00:00:00:13").put("name","Other").put("kind","single-mac")))
+        .put("rules",JSONArray().put(rule(enabled)).put(rule(false).put("name","Foreign").put("hostName","Other")
+            .put("hostMac","02:00:00:00:00:13").put("ownershipConfirmed",false)))
         .put("ownedRule",rule(enabled))
     private fun request(enable:Boolean)=JSONObject().put("kind",if(enable)"enable-owned" else "disable-owned")
         .put("target",target).put("name",name).put("origin",origin).put("route","fixture-route")
         .put("session","fixture-session").put("challenge","fixture-choice").put("explicitIntent",true)
     private fun rows(enabled:Boolean)=JSONArray().put(JSONObject().put("nome","Celular de teste").put("tipo","internet")
-        .put("estado",if(enabled)"ligado" else "desligado").put("periodo","integral").put("ref","fixture-owned"))
+        .put("estado",if(enabled)"ligado" else "desligado").put("periodo","integral").put("ref","fixture-owned").put("tpIntent",request(!enabled)))
     private val html="""
-      <html><body><input type="checkbox" id="selAll">
+      <html><head><meta charset="utf-8"></head><body><input type="checkbox" id="selAll">
       <table id="fwtbl"><tr><td><input type="checkbox" id="fwid1"></td><td>WL-020000000011</td><td>Host</td>
       <td>Qualquer Host</td><td>Qualquer Horário</td><td>Negar</td><td id="status">Desabilitado</td><td>Editar</td></tr>
       <tr><td><input type="checkbox" id="fwid2"></td><td>Foreign</td><td>Other</td><td>Qualquer Host</td>
@@ -63,53 +69,70 @@ class TpLinkNativeBridgeTest {
     """.trimIndent()
     @Test fun nativeToggleRoundTripThroughWebViewFixture(){
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
-            val loaded=CountDownLatch(1);val count=AtomicInteger();val failed=AtomicBoolean()
+            val loaded=CountDownLatch(1);val count=AtomicInteger();val failed=AtomicReference<String?>(null)
             lateinit var web:WebView;lateinit var cards:RouterCardsView;lateinit var commands:TpLinkWebViewCommands
             val epoch=AtomicInteger()
-            var current=false
+            lateinit var tx:TpLinkTransaction
             scenario.onActivity{a->
                 val frame=FrameLayout(a);web=WebView(a)
                 web.settings.javaScriptEnabled=true;web.settings.blockNetworkLoads=true
                 web.settings.allowFileAccess=false;web.settings.allowContentAccess=false
-                web.webViewClient=object:WebViewClient(){override fun onPageFinished(v:WebView,u:String){loaded.countDown()}}
+                web.webViewClient=object:WebViewClient(){
+                    override fun onPageFinished(v:WebView,u:String){
+                        if(u==origin+"/mainFrame.htm") v.evaluateJavascript(
+                            "document.readyState==='complete' && !!document.querySelector('#fwid1') && window.writes===0"
+                        ){ if(it=="true") loaded.countDown() }
+                    }
+                }
                 frame.addView(web,FrameLayout.LayoutParams(-1,-1))
                 cards=RouterCardsView(a,true)
                 frame.addView(ScrollView(a).apply{addView(cards)},FrameLayout.LayoutParams(-1,-1))
                 a.setContentView(frame)
                 commands=TpLinkWebViewCommands(a,web,{true},{epoch.get()})
                 cards.setRows(rows(false));cards.setInteractivity(true,null,false)
-                cards.setToggleListener { _,desired ->
-                    cards.setInteractivity(true,"fixture-owned",desired)
-                    val lease=scope(current)
-                    commands.prepare(request(desired),lease){staged->
-                        if(!staged.optBoolean("ok")){failed.set(true);cards.setInteractivity(true,null,false)}
-                        else commands.commit(lease){result->
-                            if(!result.optBoolean("ok")||!result.optBoolean("readbackRequired")){failed.set(true);cards.setInteractivity(true,null,false)}
-                            else web.evaluateJavascript("(document.getElementById('status').textContent==='Habilitado')==="+desired+
-                              "&&document.getElementById('other').textContent==='Desabilitado'&&!document.getElementById('fwid2').checked"){raw->
-                                if(raw!="true"){failed.set(true);cards.setInteractivity(true,null,false)}
-                                else {current=desired;count.incrementAndGet();cards.setRows(rows(current));cards.setInteractivity(true,null,false)}
-                            }
-                        }
+                val writesSeen=AtomicInteger()
+                val inventory=TpLinkTransaction.Inventory { reply ->
+                    web.evaluateJavascript("""(function(){
+                        const status=document.getElementById('status').textContent;
+                        if(document.getElementById('other').textContent!=='Desabilitado' ||
+                           document.getElementById('fwid2').checked ||
+                           !['Habilitado','Desabilitado'].includes(status))return null;
+                        return {enabled:status==='Habilitado',writes:window.writes};
+                    })()"""){raw->
+                        val actual=runCatching{JSONObject(raw)}.getOrNull()
+                        reply.accept(actual?.let {
+                            writesSeen.set(it.getInt("writes"))
+                            scope(it.getBoolean("enabled"))
+                        })
                     }
-                    true
                 }
-                web.loadDataWithBaseURL(origin+"/mainFrame.htm",html,"text/html","UTF-8",null)
+                tx=RouterActivity.bindTpLink(cards,commands,inventory){result->
+                    if(result!="rule-confirmed") failed.set(result)
+                    else if(writesSeen.get()!=count.get()+1) failed.set("unexpected-write-count")
+                    else {
+                        val next=count.get()+1
+                        cards.setRows(rows(next==1))
+                        cards.setInteractivity(true,null,false)
+                        count.incrementAndGet()
+                    }
+                }
+                val url=origin+"/mainFrame.htm"
+                web.loadDataWithBaseURL(url,html,"text/html","UTF-8",url)
             }
             assertTrue("Fixture loaded",loaded.await(20,TimeUnit.SECONDS))
             val toggle=ui.onNodeWithContentDescription("Regra de bloqueio de Celular de teste")
             ui.onNodeWithText("Desbloqueado").assertExists()
             toggle.performClick()
-            ui.waitUntil(timeoutMillis=15000){count.get()==1||failed.get()}
-            assertFalse("Block command must pass readback",failed.get())
+            ui.waitUntil(timeoutMillis=15000){count.get()==1||failed.get()!=null}
+            assertNull("Block phase: ${failed.get()}",failed.get())
             ui.onNodeWithText("Bloqueado").assertExists()
             ui.onNodeWithTag("router_wifi_glyph_locked_0",useUnmergedTree=true).assertExists()
             toggle.performClick()
-            ui.waitUntil(timeoutMillis=15000){count.get()==2||failed.get()}
-            assertFalse("Release command must pass readback",failed.get())
+            ui.waitUntil(timeoutMillis=15000){count.get()==2||failed.get()!=null}
+            assertNull("Release phase: ${failed.get()}",failed.get())
             ui.onNodeWithText("Desbloqueado").assertExists()
             assertEquals(2,count.get())
-            scenario.onActivity{commands.clear();web.destroy()}
+            scenario.onActivity{tx.cancel();web.destroy()}
         }
     }
 }

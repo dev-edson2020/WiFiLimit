@@ -83,26 +83,28 @@ function transport(scopeProvider){
    const matches=Array.from(table.rows).filter(r=>r.cells.length===8&&norm(r.cells[1].innerText||r.cells[1].textContent)===request.name);
    if(matches.length!==1)throw Error('ambiguous-rule');
    const row=matches[0];
+   if(rule.hostName && norm(row.cells[2].innerText||row.cells[2].textContent)!==rule.hostName)throw Error('host-changed');
+   if(norm(row.cells[3].innerText||row.cells[3].textContent)!=='Qualquer Host'||
+      norm(row.cells[4].innerText||row.cells[4].textContent)!=='Qualquer Horário')throw Error('scope-changed');
    if(norm(row.cells[5].innerText||row.cells[5].textContent)!=='Negar'||
       norm(row.cells[6].innerText||row.cells[6].textContent)!==(rule.enabled?'Habilitado':'Desabilitado'))throw Error('row-state');
    const checkbox=one(row,'input[type=checkbox]');
    const controls=Array.from(table.querySelectorAll('input[type=checkbox]'));
-   if(!checkbox||!/^fwid\d+$/.test(checkbox.id)||!visible(checkbox)||checkbox.disabled||
+   if(!checkbox||!/^fwid\d+$/.test(checkbox.id)||one(doc,'#'+checkbox.id)!==checkbox||!visible(checkbox)||checkbox.disabled||
       checkbox.checked!==selected||controls.some(c=>c!==checkbox&&c.checked))throw Error('selection');
    const all=one(doc,'input#selAll[type=checkbox]');
    if(!all||all.checked)throw Error('select-all');
    const buttonLabel=enable?'Habilitar Selecionado':'Desabilitar Selecionado';
    const buttons=Array.from(doc.querySelectorAll('input[type=button],button[type=button]')).filter(b=>norm(b.value||b.textContent)===buttonLabel);
    if(buttons.length!==1||!visible(buttons[0])||buttons[0].disabled)throw Error('toggle-button');
-   return {checkbox,button:buttons[0]};
+   return {checkbox,button:buttons[0],table};
  }
  function prepareToggle(doc,request){
    try {
       const lease=current(doc,request),parts=toggleParts(doc,request,lease,false);
-      parts.checkbox.checked=true;
-      toggleParts(doc,request,lease,true);
+      // Leave selection untouched if navigation or cancellation interrupts preparation.
       const receipt=Object.freeze({});
-      receipts.set(receipt,{doc,request:Object.freeze({...request}),toggle:true,globalEnabled:lease.globalEnabled,created:Date.now()});
+      receipts.set(receipt,{doc,request:Object.freeze({...request}),toggle:true,parts,markup:parts.table.outerHTML,globalEnabled:lease.globalEnabled,created:Date.now()});
       return {ok:true,receipt};
    }catch(_){return {ok:false,reason:'toggle-refused'};}
  }
@@ -116,8 +118,11 @@ function transport(scopeProvider){
          (p.request.kind==='create-rule-disabled'&&(lease.targetHostExists!==true||lease.ownedRuleExists!==false||lease.foreignOverlap!==false)))
         throw Error('inventory-changed');
       if(p.toggle){
-        const parts=toggleParts(p.doc,p.request,lease,true);
-        parts.button.click();
+        const parts=toggleParts(p.doc,p.request,lease,false);
+        if(parts.checkbox!==p.parts.checkbox || parts.button!==p.parts.button || parts.table.outerHTML!==p.markup)throw Error("table-changed");
+        parts.checkbox.checked=true;
+        try { toggleParts(p.doc,p.request,lease,true).button.click(); }
+        finally { parts.checkbox.checked=false; }
         return {ok:true,readbackRequired:true};
       }
       const [ids,now]=parse(p.doc,p.request);
