@@ -1,0 +1,80 @@
+name: QA · atualização dos APKs assinados
+on:
+  push:
+    branches: [qa/actual-apk-upgrade-30]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]
+    steps:
+      - name: Preparar emulador Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifi-upgrade"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-${{ matrix.api }};default;x86_64" emulator platform-tools "build-tools;35.0.0"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifi-upgrade --package "system-images;android-${{ matrix.api }};default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifi-upgrade -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+      - name: Baixar os exatos dois instaladores distribuídos ao proprietário
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 90 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/8d5e68d670b9bb8b7b7f14ad45e217595fda442c/downloads/WiFiLimit-v0.10.5-Captura-Completa-QA.apk' -o old.apk
+          curl -fsSL --max-time 90 'https://raw.githubusercontent.com/dev-edson2020/WiFiLimit/f88b001465aeef6a63a0824e9d2e0c19c1bb0715/downloads/WiFiLimit-v0.10.6-Vinculo-QA.apk' -o new.apk
+          echo '7d416a761f4c30e0ed74c915e4e7950978c3f7c6a130c7ec8648e7e18706c164  new.apk' | sha256sum -c
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$aapt" dump badging old.apk | head -n 1
+          "$aapt" dump badging new.apk | head -n 1
+          "$signer" verify --print-certs old.apk > old-cert.txt
+          "$signer" verify --print-certs new.apk > new-cert.txt
+          old_cert=$(grep 'certificate SHA-256 digest:' old-cert.txt)
+          new_cert=$(grep 'certificate SHA-256 digest:' new-cert.txt)
+          test "$old_cert" = "$new_cert"
+          old_pkg=$("$aapt" dump badging old.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          new_pkg=$("$aapt" dump badging new.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          test -n "$old_pkg"
+          test "$old_pkg" = "$new_pkg"
+          echo "PKG=$new_pkg" >> "$GITHUB_ENV"
+      - name: Instalar versão antiga, atualizar por cima e confirmar versão em execução
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120 adb install --no-streaming old.apk
+          adb shell dumpsys package "$PKG" | grep -E 'versionCode=|versionName='
+          adb shell dumpsys package "$PKG" | grep -q 'versionName=0.10.5-captura-completa-qa'
+          old_uid=$(adb shell pm list packages -U "$PKG" | tr -d '\r')
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          sleep 4
+          adb shell pidof "$PKG"
+          timeout 120 adb install -r --no-streaming new.apk
+          adb shell dumpsys package "$PKG" | grep -E 'versionCode=|versionName='
+          adb shell dumpsys package "$PKG" | grep -q 'versionCode=30'
+          adb shell dumpsys package "$PKG" | grep -q 'versionName=0.10.6'
+          test "$old_uid" = "$(adb shell pm list packages -U "$PKG" | tr -d '\r')"
+          adb logcat -c
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          sleep 5
+          adb shell pidof "$PKG"
+          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$PKG"
+          ! adb logcat -d -s AndroidRuntime:E | grep -F "Process: $PKG,"
+      - name: Diagnóstico de instalação
+        if: failure()
+        run: |
+          tail -n 80 "$RUNNER_TEMP/emulator.log" || true
+          adb logcat -d -s PackageInstaller:W PackageManager:W AndroidRuntime:E | tail -n 160 || true
