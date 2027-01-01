@@ -50,7 +50,7 @@
   if (!topFrame && !menuFrame && !dataFrame) return null;
   const top=sameDoc(topFrame,'/frame/top.htm'), menu=sameDoc(menuFrame,'/MenuRpm.htm'), data=sameDoc(dataFrame,'/mainFrame.htm');
   if (!top || !menu || !data || !data.body) return {tipo:'aguarde'};
-  if (!isModel(top) || edit || pending || loginAction) return {tipo:'incompativel'};
+  if ((!isModel(top) && !/Número do Modelo TL-WR840N(?:\s|$)/.test(normalized(top.body?.innerText || top.body?.textContent))) || edit || pending || loginAction) return {tipo:'incompativel'};
   const nav=(id,href)=> {const e=unique(menu,id);if(!e || e.tagName!=='A' || e.getAttribute('href')!==href) return false;e.click();return true;};
   const content=normalized(data.body.innerText || data.body.textContent);
   if (step!==81 && step!==82 && step!==83) {
