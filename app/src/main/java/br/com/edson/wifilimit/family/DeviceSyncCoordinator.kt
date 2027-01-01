@@ -16,6 +16,7 @@ interface DeviceControl {
     fun request(policy: DevicePolicy): Boolean
     fun confirmed(): AppliedReading?
     fun clockVerified(valid: Boolean) {}
+    fun authenticatedClock(serverTime: java.time.Instant?) {}
     /** Only after authenticated link identity, revision and checkpoint validation. */
     fun verifiedPolicy(policy: DevicePolicy) {}
     fun releaseAfterRevocation()
@@ -55,6 +56,7 @@ class DeviceSyncCoordinator(
             current = next
         }
         val policy = current.cachedPolicy ?: return SyncOutcome.WAITING_POLICY
+        control.authenticatedClock(link.serverTime)
         val clockOk = link.serverTime?.let {
             java.time.Duration.between(it, java.time.Instant.now()).abs().seconds <= 30
         } == true

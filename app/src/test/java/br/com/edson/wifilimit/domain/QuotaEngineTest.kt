@@ -75,6 +75,16 @@ class QuotaEngineTest {
         assertEquals(60_000L,s.quota.usedMs)
         assertEquals(day,s.quota.day)
     }
+    @Test fun authenticatedDayCorrectsFutureDateWithoutGrantingQuota() {
+        val original = QuotaState(DailyQuota(day.plusDays(9), 1, 60_000, 15), sample(1000))
+        val corrected = QuotaEngine.correctFutureDay(original, day)
+        assertEquals(day, corrected.quota.day)
+        assertEquals(60_000L, corrected.quota.usedMs)
+        assertEquals(0, corrected.quota.extraMinutes)
+        assertTrue(corrected.quota.exhausted)
+        assertNull(corrected.previous)
+        assertEquals(corrected, QuotaEngine.correctFutureDay(corrected, day))
+    }
     @Test fun timeExtensionReleasesQuota() {
         val s = QuotaState(DailyQuota(day,1,60_000),sample(1000))
         val extended = QuotaEngine.addExtra(s,15)

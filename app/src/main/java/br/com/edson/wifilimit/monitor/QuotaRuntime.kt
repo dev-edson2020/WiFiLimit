@@ -13,6 +13,9 @@ import br.com.edson.wifilimit.domain.RestrictionPolicy
 import br.com.edson.wifilimit.domain.RestrictionReason
 import br.com.edson.wifilimit.domain.UsageDay
 import br.com.edson.wifilimit.domain.UsageHistory
+import br.com.edson.wifilimit.family.TrustedFamilyCalendar
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +51,9 @@ object QuotaRuntime {
     private var bonusDeadline = 0L
     private var saved: DailyQuota? = null
     private var history: List<UsageDay> = emptyList()
+    private var familyCalendar: TrustedFamilyCalendar? = null
+    private var familyZone: ZoneId? = null
+    private var awaitingFamilyClock = false
     private val _state = MutableStateFlow(MonitorState())
     val state: StateFlow<MonitorState> = _state.asStateFlow()
 
@@ -115,6 +121,28 @@ object QuotaRuntime {
 
     @Synchronized fun breakInterval() { engine = engine.copy(previous = null) }
 
+    @Synchronized fun beginFamilyCalendar() {
+        familyCalendar = null
+        familyZone = ZoneId.systemDefault()
+        awaitingFamilyClock = true
+    }
+
+    @Synchronized fun acceptFamilyCalendar(serverTime: Instant?, nowMs: Long) {
+        val zone = familyZone ?: return
+        awaitingFamilyClock = false
+        if (serverTime == null) return // old authenticated servers remain compatible
+        val prior = familyCalendar
+        val next = if (prior == null) TrustedFamilyCalendar.start(serverTime, nowMs, zone)
+            else prior.renew(serverTime, nowMs)
+        if (next != null) familyCalendar = next
+    }
+
+    @Synchronized fun endFamilyCalendar() {
+        familyCalendar = null
+        familyZone = null
+        awaitingFamilyClock = false
+    }
+
     @Synchronized fun refresh(context: Context, fromService: Boolean) {
         initialize(context)
         val running = _state.value.running
@@ -165,7 +193,8 @@ object QuotaRuntime {
         saved = candidate
         lastCheckpointMs = SystemClock.elapsedRealtime()
         _state.value = current.copy(quota = candidate, schedule = schedule, manualPaused = policy.manualPause,
-            scheduleActive = schedule.blocks(LocalDateTime.now()), message = "Regra familiar recebida; verificação local em andamento.")
+            scheduleActive = schedule.blocks(familyCalendar?.localAt(SystemClock.elapsedRealtime()) ?: LocalDateTime.now()),
+            message = "Regra familiar recebida; verificação local em andamento.")
         return true
     }
 
@@ -222,19 +251,29 @@ object QuotaRuntime {
 
     private fun observeInternal(snapshot: NetworkSnapshot, running: Boolean) {
         val before = engine.quota
-        val localNow = LocalDateTime.now()
         val now = SystemClock.elapsedRealtime()
+        val trustedNow = familyCalendar?.localAt(now)
+        val localNow = trustedNow ?: LocalDateTime.now()
+        // Do not reset a supervised quota based on wall time before an
+        // authenticated response, or after its calendar lease has expired.
+        val freezeDay = awaitingFamilyClock || (familyCalendar != null && trustedNow == null) ||
+            (BuildConfig.FAMILY_REMOTE_ENABLED && !running && familyCalendar == null)
+        if (trustedNow != null && engine.quota.day.isAfter(trustedNow.toLocalDate())) {
+            engine = QuotaEngine.correctFutureDay(engine, trustedNow.toLocalDate())
+            history = UsageHistory.prune(history, engine.quota.day)
+            remoteBonus = null
+        }
         if (remoteBonus != null && (now >= bonusDeadline || remoteBonus?.deviceMinutes() == 0)) {
             remoteBonus = null
             engine = QuotaEngine.clearExtra(engine)
         }
         engine = QuotaEngine.observe(engine, UsageSample(
-            date = localNow.toLocalDate(), elapsedRealtimeMs = now,
+            date = if (freezeDay) engine.quota.day else localNow.toLocalDate(), elapsedRealtimeMs = now,
             connection = snapshot.quotaConnection, screenInteractive = snapshot.screenInteractive,
             unlocked = snapshot.unlocked, enabled = RestrictionPolicy.measurementEnabled(running, _state.value.blocking),
         ))
         val rolled = engine.quota.day != before.day
-        if (rolled) history = UsageHistory.rollover(history, before, engine.quota.day)
+        if (engine.quota.day.isAfter(before.day)) history = UsageHistory.rollover(history, before, engine.quota.day)
         if (rolled || now - lastCheckpointMs >= 5_000L) {
             if (!checkpoint(rolled)) _state.value = _state.value.copy(message = "Não foi possível confirmar a gravação da cota.")
         }

@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
+import java.time.Instant
 
 class DeviceSyncCoordinatorTest {
     private val id = UUID.randomUUID()
@@ -32,8 +33,10 @@ class DeviceSyncCoordinatorTest {
         var releases = 0
         var requestsSucceed = true
         val verified = mutableListOf<DevicePolicy>()
+        val clocks = mutableListOf<Instant?>()
         override fun request(policy: DevicePolicy): Boolean { requested = policy; return requestsSucceed }
         override fun verifiedPolicy(policy: DevicePolicy) { verified.add(policy) }
+        override fun authenticatedClock(serverTime: Instant?) { clocks.add(serverTime) }
         override fun confirmed() = actual
         override fun releaseAfterRevocation() { releases++ }
     }
@@ -45,6 +48,7 @@ class DeviceSyncCoordinatorTest {
         var linkError: Int? = null
         var loseReport = false
         var role = "device"
+        var serverTime: Instant? = null
         val reports = mutableListOf<JSONObject>()
         val store = Memory()
         val control = Controller()
@@ -57,7 +61,8 @@ class DeviceSyncCoordinatorTest {
                         "revision":"${policy.revision}","limit_minutes":${policy.limitMinutes},"schedule_enabled":false,
                         "day_mask":127,"start_minute":1320,"end_minute":420,"manual_pause":${policy.manualPause}
                     """.trimIndent()
-                    val link = """{"link_id":"$id","role":"$role","child_id":null,$fields,"applied_revision":null}"""
+                    val timestamp = serverTime?.let { ",\"server_time\":\"$it\"" } ?: ""
+                    val link = """{"link_id":"$id","role":"$role","child_id":null,$fields,"applied_revision":null$timestamp}"""
                     FamilyResponse(200, """{"links":[${if (revoked) "" else link}]}""")
                 }
                 "/v1/report" -> {
@@ -135,6 +140,21 @@ class DeviceSyncCoordinatorTest {
         h.role = "parent"
         assertEquals(SyncOutcome.RETRY, h.sync.poll())
         assertEquals(proofs, h.control.verified.size)
+    }
+    @Test fun authenticatedCalendarOnlyFollowsValidLinkedPolicy() {
+        val h = Harness()
+        val instant = Instant.parse("2027-01-02T02:59:59Z")
+        h.serverTime = instant
+        h.policy = p.copy(revision = 2)
+        assertEquals(SyncOutcome.WAITING_MONITOR, h.sync.poll())
+        assertEquals(listOf(instant), h.control.clocks)
+        h.offline = true
+        assertEquals(SyncOutcome.OFFLINE, h.sync.poll())
+        h.offline = false; h.policy = p
+        assertEquals(SyncOutcome.RETRY, h.sync.poll())
+        h.role = "parent"
+        assertEquals(SyncOutcome.RETRY, h.sync.poll())
+        assertEquals(listOf(instant), h.control.clocks)
     }
     @Test fun successfulRevocationClearsCheckpoint() {
         val h = Harness(); h.sync.poll(); h.revoked = true

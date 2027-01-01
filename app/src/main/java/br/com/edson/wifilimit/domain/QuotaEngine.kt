@@ -44,6 +44,12 @@ data class QuotaState(
 object QuotaEngine {
     private const val MAX_SAMPLE_GAP_MS = 5_000L
 
+    /** A verified calendar can correct a stored future date, but the correction
+     * is not a new daily allowance. Preserve consumption and discard the bonus. */
+    fun correctFutureDay(state: QuotaState, trustedDay: LocalDate): QuotaState =
+        if (state.quota.day.isAfter(trustedDay)) QuotaState(state.quota.copy(day = trustedDay, extraMinutes = 0))
+        else state
+
     /** Only count an interval confirmed active at both ends on the same date.
      * A gap from process death, reboot or clock discontinuity is never guessed.
      * Advancing to a new date resets use and bonuses; going backwards does not

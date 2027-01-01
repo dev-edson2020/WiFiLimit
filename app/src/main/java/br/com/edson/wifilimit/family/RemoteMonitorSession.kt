@@ -43,8 +43,12 @@ object RemoteMonitorSession {
                             elapsedNow: () -> Long = SystemClock::elapsedRealtime): Session {
         check(BuildConfig.FAMILY_REMOTE_ENABLED && current == null)
         val session = Session(linkId, elapsedNow)
+        QuotaRuntime.beginFamilyCalendar()
         val control = object : DeviceControl {
             private var verifiedClock = false
+            override fun authenticatedClock(serverTime: java.time.Instant?) = synchronized(this@RemoteMonitorSession) {
+                if (current === session && !session.revoked) QuotaRuntime.acceptFamilyCalendar(serverTime, SystemClock.elapsedRealtime())
+            }
             override fun clockVerified(valid: Boolean) = synchronized(this@RemoteMonitorSession) {
                 if (current === session && !session.revoked) {
                     if (!valid && session.policy?.bonus != null) {
@@ -121,6 +125,7 @@ object RemoteMonitorSession {
     @Synchronized fun end() {
         val hadBonus = current?.policy?.bonus != null
         current = null
+        QuotaRuntime.endFamilyCalendar()
         // Invalidate the session before touching disk, even if that write fails.
         if (hadBonus) runCatching { QuotaRuntime.clearExtra() }
     }

@@ -244,7 +244,8 @@ class FamilyClient(private val transport: FamilyTransport, private val releasePr
             val capable = link.optBoolean("bonus_capable")
             LinkedDevice(link.uuid("link_id"), role, child, link.policy(), link.report(), capable,
                 if (capable && !link.isNull("eligible_day")) LocalDate.parse(link.text("eligible_day")) else null,
-                if (capable) Instant.parse(link.text("server_time")) else null)
+                if (link.has("server_time") && !link.isNull("server_time")) Instant.parse(link.text("server_time"))
+                else if (capable) error("missing server time") else null)
         }.also { require(it.map(LinkedDevice::id).toSet().size == it.size) }
     }
     /** Returns a published revision, NOT confirmation by the child's device. */

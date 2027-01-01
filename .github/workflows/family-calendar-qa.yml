@@ -1,0 +1,77 @@
+name: WiFi Limit · Quota familiar e calendário autenticado
+
+on:
+  push:
+    branches: [qa/codex-native-review]
+
+permissions:
+  contents: read
+
+jobs:
+  loopback-vpn:
+    if: contains(github.event.head_commit.message, '[calendar]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Testar contrato de calendário monotônico
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/calendar-qa
+          javac -encoding UTF-8 -d /tmp/calendar-qa app/src/main/java/br/com/edson/wifilimit/family/TrustedFamilyCalendar.java tests/router/TrustedFamilyCalendarTest.java
+          java -cp /tmp/calendar-qa br.com.edson.wifilimit.family.TrustedFamilyCalendarTest
+      - name: Iniciar API e banco descartáveis
+        working-directory: backend/family
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          nohup node qa/android-loopback-fixture.mjs > "$RUNNER_TEMP/family-fixture.log" 2>&1 &
+          timeout 60 bash -c 'until curl -fsS http://127.0.0.1:8766/health >/dev/null 2>&1; do sleep 1; done'
+      - name: Preparar emulador e servidor HTTP local descartável
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/probe-fixture"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
+          printf 'test fixture\n' > "$RUNNER_TEMP/probe-fixture/probe.txt"
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/probe-fixture" > "$RUNNER_TEMP/probe-http.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell svc wifi enable
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Verificar pareamento, bloqueio remoto, confirmação e revogação
+        shell: bash
+        run: |
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:connectedStagingAndroidTest -PlabInstrumentation=true -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest#actualServiceReceivesReportsAndReleasesRemotely
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
+          totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals['tests'] == 1 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          PY
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/emulator.log" || true
+          cat "$RUNNER_TEMP/probe-http.log" || true
+          cat "$RUNNER_TEMP/family-fixture.log" || true
+          find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -exec cat {} \; || true
