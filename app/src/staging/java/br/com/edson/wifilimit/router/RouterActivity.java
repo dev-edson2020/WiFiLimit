@@ -46,7 +46,8 @@ public final class RouterActivity extends ComponentActivity {
     private JSONObject reviewRule;
     private boolean sent;
     private final Session session = new Session();
-    private boolean loginPainted, nativeLogin;
+    private boolean loginPainted, nativeLogin, unsupportedLogin;
+    private RouterUnavailableView unavailableView;
     private RouterLoginView loginView;
     private long loginAttemptAt;
     private LoginVault vault;
@@ -137,6 +138,10 @@ public final class RouterActivity extends ComponentActivity {
         if (!dark) { INK=0xff182b43; TEAL=0xff286cb6; MUTED=0xff596a7e; BG=0xfff8f9fc; PANEL=0xffedf1f5; }
         protectScreenForRelease();
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(BG);
+            getWindow().setNavigationBarColor(BG);
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
@@ -189,7 +194,7 @@ public final class RouterActivity extends ComponentActivity {
         manageRules.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x221687ff),
                 neonShape(PANEL,dark?0xff304052:0xffd7dfea,15),null));
-        manageRules.setOnClickListener(v -> toggleManualPanel());
+        // The vendor WebView is transport only; no manual panel action.
         manageRules.setVisibility(View.GONE);
         LinearLayout.LayoutParams manageLayout = new LinearLayout.LayoutParams(-1,-2);
         manageLayout.bottomMargin = dp(10);
@@ -224,6 +229,12 @@ public final class RouterActivity extends ComponentActivity {
         loginView.enter.setOnClickListener(v -> askToSaveLogin());
         loginView.forget.setOnClickListener(v -> confirmForgetLogin());
         stage.addView(loginView,new FrameLayout.LayoutParams(-1,-1));
+        unavailableView = new RouterUnavailableView(this,dark,()-> {
+            setResult(android.app.Activity.RESULT_FIRST_USER);
+            finish();
+        });
+        unavailableView.setVisibility(View.GONE);
+        stage.addView(unavailableView,new FrameLayout.LayoutParams(-1,-1));
         loginCredit = label("© Desenvolvido por Edson Meira",12,MUTED,false);
         loginCredit.setGravity(Gravity.CENTER);
         loginCredit.setPadding(0,dp(4),0,0);
@@ -234,8 +245,7 @@ public final class RouterActivity extends ComponentActivity {
         setContentView(root);
         getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (manualPanel && active && wifi()) toggleManualPanel();
-                else finish();
+                finish();
             }
         });
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(!dark);
@@ -492,12 +502,15 @@ public final class RouterActivity extends ComponentActivity {
         },1800);
     }
     private void showVendorFallback() {
-        // Unknown/additional login checks must remain accessible, never bypassed.
+        // Do not display or bypass unknown vendor authentication challenges.
+        unsupportedLogin=true;
         nativeLogin=false;
         loginPainted=true;
         loginView.clear();
-        web.getSettings().setUseWideViewPort(true);
-        web.getSettings().setLoadWithOverviewMode(true);
+        cancelRead();
+        clearPendingLogin();
+        if (web!=null) web.stopLoading();
+        session.error();
         renderScreen();
     }
     private void renderScreen() {
@@ -505,7 +518,7 @@ public final class RouterActivity extends ComponentActivity {
         boolean visibleForm=form && loginPainted;
         if (session.secure() || manualPanel) protectScreenForRelease();
         if (web != null) {
-            web.setVisibility((visibleForm && !nativeLogin) || manualPanel ? View.VISIBLE : View.INVISIBLE);
+            web.setVisibility(View.INVISIBLE);
             web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
         loginLoading.setVisibility(form && !visibleForm ? View.VISIBLE : View.GONE);
@@ -534,8 +547,16 @@ public final class RouterActivity extends ComponentActivity {
         cards.setInteractivity(current && !manualPanel,
             pendingVisual && reviewRule != null ? reviewRule.optString("ref") : null,
             pendingVisual && reviewRule != null && "desligado".equals(reviewRule.optString("estado")));
-        manageRules.setVisibility(!manualPanel && session.screen==Session.Screen.CARDS && wifi() ? View.VISIBLE : View.GONE);
+        manageRules.setVisibility(View.GONE);
         manageRules.setEnabled(reviewRule==null && active && wifi());
+        unavailableView.setVisibility(unsupportedLogin ? View.VISIBLE : View.GONE);
+        if (unsupportedLogin) {
+            loginLoading.setVisibility(View.GONE); loginView.setVisibility(View.GONE);
+            scroll.setVisibility(View.GONE); tools.setVisibility(View.GONE);
+            logout.setVisibility(View.GONE); routerSubtitle.setVisibility(View.GONE);
+            routerIp.setVisibility(View.GONE); loginCredit.setVisibility(View.GONE);
+            screenTitle.setText("Meu Wi-Fi"); unavailableView.bringToFront();
+        }
         boolean emptyPreview=mirrorTest && visibleForm && nativeLogin && loginAttemptAt==0 &&
             !loginView.hasPrivateInput();
         // Only this owner's explicit QA build may capture the native, authenticated device list.
@@ -714,6 +735,7 @@ public final class RouterActivity extends ComponentActivity {
 
     private void refresh() {
         if (!ready || !active || exiting || clearingCookies) return;
+        unsupportedLogin=false;
         manualPanel=false;
         Network candidate=supportedNetwork();
         if (candidate==null) {
@@ -966,7 +988,7 @@ public final class RouterActivity extends ComponentActivity {
                     lastConfirmedRows=null;
                     pendingVisual=false;
                     session.exit();
-                    fail("Modelo ou firmware não compatível com este adaptador. Use o controle familiar.");
+                    showVendorFallback();
                     return;
                 }
                 if ("passo".equals(type)) {

@@ -47,6 +47,34 @@ class SupportJourneyTest {
         }
     }
 
+    @Test fun unsupportedRouterNative() {
+        for (dark in listOf(true,false)) {
+            ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                var opened = false
+                lateinit var view:br.com.edson.wifilimit.router.RouterUnavailableView
+                scenario.onActivity { a ->
+                    view=br.com.edson.wifilimit.router.RouterUnavailableView(a,dark,Runnable { opened=true })
+                    a.setContentView(view)
+                }
+                val device=androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                val by=androidx.test.uiautomator.By.text("Abrir Família")
+                val button=device.wait(androidx.test.uiautomator.Until.findObject(by),10_000)
+                assertNotNull("Native fallback is visible",button)
+                assertFalse(device.hasObject(androidx.test.uiautomator.By.text("Painel original")))
+                scenario.onActivity {
+                    assertTrue(view.width>0 && view.height>0)
+                    val bitmap=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(bitmap))
+                    val name=if(dark) "router-unavailable-dark" else "router-unavailable-light"
+                    File(target.filesDir,"$name.png").outputStream().use { out -> assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,out)) }
+                }
+                button.click()
+                device.waitForIdle()
+                assertTrue(opened)
+            }
+        }
+    }
+
     @Test fun launcherAndSettings() {
         val prefs = target.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
         try {
@@ -102,7 +130,7 @@ class SupportJourneyTest {
                 tap("Notebook")
                 ui.onNodeWithText("Salvar bloqueio").assertDoesNotExist()
                 ui.onNodeWithText("Por horário").assertDoesNotExist()
-                ui.onNodeWithText("Edite o horário no painel original do roteador.").assertIsDisplayed()
+                ui.onNodeWithText("Agendamento indisponível neste roteador.").assertIsDisplayed()
                 save("schedule-$theme",ui.onNodeWithTag("schedule_page"))
                 tap("Voltar")
                 ui.onNodeWithText("Notebook").assertExists()
@@ -124,6 +152,8 @@ class SupportJourneyTest {
                     ui.onNodeWithText("Tema escuro").assertExists()
                     ui.onNodeWithTag("owner_tab_1").performClick()
                     ui.onNodeWithText("Roteador da sua rede").assertExists()
+                    ui.onNodeWithText("Painel original").assertDoesNotExist()
+                    ui.onNodeWithText("Controle familiar").assertExists()
                     ui.onNodeWithTag("owner_tab_0").performClick()
                     tap("Velocidade")
                     ui.onNodeWithTag("owner_tabs").assertDoesNotExist()

@@ -210,6 +210,9 @@ class StagingActivity : ComponentActivity() {
             }
         }
         var notice by remember { mutableStateOf(if(BuildConfig.FAMILY_STAGING) LAB_NOTICE else "") }
+        LaunchedEffect(page, entryMode) {
+            if (page != FamilyPage.INVITE && notice == "Convite revogado.") notice = ""
+        }
         var startLink by remember { mutableStateOf<UUID?>(null) }
         var lastRefresh by remember { mutableStateOf<Instant?>(null) }
         var now by remember { mutableStateOf(Instant.now()) }
@@ -289,7 +292,7 @@ class StagingActivity : ComponentActivity() {
                     protectScreenForRelease()
                     ticketProfileId = selected
                     ticket = issued
-                    notice = "Convite gerado. Válido por cinco minutos."
+                    notice = ""
                 }
             }
         }
@@ -500,6 +503,9 @@ class StagingActivity : ComponentActivity() {
             if (!mirrorTest || commercialOrigin!=null) protectScreenForRelease()
             entryMode = EntryMode.FAMILY
         }
+        val routerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_FIRST_USER && role != FamilyRole.DEVICE) openPage(FamilyPage.PEOPLE)
+        }
         val tab = when {
             role == FamilyRole.DEVICE || support != null || recoveryPrompt != null ||
                 profileDialog || manageFamilyDialog || editLink != null || ticket != null -> -1
@@ -606,7 +612,7 @@ class StagingActivity : ComponentActivity() {
                     LabStatePill(if (gateway==null) "Sem roteador detectado" else "Modelo a confirmar",StateTone.NEUTRAL)
                     Text(when {
                         gateway==null -> "Conecte-se à sua rede para continuar."
-                        candidate -> "O modelo será confirmado após o login."
+                        candidate -> "Vamos verificar se o roteador tem suporte."
                         else -> "Este endereço ainda não tem adaptador compatível."
                     },color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium,
                         textAlign=TextAlign.Center)
@@ -617,7 +623,7 @@ class StagingActivity : ComponentActivity() {
                         enabled=candidate,trailingIcon=true,onClick={
                             val current=NetworkReader.read(this@StagingActivity).routerAddress
                             if (current==gateway && RouterScope.supportsCandidate(current)) {
-                                startActivity(Intent(this@StagingActivity,RouterActivity::class.java)
+                                routerLauncher.launch(Intent(this@StagingActivity,RouterActivity::class.java)
                                     .putExtra("dark",dark).putExtra("mirror_test",BuildConfig.FAMILY_STAGING&&mirrorTest))
                             } else { gateway=current; routerNotice="A rede mudou. Atualize a consulta." }
                         })
@@ -626,13 +632,9 @@ class StagingActivity : ComponentActivity() {
                             gateway=NetworkReader.read(this@StagingActivity).routerAddress
                             routerNotice=null
                         },modifier=Modifier.weight(1f)) { Text("Atualizar rede",textAlign=TextAlign.Center) }
-                        TextButton(enabled=gateway!=null,modifier=Modifier.weight(1f),onClick={
-                            val current=NetworkReader.read(this@StagingActivity).routerAddress
-                            if (current==gateway && current!=null) {
-                                runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("http://$current/"))) }
-                                    .onFailure { routerNotice="Não foi possível abrir o painel." }
-                            } else { gateway=current; routerNotice="A rede mudou. Atualize antes de continuar." }
-                        }) { Text("Painel original",textAlign=TextAlign.Center) }
+                        TextButton(modifier=Modifier.weight(1f),onClick={ openPage(FamilyPage.PEOPLE) }) {
+                            Text("Controle familiar",textAlign=TextAlign.Center)
+                        }
                     }
                     routerNotice?.let { Text(it,color=colors.onSurfaceVariant,
                         style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }

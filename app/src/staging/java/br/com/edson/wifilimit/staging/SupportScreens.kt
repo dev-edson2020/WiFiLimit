@@ -131,9 +131,9 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     var expanded by remember { mutableIntStateOf(0) }
     listOf(
         "Como bloquear um dispositivo?" to "Em Meu Wi-Fi, entre no roteador compatível e ative a chave da regra. Confira o estado após a atualização.",
-        "Como vincular um aparelho?" to "Em Família, abra o perfil e gere um QR Code. Leia no outro aparelho e confirme o vínculo. Depois associe o perfil em Configurar aparelho.",
+        "Como vincular um aparelho?" to "Em Família, escolha o perfil e gere o QR Code. Leia no Android do filho e confirme o vínculo.",
         "Como definir o limite diário?" to "Em Limite diário, escolha um aparelho vinculado, ajuste o tempo e salve. Aguarde a confirmação do aparelho.",
-        "Roteador não compatível?" to "Use o painel do fabricante. O controle familiar funciona separadamente nos aparelhos vinculados.",
+        "Roteador não compatível?" to "Use Família para controlar o Wi-Fi dos aparelhos Android vinculados.",
         "Como recuperar o acesso?" to "Para a senha do roteador, consulte o administrador da rede. Para a conta Google, use a recuperação do Google."
     ).forEachIndexed { index, (question, answer) ->
         val open = index == expanded
@@ -266,7 +266,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
             supportingText = { Text(nameError.ifEmpty { "1 a 10 caracteres" }) })
     }
     else {
-        Hint("Edite o horário no painel original do roteador.")
+        Hint("Agendamento indisponível neste roteador.")
         TextButton(onClick = { onDismissRouter?.invoke() }) { Text("Voltar") }
         return
     }
