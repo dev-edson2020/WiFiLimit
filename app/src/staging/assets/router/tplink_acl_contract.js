@@ -14,7 +14,8 @@ const mac=value=>{
   return /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(x) &&
     x!=='00:00:00:00:00:00' && (parseInt(x.slice(0,2),16)&1)===0 ? x:null;
 };
-const ownName=m=>'WFL-'+m.replace(/:/g,'');
+// Physical BR V6 and official emulator have a 15-character host/rule name limit.
+const ownName=m=>'WL-'+m.replace(/:/g,'');
 const reject=reason=>({ok:false,reason,steps:[]});
 function plan(snapshot, request) {
   if (!snapshot || !request || snapshot.hardware!==model || snapshot.firmware!==firmware ||
