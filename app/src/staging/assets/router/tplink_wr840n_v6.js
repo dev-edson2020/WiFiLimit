@@ -98,6 +98,8 @@
       state.start=Date.now();
       return nav('#menu_wlstat','#__wlStats.htm') ? advance(88) : openAcl();
     }
+    // Start every sample from the DHCP inventory; never retain stale WLAN evidence.
+    state.base={...state.base,clientes:state.dhcpClients};
     const table=unique(data,'#staTbl');
     if(!table || !table.rows || !content.includes('Estatísticas Wireless')) return wait();
     const labels=['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID'];
@@ -112,8 +114,13 @@
       seen.add(mac);
       if(v[2]==='Associado') associated.add(mac);
     }
-    state.base={...state.base,clientes:state.base.clientes.map((client,i)=>associated.has(state.leaseOrder[i])
-      ? {...client,rede:'Wi-Fi · associado'} : client)};
+    const matched=state.dhcpClients.map((client,i)=>associated.has(state.leaseOrder[i])
+      ? {...client,rede:'Wi-Fi · associado'} : client);
+    // A station with no DHCP lease may have a static address; report only the
+    // evidence the router actually supplied. Do not invent its name/IP or MAC controls.
+    const unlisted=[...associated].filter(mac=>!state.dhcpObserved.has(mac))
+      .map(()=>({nome:'Desconhecido',rede:'Wi-Fi · associado',ip:'',regra:-2}));
+    state.base={...state.base,clientes:[...matched,...unlisted]};
     return openAcl();
   }
   if (inspect && step>=84 && step<=86) {
@@ -191,7 +198,7 @@
       !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) || ip.split('.').some(n=>Number(n)>255)) continue;
     if(seen.has(mac)){duplicated.add(mac);continue;}
     seen.add(mac);
-    const nome=v[1] && v[1].length<=128 && !/[\x00-\x1f\x7f]/.test(v[1]) ? v[1] : 'Desconhecido';
+    const nome=v[1] && v[1].length<=128 && !/[\x00-\x1f\x7f]/.test(v[1]) && !/^(unknown|desconhecido|--|n\/a)$/i.test(v[1]) ? v[1] : 'Desconhecido';
     result.push({nome,rede:'DHCP · presença não confirmada',ip,regra:-2,mac});
   }
   const clients=result.filter(x=>!duplicated.has(x.mac)).map(({mac,...x})=>x);
@@ -199,6 +206,8 @@
   if (!withScan) return base;
   if (!state || state.id!==scan || Date.now()>state.until) return {tipo:'incompativel'};
   state.base=base;
+  state.dhcpClients=clients;
+  state.dhcpObserved=new Set(seen);
   state.leaseOrder=result.filter(x=>!duplicated.has(x.mac)).map(x=>x.mac);
   state.leases=new Set(state.leaseOrder);
   state.start=Date.now();

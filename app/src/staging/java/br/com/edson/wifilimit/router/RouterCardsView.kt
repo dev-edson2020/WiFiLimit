@@ -233,7 +233,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                     }
                     if (expired) Text("Consulta expirada. Consulte os aparelhos novamente.", color = colors.onSurfaceVariant)
                     if (readOnlyRouter) {
-                        Text("Consulta DHCP. Controle ainda não validado.", color = colors.onSurfaceVariant)
+                        Text("Controle ainda não validado.", color = colors.onSurfaceVariant)
                         if (!expired && aclReport.isNotEmpty()) Text(aclReport)
                         if (aclListener != null) {
                             var review by remember { mutableStateOf(false) }

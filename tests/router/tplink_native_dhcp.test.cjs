@@ -151,8 +151,8 @@ function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missin
     p.data.body=element('Estatísticas Wireless');
     const hdr=['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID'];
     const associated=row(['1','02:00:00:00:00:01','Associado','15','8','Simulated']);
-    d['#staTbl']=[{rows:[row(badHeader?hdr.slice().reverse():hdr),...missing?[]:[associated,...duplicate?[associated]:[]],row(['3','02:00:00:00:00:03','Associado','1','1','Simulated'])]}];
-    const r=read(88);if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));return r.clientes;}
+    d['#staTbl']=[{rows:[row(badHeader?hdr.slice().reverse():hdr),...missing?[]:[associated,...duplicate?[associated]:[],row(['3','02:00:00:00:00:03','Associado','1','1','Simulated'])]]}];
+    const r=read(88);if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));assert.deepEqual(JSON.stringify(read(88)),JSON.stringify(r));return r.clientes;}
     assert.equal(r.numero,84);
   }
   d['#enableFw']=[{type:'checkbox',checked:false}];d['#act_en']=[{type:'radio',checked:true}];d['#act_dis']=[{type:'radio',checked:false}];
@@ -161,9 +161,10 @@ function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missin
   assert.ok(!JSON.stringify(result).includes('02:00:00'));
   return result.clientes;
 }
-test('official wireless association provides positive presence evidence only when MAC matches',()=>{
-  const clients=inspectWireless();assert.equal(clients.length,2);
-  assert.deepEqual(Array.from(clients,c=>c.rede),['Wi-Fi · associado','DHCP · presença não confirmada']);
+test('wireless association includes matching leases and unknown stations without inventing an IP',()=>{
+  const clients=inspectWireless();assert.equal(clients.length,3);
+  assert.deepEqual(Array.from(clients,c=>c.rede),['Wi-Fi · associado','DHCP · presença não confirmada','Wi-Fi · associado']);
+  assert.equal(clients[2].nome,'Desconhecido');assert.equal(clients[2].ip,'');
   assert.ok(clients.every(c=>c.regra===-2));
 });
 test('empty, malformed, duplicate or unexpected wireless evidence never implies offline or online',()=>{
@@ -172,5 +173,7 @@ test('empty, malformed, duplicate or unexpected wireless evidence never implies 
 });
 
 test('ordinary device refresh reads wireless presence without visiting access control',()=>{
-  const clients=inspectWireless({plain:true});assert.deepEqual(Array.from(clients,c=>c.rede),['Wi-Fi · associado','DHCP · presença não confirmada']);
+  const clients=inspectWireless({plain:true});assert.deepEqual(Array.from(clients,c=>c.rede),['Wi-Fi · associado','DHCP · presença não confirmada','Wi-Fi · associado']);
 });
+
+test('router placeholder Unknown is displayed in Portuguese',()=>{const p=panel();p.clientRows[0].cells[1].innerText='Unknown';p.data.body=element('Lista de Clientes DHCP');assert.equal(execute(p.root,[83]).clientes[0].nome,'Desconhecido');});
