@@ -1,4 +1,4 @@
-(function tpLinkRead(step, edit, pending, theme, loginAction, scan) {
+(function tpLinkRead(step, edit, pending, theme, loginAction, scan, generation) {
   'use strict';
   // Android pins the active Wi-Fi gateway and enforces allowed transport.
   // This adapter checks the origin, then the router model and exact firmware,
@@ -71,23 +71,58 @@
   const withScan = typeof scan==='string' && scan.length>0;
   const inspect = withScan && scan.startsWith('acl:');
   const key=Symbol.for('wfl.wr840n.inspection');
-  const state=document[key];
-  const advance=numero=>({tipo:'passo',numero});
+  let state=document[key];
+  const begin=()=>{
+    const record={id:scan,generation,until:Date.now()+30000,phase:81};
+    document[key]=record;
+    setTimeout(()=>{if(document[key]===record) delete document[key];},30000);
+    return record;
+  };
+  // Only the initial status navigation may replace an active scan. Late
+  // evaluations and old expiry callbacks cannot re-open a previous submenu.
+  if(withScan && step>=81 && step<=88){
+    if(!state && step===81 && generation===undefined)state=begin();
+    if(!state || state.id!==scan || state.generation!==generation || state.phase!==step || Date.now()>state.until)
+      return incompatible('TP_SCAN_STATE');
+  }
+  const advance=numero=>{
+    if(withScan){state.phase=numero;state.start=Date.now();}
+    return {tipo:'passo',numero};
+  };
   const aclMenus={'#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'};
   const openMenu=id=>aclMenus[id] && nav(id,aclMenus[id]);
+  const expanded=id=>{
+    const link=unique(menu,id);
+    return link && typeof link.getClientRects==='function' && visible(menu,link);
+  };
   // Record only page counts and shape. A missing pager is never proof of one page.
   const pageEvidence=(doc,tbl)=>{
     const pages=Array.from(doc.querySelectorAll('[aria-current="page"],[role="status"],.pagination,.pager'));
     const hints=pages.map(e=>normalized(e.innerText||e.textContent))
       .map(t=>/^Página ([1-9][0-9]{0,3}) (?:de|\/) ([1-9][0-9]{0,3})$/i.exec(t)).filter(Boolean);
+    // Old pages can use plain buttons instead of ARIA navigation. Count
+    // structure only, outside the inventory. Never return captions or URLs.
+    const controls=Array.from(doc.querySelectorAll('input[type="button"],button,a[rel="prev"],a[rel="next"]'))
+      .filter(e=>!tbl.contains?.(e)).slice(0,128);
+    let prevCount=0,nextCount=0,disabled=0;
+    for(const e of controls){
+      const label=normalized(e.tagName==='INPUT'?e.value:e.textContent);
+      const rel=e.getAttribute?.('rel');
+      const prev=rel==='prev'||/^(?:anterior|voltar página|prev(?:ious)?|[<«]{1,2})$/i.test(label);
+      const forward=rel==='next'||/^(?:pr[oó]xim[ao]|seguinte|next|[>»]{1,2})$/i.test(label);
+      if(prev)prevCount++;
+      if(forward)nextCount++;
+      if((prev||forward) && e.disabled===true)disabled++;
+    }
     const total=tbl.getAttribute?.('aria-rowcount');
     const next=doc.querySelectorAll('a[rel="next"],button[aria-label="Próxima página"]');
     return {page:hints.length===1?Number(hints[0][1]):0,pages:hints.length===1?Number(hints[0][2]):0,
-      total:/^[0-9]{1,4}$/.test(total)?Number(total):-1,more:next.length>0 || hints.length>1};
+      total:/^[0-9]{1,4}$/.test(total)?Number(total):-1,more:next.length>0 || hints.length>1,
+      markers:Math.min(128,pages.length),prevCount,nextCount,disabled};
   };
   const report=(acl,matches=0,visibleRules=-1,defaultAllow=false,details={})=>({
     ...state.base,acl,matches,visibleRules,defaultAllow,
-    evidence:{dhcp:state.dhcpPage,wlan:state.wlanPage,hosts:state.hostPage,
+    evidence:{stage:step,stop:state.stop||'TP_READ_OK',dhcp:state.dhcpPage,wlan:state.wlanPage,hosts:state.hostPage,
       uniqueLeases:state.uniqueLeases===true,associated:state.associated?.size??-1,
       visibleHosts:state.hosts?.size??-1,...details}
   });
@@ -111,13 +146,22 @@
   };
   // Wireless association is positive evidence only. A DHCP lease alone is not
   // proof of current presence, and a missing WLAN entry says nothing about Ethernet.
-  const openAcl=()=>{state.start=Date.now();return !inspect ? state.base : openMenu('#menu_fw') ? advance(84) : report('unknown');};
+  const incomplete=code=>{state.stop=code;return report('unknown');};
+  const openAcl=()=>{
+    if(!inspect)return state.base;
+    // Clicking an expanded parent may collapse the menu on a repeat scan.
+    if(expanded('#menu_fwrule')){
+      state.ruleRequested=true;
+      return openMenu('#menu_fwrule')?advance(84):incomplete('TP_RULE_LINK');
+    }
+    if(!unique(menu,'#menu_fw'))return Date.now()-state.start<5000 ? {tipo:'aguarde'} : incomplete('TP_ACL_MENU_WAIT');
+    return openMenu('#menu_fw')?advance(84):incomplete('TP_ACL_LINK');
+  };
   if (withScan && (step===87 || step===88)) {
     if (!state || state.id!==scan || !state.base || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
     const wait=()=>Date.now()-state.start<2000 ? {tipo:'aguarde'} : openAcl();
     if(step===87) {
       if(!unique(menu,'#menu_wlstat')) return wait();
-      state.start=Date.now();
       return nav('#menu_wlstat','#__wlStats.htm') ? advance(88) : openAcl();
     }
     // Start every sample from the DHCP inventory; never retain stale WLAN evidence.
@@ -149,47 +193,67 @@
   }
   if (inspect && step>=84 && step<=86) {
     if (!state || state.id!==scan || !state.base || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
-    const wait=()=>Date.now()-state.start<2500 ? {tipo:'aguarde'} : report('unknown');
+    const wait=code=>{
+      state.hostSample=null;
+      return Date.now()-state.start<5000 ? {tipo:'aguarde'} : incomplete(code);
+    };
+    if(data.readyState && data.readyState!=='complete')return wait('TP_FRAME_LOADING');
     if (step===84) {
       const policy=aclPolicy();
-      if(!policy) return wait();
+      if(!policy){
+        if(!state.ruleRequested && expanded('#menu_fwrule') && Date.now()-state.start>=700){
+          state.ruleRequested=true;
+          if(!openMenu('#menu_fwrule'))return incomplete('TP_RULE_LINK');
+        }
+        return wait('TP_POLICY_WAIT');
+      }
       if(policy.state==='deny') return report('deny');
       // Disabled does not mean empty. Read the visible saved host and rule
       // inventories even when the global switch is off. Never submit anything.
-      if (!unique(menu,'#menu_fwlan')) return wait();
+      if (!unique(menu,'#menu_fwlan')) return wait('TP_HOST_MENU_WAIT');
       state.policy=policy;
-      state.start=Date.now();
-      return openMenu('#menu_fwlan') ? advance(85) : report('unknown');
+      return openMenu('#menu_fwlan') ? advance(85) : incomplete('TP_HOST_LINK');
     }
     const hosts=step===85;
     const tbl=unique(data,hosts?'#lantbl':'#fwtbl');
-    if (!tbl || !tbl.rows) return wait();
-    if (tbl.rows.length>256) return report('unknown');
+    if (!tbl || !tbl.rows) return wait(hosts?'TP_HOST_TABLE_WAIT':'TP_RULE_TABLE_WAIT');
+    if (tbl.rows.length>256) return incomplete('TP_TABLE_LIMIT');
     const labels=hosts ? ['Descrição','Info sobre Endereço','Editar'] :
       ['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'];
     const prefix=hosts?'lanid':'fwid';
     const allRows=Array.from(data.querySelectorAll('tr'));
     const headings=allRows.filter(r=>JSON.stringify(aclCells(r,prefix,true))===JSON.stringify(labels));
-    if(headings.length!==1) return report('unknown');
+    if(headings.length!==1) return wait(hosts?'TP_HOST_HEADER_WAIT':'TP_RULE_HEADER_WAIT');
     const rows=Array.from(tbl.rows).filter(r=>r!==headings[0]).map(r=>aclCells(r,prefix,false));
     const names=new Set(), targets=new Set();
     for(const row of rows) {
-      if (!row || row.length!==labels.length || !row[0] || names.has(row[0])) return report('unknown');
+      if (!row || row.length!==labels.length || !row[0] || names.has(row[0])) return incomplete('TP_AMBIGUOUS_ROW');
       names.add(row[0]);
       const addr=hosts ? row[1].toUpperCase().replace(/-/g,':') : state.hosts.get(row[1]);
       if (!addr || !/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(addr) ||
-          addr==='00:00:00:00:00:00' || (parseInt(addr,16)&1) || targets.has(addr)) return report('unknown');
+          addr==='00:00:00:00:00:00' || (parseInt(addr,16)&1) || targets.has(addr)) return incomplete('TP_AMBIGUOUS_TARGET');
       targets.add(addr);
     }
     if (hosts) {
-      state.hostPage=pageEvidence(data,tbl);
+      if(!unique(menu,'#menu_fwrule'))return wait('TP_RULE_MENU_WAIT');
+      // Headers often arrive before the body. Never navigate away from
+      // hosts on the first empty render or while rows are still changing.
+      const page=pageEvidence(data,tbl);
+      const sample=JSON.stringify([page,rows]);
+      if(state.hostSample!==sample){
+        state.hostSample=sample;
+        return Date.now()-state.start<5000 ? {tipo:'aguarde'} : incomplete('TP_HOST_UNSTABLE');
+      }
+      state.hostSample=null;
+      state.hostPage=page;
       state.hosts=new Map(Array.from(names,(name,i)=>[name,rows[i][1].toUpperCase().replace(/-/g,':')]));
-      state.start=Date.now();
-      return openMenu('#menu_fwrule') ? advance(86) : report('unknown');
+      return openMenu('#menu_fwrule') ? advance(86) : incomplete('TP_RULE_LINK');
     }
     const current=aclPolicy();
-    if(!state.policy || !current || current.state!==state.policy.state ||
-        current.defaultAllow!==state.policy.defaultAllow) return report('unknown');
+    if(!current)return wait('TP_RULE_POLICY_WAIT');
+    if(!state.policy || current.state!==state.policy.state ||
+        current.defaultAllow!==state.policy.defaultAllow) return incomplete('TP_POLICY_CHANGED');
+    state.stop=null;
     // Counts refer to visible rows only. They are NOT proof that pagination,
     // rule shape, all hosts, or actual network enforcement were validated.
     // A matching label is only a candidate. Neither ownership nor direction
@@ -205,6 +269,12 @@
        candidates:state.leaseOrder.map(addr=>candidates.some(r=>state.hosts.get(r[1])===addr))});
   }
   if (step!==81 && step!==82 && step!==83) {
+    if(withScan && step===10){
+      if(state && Number.isInteger(state.generation) &&
+          (!Number.isInteger(generation) || generation<state.generation ||
+          (generation===state.generation && state.id!==scan)))return incompatible('TP_SCAN_STATE');
+      if(!state || state.id!==scan)state=begin();
+    }
     if (!unique(menu,'#menu_status')) return {tipo:'aguarde'};
     return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : incompatible('TP_STATUS_LINK');
   }
@@ -215,18 +285,13 @@
       const labels=['Versão de Firmware:','Versão de Hardware:','Modo de Operação:'];
       return labels.every(label=>content.includes(label)) ? incompatible('TP_FIRMWARE') : {tipo:'aguarde'};
     }
-    if (withScan) {
-      const record={id:scan,until:Date.now()+15000};
-      document[key]=record;
-      setTimeout(()=>{if(document[key]===record) delete document[key];},15000);
-    }
     if (!unique(menu,'#menu_dhcp')) return {tipo:'aguarde'};
-    return nav('#menu_dhcp','#__dhcp.htm') ? {tipo:'passo',numero:82} : incompatible('TP_DHCP_LINK');
+    return nav('#menu_dhcp','#__dhcp.htm') ? advance(82) : incompatible('TP_DHCP_LINK');
   }
   if (step===82) {
     const link=unique(menu,'#menu_dhcpclient');
     if (!link) return {tipo:'aguarde'};
-    return nav('#menu_dhcpclient','#__dhcpClient.htm') ? {tipo:'passo',numero:83} : incompatible('TP_DHCP_CLIENT_LINK');
+    return nav('#menu_dhcpclient','#__dhcpClient.htm') ? advance(83) : incompatible('TP_DHCP_CLIENT_LINK');
   }
   const table=unique(data,'#hostTbl');
   if(!table || !content.includes('Lista de Clientes DHCP')) return {tipo:'aguarde'};
@@ -260,6 +325,5 @@
   state.dhcpObserved=new Set(seen);
   state.leaseOrder=result.filter(x=>!duplicated.has(x.mac)).map(x=>x.mac);
   state.leases=new Set(state.leaseOrder);
-  state.start=Date.now();
   return nav('#menu_wl','#__wlBasic.htm') ? advance(87) : openAcl();
 })

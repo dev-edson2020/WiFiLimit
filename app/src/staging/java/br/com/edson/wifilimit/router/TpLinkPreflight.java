@@ -60,16 +60,46 @@ final class TpLinkPreflight {
         else reason="independent-control";
         return new TpLinkPreflight(reason,linked,correlated?candidates:0,correlated);
     }
+    static boolean ownsWait(RouterAdapters.Profile profile,String scan,int phase) {
+        return profile!=null && profile.supports(RouterAdapters.Feature.ACL_INSPECTION) &&
+            scan!=null && phase>=81 && phase<=88;
+    }
+    static String stopCode(JSONObject evidence) {
+        String code=evidence==null?"":evidence.optString("stop");
+        switch(code) {
+            case "TP_READ_OK": case "TP_ACL_LINK": case "TP_RULE_LINK": case "TP_HOST_LINK":
+            case "TP_ACL_MENU_WAIT": case "TP_FRAME_LOADING": case "TP_POLICY_WAIT":
+            case "TP_HOST_MENU_WAIT": case "TP_RULE_MENU_WAIT": case "TP_HOST_TABLE_WAIT":
+            case "TP_RULE_TABLE_WAIT": case "TP_TABLE_LIMIT": case "TP_HOST_HEADER_WAIT":
+            case "TP_RULE_HEADER_WAIT": case "TP_AMBIGUOUS_ROW": case "TP_AMBIGUOUS_TARGET":
+            case "TP_HOST_UNSTABLE": case "TP_RULE_POLICY_WAIT": case "TP_POLICY_CHANGED":
+                return code;
+            default: return "TP_UNKNOWN_STAGE";
+        }
+    }
+    static String counts(JSONObject evidence,String table) {
+        JSONObject page=evidence==null?null:evidence.optJSONObject(table);
+        if(page==null)return "";
+        StringBuilder out=new StringBuilder();
+        for(String key:new String[]{"markers","prevCount","nextCount","disabled"}) {
+            Object value=page.opt(key);
+            if(value instanceof Integer && (int)value>=0 && (int)value<=128)
+                out.append(' ').append(key).append('=').append(value);
+        }
+        return out.toString();
+    }
     static String pageDiagnostic(JSONObject evidence,String key) {
         JSONObject page=evidence==null?null:evidence.optJSONObject(key);
         if(page==null)return "TP_TABLE_NOT_OBSERVED";
         if(page.optBoolean("more") || page.optInt("pages")>1)return "TP_PAGER_MULTIPLE";
+        if(page.optInt("prevCount")>0 || page.optInt("nextCount")>0)return "TP_LEGACY_CONTROLS";
         if(page.optInt("page")!=1 || page.optInt("pages")!=1)return "TP_PAGER_UNKNOWN";
         return page.optInt("total",-1)<0?"TP_TOTAL_UNKNOWN":"TP_SINGLE_PAGE_HINT";
     }
     private static boolean singlePage(JSONObject evidence,String key,int count) {
         JSONObject page=evidence.optJSONObject(key);
-        return count>=0 && page!=null && page.optInt("page")==1 && page.optInt("pages")==1 &&
+        return count>=0 && page!=null && page.optInt("prevCount")==0 && page.optInt("nextCount")==0 &&
+            page.optInt("page")==1 && page.optInt("pages")==1 &&
             !page.optBoolean("more",true) && page.optInt("total",-1)==count;
     }
 

@@ -34,6 +34,23 @@ final class RouterAdapters {
             Feature.LOGIN,Feature.INVENTORY,Feature.MANUAL,Feature.SCHEDULE_READ)
     };
 
+    // Scope each asynchronous read to a single dispatch, including consecutive
+    // samples of the same step. A new document or refresh changes the epoch.
+    static final class Poll {
+        private long issued;
+        private int epoch,step;
+        private String scan;
+        long begin(int epoch,int step,String scan) {
+            this.epoch=epoch;this.step=step;this.scan=scan;
+            return ++issued;
+        }
+        boolean take(long ticket,int currentEpoch,int currentStep,String currentScan) {
+            if(ticket!=issued || epoch!=currentEpoch || step!=currentStep ||
+                    !java.util.Objects.equals(scan,currentScan))return false;
+            issued++;
+            return true;
+        }
+    }
     static Profile resolve(String type,String hardware,String firmware) {
         Profile match=null;
         for(Profile p:readers) if(p.listType.equals(type) && p.hardware.equals(hardware) && p.firmware.equals(firmware)){

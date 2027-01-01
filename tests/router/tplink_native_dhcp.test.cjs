@@ -93,7 +93,8 @@ function inspectAcl({wireless=false,pager=false,enabled=true,duplicate=false,den
   d.tr=[hostHeader,...d['#lantbl'][0].rows];
   const result=read(85);
   if(duplicate) return result;
-  assert.equal(result.numero,86);
+  assert.equal(result.tipo,'aguarde');
+  assert.equal(read(85).numero,86);
   const ruleHeader=checkRow(['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'],'selAll');
   d['#fwtbl']=[{rows:empty?[]:[checkRow([wireless?hostName:'rule',truncated?'fix...':hostName,'Qualquer Host','Qualquer Horário','Negar','Desabilitado','Editar'],'fwid1')]}];
   d.tr=[ruleHeader,...d['#fwtbl'][0].rows];
@@ -231,4 +232,109 @@ test('ACL off with zero visible rows and no pager supplies no proof of completen
  assert.equal(report.evidence.rules.total,-1);
  assert.equal(report.evidence.candidateCount,0);
  assert.equal(report.parcial,true);
+});
+
+// Same document and menu, two explicit inspections. No clocks or real network.
+function repeatedPanel(){
+ const p=panel(),d=p.dataMap,old=p.menu.querySelectorAll,status=p.data.body,expiry=[];
+ let now=1000,expanded=false;
+ const links={};
+ for(const [id,href] of Object.entries({'#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'})){
+   links[id]=element('',{tagName:'A',getAttribute:()=>href,
+     getClientRects:()=>id==='#menu_fw'||expanded?[{}]:[],
+     click:()=>{p.clicked.push(id);if(id==='#menu_fw')expanded=!expanded;}});
+ }
+ p.menu.querySelectorAll=id=>links[id]?[links[id]]:old(id);
+ const run=vm.runInNewContext(script,{document:p.root,location:p.root.location,Date:{now:()=>now},setTimeout:fn=>expiry.push(fn)});
+ const read=(step,n=1)=>run(step,null,null,null,null,'acl:fixture-'+n,n);
+ function start(n){
+   p.data.body=status;d.tr=[header,...p.clientRows];
+   assert.equal(read(10,n).numero,81);assert.equal(read(81,n).numero,82);
+   assert.equal(read(82,n).numero,83);
+   p.data.body=element('Lista de Clientes DHCP');
+   assert.equal(read(83,n).numero,84);
+ }
+ function policy(){
+   d['#enableFw']=[{type:'checkbox',checked:false}];
+   d['#act_en']=[{type:'radio',checked:true}];
+   d['#act_dis']=[{type:'radio',checked:false}];
+ }
+ function hosts(){d['#lantbl']=[{rows:[]}];d.tr=[checkRow(['Descrição','Info sobre Endereço','Editar'],'selAll')];}
+ function rules(){d['#fwtbl']=[{rows:[]}];d.tr=[checkRow(['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'],'selAll')];}
+ return {p,d,read,start,policy,hosts,rules,expiry,advance:ms=>now+=ms};
+}
+test('repeat preflight uses expanded submenu and rejects stale evaluations and expiry callbacks',()=>{
+ const f=repeatedPanel();
+ for(const n of [1,2]){
+   f.start(n);
+   if(n===2){
+     const clicks=f.p.clicked.length;
+     f.expiry[0]();
+     for(const old of [10,81,84,85,86])assert.equal(f.read(old,1).motivo,'TP_SCAN_STATE');
+     assert.equal(f.p.clicked.length,clicks);
+   }
+   f.policy();assert.equal(f.read(84,n).numero,85);
+   f.hosts();assert.equal(f.read(85,n).tipo,'aguarde');assert.equal(f.read(85,n).numero,86);
+   f.rules();
+   for(let i=0;i<3;i++){
+     const r=f.read(86,n);assert.equal(r.acl,'off');assert.equal(r.visibleRules,0);
+     assert.equal(r.evidence.stage,86);assert.equal(r.evidence.rules.pages,0);
+   }
+ }
+ assert.deepEqual(f.p.clicked.filter(k=>k.startsWith('#menu_fw')),
+  ['#menu_fw','#menu_fwlan','#menu_fwrule','#menu_fwrule','#menu_fwlan','#menu_fwrule']);
+});
+test('slow ACL, late hosts header and changing body wait without accepting stale rules',()=>{
+ const f=repeatedPanel();f.start(1);
+ f.advance(3800);assert.equal(f.read(84).tipo,'aguarde');
+ f.policy();assert.equal(f.read(84).numero,85);
+ f.p.data.readyState='loading';f.advance(3600);assert.equal(f.read(85).tipo,'aguarde');
+ f.p.data.readyState='complete';f.hosts();f.d.tr=[];
+ assert.equal(f.read(85).tipo,'aguarde');f.hosts();
+ assert.equal(f.read(85).tipo,'aguarde');
+ f.d['#lantbl'][0].rows.push(checkRow(['fixture','02-00-00-00-00-01','Editar'],'lanid1'));
+ assert.equal(f.read(85).tipo,'aguarde');assert.equal(f.read(85).numero,86);
+ f.advance(4200);assert.equal(f.read(86).tipo,'aguarde');
+ f.rules();assert.equal(f.read(86).evidence.visibleHosts,1);
+});
+test('missing host page on retry never inherits previous evidence',()=>{
+ const f=repeatedPanel();f.start(1);f.policy();f.read(84);f.hosts();f.read(85);f.read(85);f.rules();
+ assert.equal(f.read(86).evidence.visibleHosts,0);
+ f.start(2);f.read(84,2);delete f.d['#lantbl'];f.advance(5100);
+ const r=f.read(85,2);assert.equal(r.acl,'unknown');assert.equal(r.visibleRules,-1);
+ assert.equal(r.evidence.stop,'TP_HOST_TABLE_WAIT');assert.equal(r.evidence.hosts,undefined);
+ assert.equal(r.evidence.rules,undefined);assert.equal(r.evidence.visibleHosts,-1);
+});
+test('legacy navigation controls are counted without click, text or completeness inference',()=>{
+ const f=repeatedPanel();let clicks=0;
+ f.d['input[type="button"],button,a[rel="prev"],a[rel="next"]']=
+  ['Anterior','Próxima','private-marker'].map(value=>element('',{value,tagName:'INPUT',disabled:true,click:()=>clicks++}));
+ f.start(1);f.policy();f.read(84);f.hosts();f.read(85);f.read(85);f.rules();
+ const report=f.read(86);
+ for(const key of ['dhcp','hosts','rules']){
+   const page=report.evidence[key];
+   assert.deepEqual([page.prevCount,page.nextCount,page.disabled,page.pages,page.total],[1,1,2,0,-1]);
+ }
+ assert.equal(clicks,0);assert.equal(report.parcial,true);
+ assert.doesNotMatch(JSON.stringify(report.evidence),/private-marker|Anterior|Próxima/);
+});
+
+test('missing ACL parent has bounded wait even when the DHCP table is re-read',()=>{
+ const f=repeatedPanel(),lookup=f.p.menu.querySelectorAll;
+ f.p.menu.querySelectorAll=id=>id==='#menu_fw'?[]:lookup(id);
+ assert.equal(f.read(10).numero,81);assert.equal(f.read(81).numero,82);assert.equal(f.read(82).numero,83);
+ f.p.data.body=element('Lista de Clientes DHCP');
+ assert.equal(f.read(83).tipo,'aguarde');f.advance(3500);assert.equal(f.read(83).tipo,'aguarde');
+ f.advance(1600);assert.equal(f.read(83).evidence.stop,'TP_ACL_MENU_WAIT');
+});
+test('opening rules after menu expansion happens once even when policy is slow',()=>{
+ const f=repeatedPanel();f.start(1);
+ f.advance(800);assert.equal(f.read(84).tipo,'aguarde');
+ f.advance(3400);assert.equal(f.read(84).tipo,'aguarde');
+ assert.equal(f.p.clicked.filter(x=>x==='#menu_fwrule').length,1);
+ f.policy();assert.equal(f.read(84).numero,85);
+ f.hosts();f.read(85);assert.equal(f.read(85).numero,86);
+ f.advance(5100);const r=f.read(86);
+ assert.equal(r.evidence.stop,'TP_RULE_TABLE_WAIT');
+ assert.equal(r.visibleRules,-1);assert.equal(r.evidence.visibleHosts,0);
 });

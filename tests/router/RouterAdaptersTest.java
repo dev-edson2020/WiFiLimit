@@ -12,6 +12,18 @@ public final class RouterAdaptersTest {
         String hw="TL-WR840N v6 00000006", fw="0.9.1 3.16 v004c.0 Build 171225 Rel.78450n";
         var tp=RouterAdapters.resolve("tplink_lista",hw,fw);
         var zte=RouterAdapters.resolve("lista","F670L","V9.0.11P3N10");
+        var poll=new RouterAdapters.Poll();
+        long earlier=poll.begin(7,84,"acl:first");
+        long live=poll.begin(8,84,"acl:next");
+        check(!poll.take(earlier,8,84,"acl:next"));
+        check(!poll.take(live,8,85,"acl:next"));
+        check(!poll.take(live,9,84,"acl:next"));
+        check(!poll.take(live,8,84,"acl:first"));
+        check(poll.take(live,8,84,"acl:next"));
+        check(!poll.take(live,8,84,"acl:next"));
+        check(TpLinkPreflight.ownsWait(tp,"acl:next",85));
+        check(!TpLinkPreflight.ownsWait(zte,"acl:next",85));
+        check(!TpLinkPreflight.ownsWait(tp,null,85));
         check(tp.supports(ACL_INSPECTION) && tp.supports(LOGIN) && !tp.supports(MANUAL));
         check(zte.supports(MANUAL) && zte.supports(SCHEDULE_READ) && !zte.supports(DAILY_LIMIT));
         check(RouterAdapters.resolve("lista",hw,fw)==null);
@@ -34,11 +46,18 @@ public final class RouterAdaptersTest {
         evidence.put("hosts",new JSONObject().put("pages",2));
         check("TP_PAGER_MULTIPLE".equals(TpLinkPreflight.pageDiagnostic(evidence,"hosts")));
         check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
+        check("TP_UNKNOWN_STAGE".equals(TpLinkPreflight.stopCode(evidence.put("stop","TP_UNLISTED"))));
+        check("TP_HOST_TABLE_WAIT".equals(TpLinkPreflight.stopCode(evidence.put("stop","TP_HOST_TABLE_WAIT"))));
         check(!TpLinkPreflight.permitsLease(report));
         for(String key:new String[]{"hosts","rules","dhcp","wlan"})
             evidence.put(key,new JSONObject().put("page",1).put("pages",1).put("more",false)
                 .put("total",key.equals("hosts")||key.equals("rules")?0:2));
         check(TpLinkPreflight.inspect(report,local).reason.equals("independent-control"));
+        var hosts=evidence.getJSONObject("hosts");
+        hosts.put("prevCount",1).put("disabled",2).put("markers","private").put("nextCount",129);
+        check(TpLinkPreflight.counts(evidence,"hosts").equals(" prevCount=1 disabled=2"));
+        check(TpLinkPreflight.pageDiagnostic(evidence,"hosts").equals("TP_LEGACY_CONTROLS"));
+        check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
         report.put("visibleRules",1);
         check(TpLinkPreflight.inspect(report,local).reason.equals("saved-rules"));
         report.put("defaultAllow",false);

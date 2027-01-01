@@ -762,6 +762,7 @@ public final class RouterActivity extends ComponentActivity {
         pinnedGateway=null;
         super.onDestroy();
     }
+    private final RouterAdapters.Poll reads=new RouterAdapters.Poll();
     private String scanId;
     private void cancelRead() {
         scanId = null;
@@ -1026,9 +1027,10 @@ public final class RouterActivity extends ComponentActivity {
             return;
         }
         String ref = reviewRule==null ? "null" : JSONObject.quote(reviewRule.optString("ref"));
-        String scanArg = scanId == null ? "" : ",null,null," + JSONObject.quote(scanId);
+        String scanArg = scanId == null ? "" : ",null,null," + JSONObject.quote(scanId)+","+token;
+        long ticket=reads.begin(token,step,scanId);
         web.evaluateJavascript(reader+"("+step+",null,"+ref+scanArg+")", raw -> {
-            if (token != epoch || !active || web == null) return;
+            if (!reads.take(ticket,epoch,step,scanId) || token!=epoch || !active || web==null) return;
             if (!wifi()) { waitForWifi(); return; }
             try {
                 JSONObject result = new JSONObject(raw);
@@ -1060,17 +1062,19 @@ public final class RouterActivity extends ComponentActivity {
                         observedAdapter=profile;
                         tpLinkReadOnly=true;
                         cards.configureReadOnlyRouter(true);
-                        show(new JSONArray());
-                        cards.setClients(clients,true);
-                        // Partial lists never acquire a writer or a guessed device identity.
-                        if(proof!=null) {
-                            cards.setTpSetup(proof.reason,proof.linked,proof.candidates,proof.controllerCorrelated);
+                        // show() cancels polling and clears the step. Diagnose before it.
+                        if(proof!=null && BuildConfig.QA_ALL_SCREEN_CAPTURE) {
                             qaRouterDiagnostic("preflight","TP_"+proof.reason.replace('-','_').toUpperCase(java.util.Locale.ROOT));
                             JSONObject evidence=result.optJSONObject("evidence");
+                            qaRouterDiagnostic("inspection",TpLinkPreflight.stopCode(evidence));
                             for(String table:new String[]{"dhcp","wlan","hosts","rules"}) {
-                                qaRouterDiagnostic(table,TpLinkPreflight.pageDiagnostic(evidence,table));
+                                android.util.Log.i("WiFiLimitRouterQA",table+" "+TpLinkPreflight.pageDiagnostic(evidence,table)+
+                                    " step="+step+TpLinkPreflight.counts(evidence,table));
                             }
                         }
+                        show(new JSONArray());
+                        cards.setClients(clients,true);
+                        if(proof!=null)cards.setTpSetup(proof.reason,proof.linked,proof.candidates,proof.controllerCorrelated);
                         cards.setAclReport(result.optString("acl"),result.optInt("matches",-1),result.optInt("visibleRules",-1));
                         status.setText("Dispositivos encontrados · somente leitura");
                         renderScreen();
@@ -1081,6 +1085,17 @@ public final class RouterActivity extends ComponentActivity {
                 }
                 boolean login = "login".equals(type);
                 if (login) scanId = null;
+                // The adapter owns its transition window. Generic 3.2 s retries
+                // would restart the status page mid-scan and discard ACL context.
+                if("aguarde".equals(type) && TpLinkPreflight.ownsWait(observedAdapter,scanId,step)){
+                    samples=0;
+                    previous=null;
+                    if(SystemClock.elapsedRealtime()-progressAt>6500L){
+                        qaRouterDiagnostic("inspection","TP_FRAME_TIMEOUT");
+                        fail("Consulta incompleta. Atualize os aparelhos.");
+                    } else handler.postDelayed(()->poll(token),120);
+                    return;
+                }
                 if (scanId != null && ("semClientes".equals(type) ||
                         (step >= 10 && "aguarde".equals(type) && SystemClock.elapsedRealtime()-progressAt>3200L))) {
                     step = -3;
