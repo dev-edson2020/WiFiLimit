@@ -147,7 +147,7 @@ test('public, malformed and alternate-port origins are not accepted by TP-Link a
   }
 });
 
-function inspectWireless({tip,filter,report=false,badHeader=false,duplicate=false,wrongLink=false,missing=false,plain=false}={}) {
+function inspectWireless({tip,filter,prepareFilter,loadFilter,report=false,badHeader=false,duplicate=false,wrongLink=false,missing=false,plain=false}={}) {
   const p=panel(), links={}, d=p.dataMap;
   const hrefs={'#menu_dhcp':'#__dhcp.htm','#menu_dhcpclient':'#__dhcpClient.htm','#menu_wl':'#__wlBasic.htm','#menu_wlstat':'#__wlStats.htm','#menu_fw':'#__fwRules.htm'};
   for(const [id,href] of Object.entries(hrefs)) links[id]=[{tagName:'A',getAttribute:()=>wrongLink&&id==='#menu_wlstat'?'#__other.htm':href,click:()=>p.clicked.push(id)}];
@@ -166,6 +166,7 @@ function inspectWireless({tip,filter,report=false,badHeader=false,duplicate=fals
     d['#staTbl']=[{rows:[row(badHeader?hdr.slice().reverse():hdr),...missing?[]:[associated,...duplicate?[associated]:[],row(['3','02:00:00:00:00:03','Associado','1','1','Simulated'])]]}];
     if(tip!==undefined)d['#tip']=[element(tip)];
     if(filter)links['#menu_wlacl']=[{tagName:'A',getAttribute:()=>filter==='wrong'?'#__other.htm':'#__wlAcl.htm',click:()=>p.clicked.push('filter')}];
+    prepareFilter?.(p.data.defaultView);
     let r=read(88);
     if(r.tipo==='aguarde'){
       p.root[Symbol.for('wfl.wr840n.inspection')].start=0;
@@ -185,7 +186,9 @@ function inspectWireless({tip,filter,report=false,badHeader=false,duplicate=fals
       d['#allow']=[control('INPUT',true,{type:'radio',name:'rule',checked:filter==='allow'||filter==='ambiguous'})];
       d['#macTbl']=[{rows:[{cells:[{tagName:'TH'}]},{cells:[{tagName:'TD'},{tagName:'TD'}]}]}];
       if(['ambiguous','both','legacy'].includes(filter))p.root[Symbol.for('wfl.wr840n.inspection')].start=0;
+      loadFilter?.(p.data.defaultView,d['#macTbl'][0]);
       r=read(89);
+      if(r.tipo==='aguarde')r=read(89);
     }
     if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));assert.deepEqual(JSON.stringify(read(88)),JSON.stringify(r));return r.clientes;}
     assert.equal(r.numero,84);
@@ -433,4 +436,33 @@ test('firmware suffix and conflicting versions reject discovery',()=>{
     const p=panel(build);assert.equal(execute(p.root,[81]).tipo,'incompativel');
     assert.deepEqual(p.clicked,[]);
   }
+});
+
+test('passive filter reads only dense loaded lists; labels are local hints, not authorization',()=>{
+  const inspect=(loadFilter,prepareFilter)=>inspectWireless({tip:'2',filter:'on',report:true,loadFilter,prepareFilter}).wifiFilter;
+  const item={get MAC(){throw Error('entry read');}};
+  const present=inspect(w=>{
+    w.wlanFilterList=[item];
+    w.wlanObj={name:'Simulated',__stack:'private-stack'};
+  });
+  assert.deepEqual(present,{selection:'enabled',policy:'deny',tableRows:2,rows:1,listCount:1,stationScope:'match'});
+  const different=inspect(w=>{
+    w.wlanFilterList=[];w.wlanObj={name:'other',__stack:'private-stack'};
+  });
+  assert.equal(different.stationScope,'different');
+  assert.equal(different.rows,1);assert.equal(different.listCount,0);
+  const empty=inspect((w,t)=>{w.wlanFilterList=[];t.rows.pop();});
+  assert.equal(empty.rows,0);assert.equal(empty.listCount,0);
+  assert.equal(empty.stationScope,undefined);
+  for(const list of [null,{},[null],new Array(1),Array(513).fill(item)]){
+    assert.equal(inspect(w=>{w.wlanFilterList=list;}).listCount,undefined);
+  }
+  assert.equal(inspect(null,w=>{w.wlanFilterList=[item];}).listCount,undefined);
+  let calls=0;
+  const unknown=inspect(w=>{
+    Object.defineProperty(w,'wlanFilterList',{get(){calls++;return [item];}});
+    w.wlanObj={get name(){calls++;return 'private';},__stack:'private-stack'};
+  });
+  assert.equal(calls,0);assert.equal(unknown.listCount,undefined);
+  assert.equal(unknown.stationScope,undefined);
 });

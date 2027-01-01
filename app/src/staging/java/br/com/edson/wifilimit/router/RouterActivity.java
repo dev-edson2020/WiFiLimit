@@ -254,10 +254,12 @@ public final class RouterActivity extends ComponentActivity {
         loginView.enter.setOnClickListener(v -> askToSaveLogin());
         loginView.forget.setOnClickListener(v -> confirmForgetLogin());
         stage.addView(loginView,new FrameLayout.LayoutParams(-1,-1));
-        unavailableView = new RouterUnavailableView(this,dark,()-> {
+        Runnable openFamily=()-> {
             setResult(android.app.Activity.RESULT_FIRST_USER);
             finish();
-        });
+        };
+        cards.setFamilyFallback(openFamily);
+        unavailableView = new RouterUnavailableView(this,dark,openFamily);
         unavailableView.setVisibility(View.GONE);
         stage.addView(unavailableView,new FrameLayout.LayoutParams(-1,-1));
         loginCredit = label("© Desenvolvido por Edson Meira",12,MUTED,false);
@@ -1074,7 +1076,8 @@ public final class RouterActivity extends ComponentActivity {
                         }
                         show(new JSONArray());
                         cards.setClients(clients,true);
-                        if(proof!=null)cards.setTpSetup(proof.reason,proof.linked,proof.candidates,proof.controllerCorrelated);
+                        if(proof!=null)cards.setTpSetup(proof.reason,proof.linked,proof.candidates,
+                            proof.controllerCorrelated,TpLinkPreflight.filterOff(result));
                         cards.setAclReport(result.optString("acl"),result.optInt("matches",-1),result.optInt("visibleRules",-1));
                         status.setText("Dispositivos encontrados · somente leitura");
                         renderScreen();

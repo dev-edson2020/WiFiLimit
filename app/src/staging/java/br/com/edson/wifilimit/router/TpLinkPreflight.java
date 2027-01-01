@@ -16,6 +16,18 @@ final class TpLinkPreflight {
         this.controllerCorrelated=controllerCorrelated;
     }
 
+    // Display hint only. An empty list or the Internet ACL cannot establish this.
+    static boolean filterOff(JSONObject result) {
+        RouterAdapters.Profile profile=RouterAdapters.resolve(result.optString("tipo"),
+            result.optString("hardware"), result.optString("firmware"));
+        JSONObject evidence=result.optJSONObject("evidence");
+        JSONObject filter=evidence==null?null:evidence.optJSONObject("wifiFilter");
+        return profile!=null && profile.supports(RouterAdapters.Feature.ACL_INSPECTION) &&
+            Boolean.TRUE.equals(result.opt("identidadeConfirmada")) && filter!=null &&
+            "disabled".equals(filter.opt("selection")) &&
+            ("deny".equals(filter.opt("policy")) || "allow".equals(filter.opt("policy")));
+    }
+
     static TpLinkPreflight inspect(JSONObject result,String localAddress) {
         JSONObject evidence=result.optJSONObject("evidence");
         JSONArray clients=result.optJSONArray("clientes");
@@ -95,6 +107,18 @@ final class TpLinkPreflight {
             out.append(' ').append(key).append('=').append(n);
         }
         if ("wifiFilter".equals(table)) {
+            Object list=page.opt("listCount"), rendered=page.opt("rows");
+            if(list instanceof Integer && (int)list>=0 && (int)list<=512){
+                out.append(" listCount=").append(list);
+                if(rendered instanceof Integer && (int)rendered>=0 && (int)rendered<=512)
+                    out.append(list.equals(rendered)?" TP_MAC_COUNT_MATCH":" TP_MAC_COUNT_MISMATCH");
+                else out.append(" TP_MAC_ROWS_UNKNOWN");
+            }else out.append(" TP_MAC_LIST_UNKNOWN");
+            switch(page.optString("stationScope")){
+                case "match":out.append(" TP_SSID_LABEL_MATCH");break;
+                case "different":out.append(" TP_SSID_LABEL_MISMATCH");break;
+                default:out.append(" TP_SSID_LABEL_UNKNOWN");
+            }
             if ("deny".equals(page.optString("policy")))out.append(" TP_WIFI_MODE_DENY");
             else if ("allow".equals(page.optString("policy")))out.append(" TP_WIFI_MODE_ALLOW");
         }

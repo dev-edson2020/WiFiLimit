@@ -198,8 +198,31 @@
     const value=Number(label.match(/\d+/)[0]);
     return value<=511?value:null;
   };
+  // Inspect only data properties of the already loaded mainFrame. No getter,
+  // ACT_GS request, script parsing, per-entry contents or identifier export.
+  const own=(obj,key)=>obj && Object.getOwnPropertyDescriptor(obj,key)?.value;
+  const filterCounters=()=>{
+    const view=data.defaultView, list=own(view,'wlanFilterList'), wlan=own(view,'wlanObj');
+    const sample={};
+    if(Array.isArray(list) && !state.previousFilter?.has(list) && list.length<=512){
+      let dense=true;
+      for(let i=0;i<list.length;i++){
+        const item=own(list,String(i));
+        if(!item || typeof item!=='object' || Array.isArray(item)){dense=false;break;}
+      }
+      if(dense)sample.listCount=list.length;
+    }
+    const name=own(wlan,'name'), stack=own(wlan,'__stack');
+    // Matching station labels are a cross-check, never proof of single-SSID
+    // operation or permission to change entries on the selected interface.
+    if(typeof stack==='string' && stack.trim() && typeof name==='string' &&
+        name.length>0 && name.length<=32 && normalized(name)===name && state.sameStationName)
+      sample.stationScope=state.sameStationName(name)?'match':'different';
+    return sample;
+  };
   if(inspect && step===89){
     if(!state.base || !state.filterRequested)return incompatible('TP_SCAN_STATE');
+    if(state.filterDone)return openAcl();
     const table=unique(data,'#macTbl'),on=unique(data,'#acl_en'),off=unique(data,'#acl_dis');
     // BR 171225: the visible button offers the inverse action. The two
     // status spans and the separate policy radios must agree independently.
@@ -221,7 +244,17 @@
       if(rows.length && Array.from(rows[0].cells).some(c=>c.tagName==='TH') &&
           rows.slice(1).every(row=>row.cells.length>1 && Array.from(row.cells).every(c=>c.tagName==='TD')))
         state.wifiFilter.rows=rows.length-1;
+      try{Object.assign(state.wifiFilter,filterCounters());}catch(_){/* unavailable */}
+      const sample=JSON.stringify(state.wifiFilter);
+      if(state.filterSample!==sample){
+        state.filterSample=sample;
+        if(Date.now()-state.start<1200)return {tipo:'aguarde'};
+        delete state.wifiFilter.listCount;delete state.wifiFilter.stationScope;
+      }
     }
+    if(!valid)delete state.wifiFilter;
+    state.filterDone=true;
+    delete state.sameStationName;delete state.previousFilter;
     return openAcl();
   }
   if (withScan && (step===87 || step===88)) {
@@ -240,12 +273,13 @@
     const cells=r=>Array.from(r.cells,c=>normalized(c.innerText||c.textContent));
     const rows=Array.from(table.rows);
     if(rows.length===0 || rows.length>512 || JSON.stringify(cells(rows[0]))!==JSON.stringify(labels)) return openAcl();
-    const associated=new Set(), seen=new Set();
+    const associated=new Set(), seen=new Set(), stationNames=new Set();
     for(const row of rows.slice(1)) {
       const v=cells(row), mac=(v[1]||'').toUpperCase().replace(/-/g,':');
       if(v.length!==6 || !/^\d+$/.test(v[0]) || !/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(mac) ||
           mac==='00:00:00:00:00:00' || (parseInt(mac.slice(0,2),16)&1) || seen.has(mac)) return openAcl();
       seen.add(mac);
+      stationNames.add(v[5]);
       if(v[2]==='Associado') associated.add(mac);
     }
     const stations=stationCount();
@@ -266,7 +300,14 @@
       .map(()=>({nome:'Desconhecido',rede:'Wi-Fi · associado',ip:'',regra:-2}));
     state.base={...state.base,clientes:[...matched,...unlisted]};
     const filterLink=unique(menu,'#menu_wlacl')?'#menu_wlacl':'a[href="#__wlAcl.htm"]';
-    if(inspect && !state.filterRequested && nav(filterLink,'#__wlAcl.htm')){
+    if(inspect && !state.filterRequested && unique(menu,filterLink)){
+      try{
+        const prior=own(data.defaultView,'wlanFilterList');
+        if(Array.isArray(prior))state.previousFilter=new WeakSet([prior]);
+      }catch(_){return openAcl();}
+      if(!nav(filterLink,'#__wlAcl.htm')){delete state.previousFilter;return openAcl();}
+      if(stations===seen.size && associated.size>0 && stationNames.size===1 && !stationNames.has(''))
+        state.sameStationName=name=>stationNames.has(name);
       state.filterRequested=true;
       return advance(89);
     }

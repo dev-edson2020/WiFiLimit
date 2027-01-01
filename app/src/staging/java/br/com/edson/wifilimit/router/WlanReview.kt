@@ -14,8 +14,10 @@ internal class WlanReview(private val cards: RouterCardsView, private val web: W
     private var ticket = 0
     private var busy = false
     private var active = true
-    private val isolated get() = BuildConfig.FAMILY_STAGING && web.settings.blockNetworkLoads &&
-        !web.settings.allowFileAccess && !web.settings.allowContentAccess && web.url == "https://wlan.invalid/"
+    private val isolated get() = RouterAdapters.wlanTransport(
+        null, BuildConfig.FAMILY_STAGING, web.url, web.settings.blockNetworkLoads,
+        web.settings.allowFileAccess, web.settings.allowContentAccess
+    ) == RouterAdapters.WlanTransport.OFFLINE_FIXTURE
 
     private fun render(enabled: Boolean) {
         cards.setRows(JSONArray().put(JSONObject().put("nome","Celular de teste")

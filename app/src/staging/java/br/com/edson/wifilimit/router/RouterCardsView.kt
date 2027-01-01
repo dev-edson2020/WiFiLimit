@@ -74,7 +74,11 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var aclListener: Runnable? = null
     private var aclReport by mutableStateOf("")
     private var setupAdvice by mutableStateOf("")
-    fun setTpSetup(reason: String, linked: Int, candidates: Int, controller: Boolean) {
+    private var familyFallback: Runnable? = null
+    private var filterOff by mutableStateOf(false)
+    fun setFamilyFallback(action: Runnable) { familyFallback = action }
+    fun setTpSetup(reason: String, linked: Int, candidates: Int, controller: Boolean, wifiOff: Boolean = false) {
+        filterOff = wifiOff
         val issue = when (reason) {
             "policy" -> "A política padrão pode bloquear a rede inteira."
             "saved-rules" -> "Ativar o controle afetaria regras já salvas."
@@ -106,6 +110,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     fun setClients(data: JSONArray?, partial: Boolean = false) {
         aclReport = ""
         setupAdvice = ""
+        filterOff = false
         removeCallbacks(expireClients)
         expired = false
         clients = data?.let { array ->
@@ -255,11 +260,15 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                     }
                     if (expired) Text("Consulta expirada. Consulte os aparelhos novamente.", color = colors.onSurfaceVariant)
                     if (readOnlyRouter) {
-                        Text("Controle ainda não validado.", color = colors.onSurfaceVariant)
+                        Text(if (!expired && filterOff) "Filtro Wi-Fi desativado. Bloqueio indisponível neste roteador."
+                            else "Bloqueio indisponível neste roteador.", color = colors.onSurfaceVariant)
+                        familyFallback?.let { open ->
+                            TextButton(onClick = { open.run() }) { Text("Abrir Família") }
+                        }
                         if (!expired && aclReport.isNotEmpty()) Text(aclReport)
                         if (!expired && setupAdvice.isNotEmpty()) {
                             var explain by remember(setupAdvice) { mutableStateOf(false) }
-                            TextButton(onClick = { explain = true }) { Text("Configurar bloqueio") }
+                            TextButton(onClick = { explain = true }) { Text("Ver detalhes") }
                             if (explain) AlertDialog(onDismissRequest = { explain = false },
                                 title = { Text("Bloqueio indisponível") },
                                 text = { Text(setupAdvice) },

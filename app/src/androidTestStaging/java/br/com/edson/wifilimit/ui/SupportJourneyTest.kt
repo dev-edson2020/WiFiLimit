@@ -152,17 +152,19 @@ class SupportJourneyTest {
             tap("Meu Wi-Fi")
             ui.onNodeWithTag("router_entry_card").assertExists()
             var reads = 0
+            var family = 0
             scenario.onActivity { activity ->
                 val cards = RouterCardsView(activity,true)
                 activity.setContentView(ScrollView(activity).apply { addView(cards) })
                 cards.configureReadOnlyRouter(true)
                 cards.setRows(JSONArray())
                 cards.setScanListener {}
+                cards.setFamilyFallback { family++ }
                 cards.setClients(JSONArray().put(JSONObject().put("nome","Teste").put("rede","DHCP")),true)
                 cards.setAclListener {
                     reads++
                     cards.setAclReport("off",0)
-                    cards.setTpSetup("pagination",2,0,true)
+                    cards.setTpSetup("pagination",2,0,true,true)
                 }
                 cards.setInteractivity(true,null,false)
             }
@@ -172,10 +174,15 @@ class SupportJourneyTest {
             tap("Verificar controle de acesso")
             tap("Consultar")
             ui.onNodeWithText("Controle global desativado.", substring=true).assertExists()
-            tap("Configurar bloqueio")
+            ui.onNodeWithText("Filtro Wi-Fi desativado.",substring=true).assertExists()
+            ui.onNodeWithText("Configurar bloqueio").assertDoesNotExist()
+            tap("Ver detalhes")
             ui.onNodeWithText("Não foi possível confirmar todas as páginas.", substring=true).assertExists()
             tap("Fechar")
             ui.onNodeWithText("Adicionar").assertDoesNotExist()
+            tap("Abrir Família")
+            ui.waitForIdle()
+            assertEquals(1,family)
             assertEquals(1,reads)
         }
     }

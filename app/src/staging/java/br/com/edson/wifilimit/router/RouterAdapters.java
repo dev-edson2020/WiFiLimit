@@ -6,7 +6,17 @@ import java.util.EnumSet;
 /** Adapter order is probe order. An unrecognized reader returns null; an
  * incompatible result stops dispatch. A private gateway is never an identity. */
 final class RouterAdapters {
-    enum Feature { LOGIN, INVENTORY, WLAN_TOTAL_READ, ACL_INSPECTION, MANUAL, SCHEDULE_READ, SCHEDULE_WRITE, DAILY_LIMIT }
+    enum Feature { LOGIN, INVENTORY, WLAN_TOTAL_READ, WLAN_FILTER_WRITE, ACL_INSPECTION, MANUAL, SCHEDULE_READ, SCHEDULE_WRITE, DAILY_LIMIT }
+    // Keep the lab separate even if a future model gains a verified writer.
+    // An authenticated gateway, matching counts or a fixture result never
+    // select a physical transport. No such transport is installed.
+    enum WlanTransport { NONE, OFFLINE_FIXTURE }
+    static WlanTransport wlanTransport(Profile physical,boolean staging,String url,
+                                       boolean networkBlocked,boolean fileAccess,boolean contentAccess) {
+        if(physical!=null || !staging || !networkBlocked || fileAccess || contentAccess ||
+            !"https://wlan.invalid/".equals(url))return WlanTransport.NONE;
+        return WlanTransport.OFFLINE_FIXTURE;
+    }
     interface Assets { String read(String asset) throws IOException; }
 
     static final class Profile {

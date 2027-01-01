@@ -26,3 +26,35 @@ O adaptador selectiveTransport recebe snapshot e dispatch apenas no laboratório
 Reprodução com Node 22 — node --test tests/router/tplink*.test.cjs. A CI Android inicia pelo launcher e abre Meu Wi-Fi, depois injeta cartões sintéticos para testar cancelar e consultar. A travessia do DOM TP-Link é testada separadamente em Node.
 
 Para Jarvis, primeiro conferir somente a leitura no BR V6, incluindo paginação, associação WLAN, controlador, identificação de host, limites de nome e valores de direção e protocolo. Não enviar identificadores reais. Com aprovação separada e em rede isolada, verificar criação desativada, inventário preservado, bloqueio de um cliente de teste, acesso simultâneo do controlador e de outro cliente, liberação e restauração. Interromper em caso de divergência, sem repetir gravação incerta.
+
+## Reconsulta física e prova de cobertura
+
+O QA do lote 2c35a21 no Samsung (código 37) informou três leituras até a etapa 86 com TP_READ_OK. Nas quatro tabelas, TP_PAGER_UNKNOWN e contagens de controles zeradas. A ACL estava desativada. Zero regras visíveis não comprova inventário vazio.
+
+O diagnóstico passivo distingue rows (linhas observadas, sem cabeçalho), total (ARIA), declared (total anunciado), capacity (capacidade máxima), size (tamanho de página) e index/pageCount (indícios numéricos de paginação). Atributos data-* e legendas exatas são possibilidades de diagnóstico, sem alegação de que este firmware os forneça. A ausência de campo significa desconhecido. TP_META_ABSENT indica ausência de metadados adicionais. TP_META_HINT indica um indício. TP_META_PARTIAL e TP_META_CONFLICT invalidam a hipótese de página única. Nenhum código emite uma autorização de escrita.
+
+Para dispensar paginação, exigir evidência independente por tabela no TL-WR840N v6 BR Build 171225 Rel.78450n. Documentação do fabricante ou contrato verificável do leitor deve estabelecer que a lista não tem truncamento, filtros, carregamento parcial ou cursor restante. Conferir totais independentes contra todas as linhas, antes de deduplicar, em duas consultas estáveis da mesma sessão. Em laboratório isolado, validar com inventários conhecidos vazio, unitário, no limite de página e acima dele quando suportado. Se houver páginas, exigir sequência completa, total reconciliado e ausência de duplicidade ou mudança entre leituras. Um limite máximo, uma tela sem botões ou a versão diferente do emulador não bastam.
+
+Se não houver fonte independente, manter somente consulta e Família. Não produzir outro APK apenas para repetir a leitura. Registrar exclusivamente códigos fixos e contagens agregadas, sem conteúdo das linhas, documentos, scripts ou identificadores.
+
+### QA físico do lote a93f9f5
+
+Jarvis informou CI verde em da71f882 e teste no Samsung com Android 0.10.14, código 38. Primeira consulta às 17h15min38s interrompida na etapa 84 (TP_POLICY_WAIT), com três linhas DHCP, zero WLAN e sem observação das tabelas de hosts e regras. As consultas das 17h16min08s e 17h16min43s atingiram TP_READ_OK na etapa 86 com três linhas DHCP, três WLAN, zero hosts e zero regras visíveis. Nas quatro tabelas, TP_PAGER_UNKNOWN e TP_META_ABSENT, sem total, capacidade ou contagem de páginas. ACL desativada.
+
+A primeira leitura ainda pode falhar. A cobertura do inventário permanece desconhecida. Manter consulta e alternativa Família. Nenhuma autorização de escrita ou nova compilação para repetir a mesma investigação. Retomar somente com evidência independente específica do firmware, conforme os critérios acima.
+
+### Matriz de capacidades após o QA do código 42
+
+| Equipamento | Evidência de leitura | Bloqueio pelo roteador | Horários e limite diário |
+| --- | --- | --- | --- |
+| ZTE F670L V9.0.11P3N10 | Login e inventário | Bloqueio e liberação manuais já validados no fluxo existente | Leitura de horário. Gravação e cota diária sem validação neste registro |
+| TP-Link TL-WR840N BR v6 00000006, 0.9.1 3.16 v004c.0 Build 171225 Rel.78450n | Login salvo, DHCP, estações, estado do filtro Wi-Fi e regras visíveis | Indisponível. Simulação isolada em WebView | Usar Família nos aparelhos Android vinculados |
+| TP-Link Archer C6 V4 | Menus em emulador, com Router e AP distintos | Pendente | Pendente |
+| Huawei AX2S, HG8245Q2, Intelbras W5-1200F, Sagemcom F-ST 3486, ZTE ZXHN F6645 | Guias por modelo. Títulos sintéticos só impedem associações incompatíveis | Pendente | Pendente |
+| EX1500 e demais revisões | Sem adaptador validado nesta versão | Indisponível | Usar Família |
+
+Fontes locais incluem [triagem por fabricante](../tests/virtual/README.md), [referências brasileiras](../tests/virtual/brasil.md) e o registro RouterAdapters. Capacidades de uma revisão não se transferem a outro modelo. Família depende de vínculo autorizado e controla Wi-Fi no Android. Dados móveis ficam fora do limite.
+
+Jarvis confirmou no Samsung, revisão 435890c, código 42, etapa 86 com TP_READ_OK. Dois leases, duas estações e total WLAN de dois. Filtro Wi-Fi desligado, modo Deny selecionado, apenas cabeçalho e zero linhas de dados. ACL de internet desligada, hosts e regras com zero linhas visíveis em tabelas filtradas. Nenhuma comprovação de bloqueio físico.
+
+O lote local 2261464 acrescenta a comparação passiva da lista MAC carregada e do nome de rede, ainda sem validação física. Um total coincidente não comprova cobertura de todos os SSIDs. A única transação executável de filtro WLAN usa a página de teste sem acesso à rede. Não gerar nova compilação apenas para repetir a coleta. Qualquer futura escrita exige ambiente isolado autorizado, inventário integral por SSID, controle independente, alvo autorizado, preservação das demais entradas, releitura, reversão e confirmação de tráfego.
