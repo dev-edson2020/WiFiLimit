@@ -356,6 +356,17 @@ public final class RouterActivity extends ComponentActivity {
     private void askToSaveLogin() {
         if (!active || !nativeLogin || loginAttemptAt!=0 || web==null ||
                 session.screen!=Session.Screen.LOGIN || !wifi()) return;
+        if (loginView.user.getText().length()==0 && loginView.password.getText().length()==0 && tpLinkReadOnly) {
+            // TP-Link automatic submission is intentionally disabled. Reuse the
+            // encrypted credential only on the explicitly tapped native Entrar
+            // action, for the same verified Wi-Fi/network and exact model form.
+            String networkId=currentWifiId();
+            JSONObject saved=vault.load(networkId);
+            if (saved!=null) {
+                submitLogin(saved,networkId,false);
+                return;
+            }
+        }
         if (loginView.user.getText().length()==0 || loginView.password.getText().length()==0) {
             loginView.showMessage("Preencha o usuário e a senha.",true);
             return;
@@ -510,6 +521,8 @@ public final class RouterActivity extends ComponentActivity {
             if (!nativeLogin) {showVendorFallback();return;}
             loginPainted=true;
             renderScreen();
+            if (tpLinkReadOnly && vault.hasSavedLogin(currentWifiId()))
+                loginView.showMessage("Login salvo. Toque em Entrar.",false);
             resumeSaveAfterPermission();
             trySavedLogin();
         });
