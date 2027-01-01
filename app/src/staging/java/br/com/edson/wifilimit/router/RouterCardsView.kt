@@ -68,6 +68,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         }
     }
     private var incomplete by mutableStateOf(false)
+    private var readOnlyRouter by mutableStateOf(false)
+    fun setReadOnlyRouter(enabled: Boolean) { readOnlyRouter = enabled }
     fun setScanListener(action: Runnable) { scanListener = action }
     fun hasClients() = !clients.isNullOrEmpty()
     fun setClients(data: JSONArray?, partial: Boolean = false) {
@@ -217,9 +219,10 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Text(if (hasClients()) "Atualizar aparelhos" else "Consultar aparelhos")
                     }
                     if (expired) Text("Consulta expirada. Consulte os aparelhos novamente.", color = colors.onSurfaceVariant)
-                    if (incomplete) Text(if (hasClients()) "Consulta parcial. Atualize para associar as regras." else "Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
+                    if (readOnlyRouter) Text("Consulta DHCP. Controle ainda não validado.", color = colors.onSurfaceVariant)
+                    else if (incomplete) Text(if (hasClients()) "Consulta parcial. Atualize para associar as regras." else "Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
                     clients?.let { list ->
-                        Text("Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
+                        Text(if (readOnlyRouter) "Dispositivos encontrados" else "Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
                         list.forEach { client ->
                             if (client.rule in paired) {
                                 Rule(client.rule, client)
@@ -242,7 +245,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                         Text(client.connection, color = colors.onSurfaceVariant, fontSize = 13.sp)
                                         Text(when (client.rule) {
                                             -1 -> "Sem regra configurada"
-                                            else -> "Identificação ambígua"
+                                            else -> if (readOnlyRouter) "Bloqueio não validado" else "Identificação ambígua"
                                         }, fontSize = 13.sp, color = colors.onSurfaceVariant)
                                     }
                                     if (client.rule == -1) TextButton({ newClient = client }, enabled = client.pick.isNotBlank() && creator != null) { Text("Adicionar") }
@@ -254,7 +257,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                 if (rows.isEmpty() && current && !hasClients()) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-                        Text("Nenhuma regra cadastrada.",
+                        Text(if (readOnlyRouter) "Nenhum dispositivo encontrado nesta consulta." else "Nenhuma regra cadastrada.",
                             Modifier.padding(18.dp), color = colors.onSurfaceVariant)
                     }
                 }
