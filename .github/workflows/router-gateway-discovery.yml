@@ -58,7 +58,7 @@ jobs:
           test -n "$component"
           mkdir -p preview-first-link
           failed=0
-          for test in SupportJourneyTest#tplinkReview SupportJourneyTest#unsupportedRouterNative SupportJourneyTest#navigationProposal SupportJourneyTest#scheduleDraftNeverSubmits SupportJourneyTest#launcherAndSettings FamilyJourneyTest#firstLinkProfile RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext; do
+          for test in SupportJourneyTest#tplinkReview SupportJourneyTest#unsupportedRouterNative RouterFallbackTest#unknownLoginAtNewGatewayNeverReceivesCredentials SupportJourneyTest#navigationProposal SupportJourneyTest#scheduleDraftNeverSubmits SupportJourneyTest#launcherAndSettings FamilyJourneyTest#firstLinkProfile RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext; do
             timeout 200 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/result.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1
           done
