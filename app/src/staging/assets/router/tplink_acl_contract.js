@@ -62,4 +62,41 @@ function readback(snapshot,request){
   if(!p.ok) return {ok:false,reason:p.reason,trafficVerified:false};
   return {ok:p.steps.length===1,reason:p.steps.length===1?'rule-state-only':'rule-not-confirmed',trafficVerified:false};
 }
-if (typeof module!=='undefined') module.exports={plan,readback,mac,ownName,model,firmware};
+/**
+ * Transport's write methods have restricted signatures and cannot expose a global
+ * policy setter. Re-read the exact target and session before every write.
+ * A lost write response is not retried. Do not claim traffic was blocked.
+ */
+async function transact(transport,request) {
+  if(!transport || typeof transport.read!=='function') return {ok:false,reason:'transport-unavailable',trafficVerified:false};
+  const outcome=(ok,reason)=>({ok,reason,trafficVerified:false});
+  let s;
+  try { s=await transport.read(); } catch (_) {return outcome(false,'read-unavailable');}
+  let p=plan(s,request);
+  if(!p.ok) return outcome(false,p.reason);
+  const writes={ 'create-disabled':'createDisabled', 'enable-owned':'enableOwned', 'disable-owned':'disableOwned' };
+  const seen=new Set();
+  // Each successful readback reduces the remaining plan. Maximum two writes.
+  for(let attempt=0;attempt<3;attempt++){
+    p=plan(s,request);
+    if(!p.ok) return outcome(false,p.reason);
+    const step=p.steps[0];
+    if(step.kind==='readback-final') return outcome(true,'rule-state-only');
+    const method=writes[step.kind];
+    if(!method || seen.has(step.kind) || typeof transport[method]!=='function') return outcome(false,'write-not-confirmed');
+    seen.add(step.kind);
+    let uncertain=false;
+    try {await transport[method](Object.freeze({...step,session:request.session}));}
+    catch (_) { uncertain=true; }
+    try {s=await transport.read();} catch (_) {return outcome(false,'write-result-unknown');}
+    const next=plan(s,request);
+    if(!next.ok) return outcome(false,next.reason);
+    if(next.steps[0].kind==='readback-final') return outcome(true,'rule-state-only');
+    if(uncertain || seen.has(next.steps[0].kind)) return outcome(false,'write-result-unknown');
+    // Only a confirmed disabled rule can advance to enable; no name-only edits.
+    if(step.kind==='create-disabled' && next.steps[0].kind!=='enable-owned')
+      return outcome(false,'disabled-rule-not-verified');
+  }
+  return outcome(false,'write-not-confirmed');
+}
+if (typeof module!=='undefined') module.exports={plan,readback,transact,mac,ownName,model,firmware};
