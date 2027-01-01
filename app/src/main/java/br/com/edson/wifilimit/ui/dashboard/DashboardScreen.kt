@@ -651,7 +651,7 @@ internal fun ParentPinDialog(prompt: PinPrompt, onSubmit: (String, String) -> Un
     val create = prompt.mode != PinPromptMode.VERIFY
     AlertDialog(
         onDismissRequest = { if (!prompt.busy) onCancel() },
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        properties = DialogProperties(securePolicy = if (BuildConfig.QA_ALL_SCREEN_CAPTURE) SecureFlagPolicy.SecureOff else SecureFlagPolicy.SecureOn),
         title = { Text(if (create) "Definir PIN do responsável" else "Entre com seu PIN") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

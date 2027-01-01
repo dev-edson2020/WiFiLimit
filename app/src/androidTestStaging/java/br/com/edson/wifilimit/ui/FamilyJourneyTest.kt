@@ -60,7 +60,7 @@ class FamilyJourneyTest {
     }
 
     @Test fun ownerDestination() {
-        check(BuildConfig.FAMILY_STAGING && !BuildConfig.QA_SCREEN_CAPTURE &&
+        check(BuildConfig.FAMILY_STAGING && (!BuildConfig.QA_SCREEN_CAPTURE || BuildConfig.QA_ALL_SCREEN_CAPTURE) &&
             BuildConfig.FAMILY_COMMERCIAL_ORIGIN=="https://127.0.0.1")
         val pins = ParentPinStore(context)
         check(!pins.configured())
@@ -76,7 +76,7 @@ class FamilyJourneyTest {
                     fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
                     fun secure(expected: Boolean) {
                         ui.waitForIdle()
-                        scenario.onActivity { assertEquals(expected, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
+                        scenario.onActivity { assertEquals(expected && !BuildConfig.QA_ALL_SCREEN_CAPTURE, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
                     }
                     fun enter(value:String) {
                         ui.onNode(hasSetTextAction()).performTextInput(value)
