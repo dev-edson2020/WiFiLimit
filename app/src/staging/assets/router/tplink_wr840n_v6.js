@@ -1,6 +1,6 @@
 (function tpLinkRead(step, edit, pending, theme, loginAction, scan) {
   'use strict';
-  if (location.origin !== 'http://192.168.1.1') return null;
+  if (!['http://192.168.1.1','http://192.168.0.1'].includes(location.origin)) return null;
   const model = 'TL-WR840N';
   const hardware = 'TL-WR840N v6 00000006';
   const firmware = '0.9.1 3.16 v004c.0 Build 171225 Rel.78450n';
