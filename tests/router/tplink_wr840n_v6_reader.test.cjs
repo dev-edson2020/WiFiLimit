@@ -1,0 +1,17 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {observed:o,readCandidates:read}=require('./tplink_wr840n_v6_reader.cjs');
+const testMac='02:00:00:00:00:01', otherMac='02:00:00:00:00:02', wifiOnly='02:00:00:00:00:03';
+const row=(id,mac,ip,name)=>[id,name,mac,ip,'00:45:00'];
+const wlan=(id,mac,status='Associado')=>[id,mac,status,'12','15','Fixture'];
+const base=()=>({status:{hardware:o.hardware,firmware:o.firmware,mode:o.mode},dhcp:{loaded:true,header:o.dhcpHeader,rows:[row(1,testMac,'192.168.0.10','Celular'),row(2,otherMac,'192.168.0.11','')]},wireless:{loaded:true,header:o.wirelessHeader,rows:[wlan(1,testMac),wlan(2,wifiOnly)]},acl:{loaded:true,header:o.ruleHeader,enabled:false,defaultAllow:true}});
+test('exact emulator identity, device sources joined by MAC',()=>{const x=read(base());assert.equal(x.deviceRead,'read');assert.deepEqual(x.clients,[{mac:testMac,name:'Celular',ip:'192.168.0.10',online:'associated',source:'dhcp+wireless'},{mac:otherMac,name:'Desconhecido',ip:'192.168.0.11',online:'unknown',source:'dhcp'},{mac:wifiOnly,name:'Desconhecido',ip:null,online:'associated',source:'wireless'}]);assert.equal(x.nativeWrite,false)});
+test('leases alone do not prove connected, even when table is complete',()=>{const b=base();b.wireless.rows=[];assert.ok(read(b).clients.every(x=>x.online==='unknown'))});
+test('different hardware or same hardware with unknown firmware fails closed',()=>{for(const [k,v] of [['hardware','TL-WR840N v6.20'],['firmware','0.9.1 3.16 Build 180702'],['mode','Access Point']]){const b=base();b.status[k]=v;assert.deepEqual(read(b).clients,[]);assert.equal(read(b).modelVerified,false)}});
+test('partial scan preserves valid observations, does not claim complete discovery',()=>{const b=base();b.dhcp.loaded=false;const x=read(b);assert.equal(x.deviceRead,'partial');assert.equal(x.clients.length,2);assert.ok(x.clients.every(c=>c.ip===null));assert.equal(x.nativeWrite,false)});
+test('table schema drift produces partial evidence rather than wrong column interpretation',()=>{const b=base();b.wireless.header=[...o.wirelessHeader].reverse();const x=read(b);assert.equal(x.deviceRead,'partial');assert.ok(x.clients.every(c=>c.online==='unknown'))});
+test('duplicate identities excluded, even when wireless has same MAC',()=>{const b=base();b.dhcp.rows.push(row(3,testMac,'192.168.0.12','Conflicting'));const x=read(b);assert.equal(x.deviceRead,'partial');assert.ok(x.clients.every(c=>c.mac!==testMac))});
+test('bad MAC, multicast, bad IP and unrecognized wireless state ignored',()=>{const b=base();b.dhcp.rows.push(row(8,'FF:FF:FF:FF:FF:FF','192.168.0.99','broadcast'),row(9,'02:00:00:00:00:04','192.168.0.256','malformed'));b.wireless.rows.push(wlan(4,'03:00:00:00:00:04'),wlan(5,'02:00:00:00:00:05','Offline'));const x=read(b);assert.equal(x.deviceRead,'partial');assert.equal(x.clients.length,3)});
+test('no global-control operation available regardless of ACL status',()=>{for(const enabled of [false,true])for(const defaultAllow of [false,true]){const b=base();Object.assign(b.acl,{enabled,defaultAllow});const x=read(b);assert.equal(x.globalAclEnabled,enabled);assert.equal(x.defaultAllow,defaultAllow);assert.equal(x.nativeWrite,false)}});
+test('unrecognized ACL is unknown, never a safe policy assumption',()=>{const b=base();delete b.acl;const x=read(b);assert.equal(x.defaultAllow,null);assert.equal(x.globalAclEnabled,null);assert.equal(x.nativeWrite,false)});
