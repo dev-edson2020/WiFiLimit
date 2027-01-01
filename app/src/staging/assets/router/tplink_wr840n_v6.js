@@ -80,7 +80,7 @@
   };
   // Only the initial status navigation may replace an active scan. Late
   // evaluations and old expiry callbacks cannot re-open a previous submenu.
-  if(withScan && step>=81 && step<=88){
+  if(withScan && step>=81 && step<=89){
     if(!state && step===81 && generation===undefined)state=begin();
     if(!state || state.id!==scan || state.generation!==generation || state.phase!==step || Date.now()>state.until)
       return incompatible('TP_SCAN_STATE');
@@ -153,7 +153,7 @@
   };
   const report=(acl,matches=0,visibleRules=-1,defaultAllow=false,details={})=>({
     ...state.base,acl,matches,visibleRules,defaultAllow,
-    evidence:{stage:step,stop:state.stop||'TP_READ_OK',dhcp:state.dhcpPage,wlan:state.wlanPage,hosts:state.hostPage,
+    evidence:{stage:step,stop:state.stop||'TP_READ_OK',dhcp:state.dhcpPage,wlan:state.wlanPage,wifiFilter:state.wifiFilter,hosts:state.hostPage,
       uniqueLeases:state.uniqueLeases===true,associated:state.associated?.size??-1,
       visibleHosts:state.hosts?.size??-1,...details}
   });
@@ -188,6 +188,33 @@
     if(!unique(menu,'#menu_fw'))return Date.now()-state.start<5000 ? {tipo:'aguarde'} : incomplete('TP_ACL_MENU_WAIT');
     return openMenu('#menu_fw')?advance(84):incomplete('TP_ACL_LINK');
   };
+  // BR 171225: wlStats renders a separate count before the station rows.
+  // Never reuse this number as a DHCP, host, rule or pagination total.
+  const stationCount=()=>{
+    const tip=unique(data,'#tip');
+    if(!tip || !visible(data,tip))return null;
+    const label=normalized(tip.innerText||tip.textContent);
+    if(label.length>128 || !/^[a-zA-ZÀ-ÿ .:()\-]*(?:0|[1-9]\d{0,2})[a-zA-ZÀ-ÿ .:()\-]*$/.test(label))return null;
+    const value=Number(label.match(/\d+/)[0]);
+    return value<=511?value:null;
+  };
+  if(inspect && step===89){
+    if(!state.base || !state.filterRequested)return incompatible('TP_SCAN_STATE');
+    const table=unique(data,'#macTbl'),on=unique(data,'#acl_en'),off=unique(data,'#acl_dis');
+    // Count structural rows only. A radio selection says nothing about rule
+    // direction, successful enforcement, or the separate Internet ACL.
+    const valid=table?.rows && table.rows.length<=513 &&
+      [on,off].every(e=>e?.type==='radio' && typeof e.checked==='boolean') && on.checked!==off.checked;
+    if(!valid && Date.now()-state.start<1200)return {tipo:'aguarde'};
+    if(valid){
+      const rows=Array.from(table.rows);
+      state.wifiFilter={selection:on.checked?'enabled':'disabled',tableRows:rows.length};
+      if(rows.length && Array.from(rows[0].cells).some(c=>c.tagName==='TH') &&
+          rows.slice(1).every(row=>row.cells.length>1 && Array.from(row.cells).every(c=>c.tagName==='TD')))
+        state.wifiFilter.rows=rows.length-1;
+    }
+    return openAcl();
+  }
   if (withScan && (step===87 || step===88)) {
     if (!state || state.id!==scan || !state.base || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
     const wait=()=>Date.now()-state.start<2000 ? {tipo:'aguarde'} : openAcl();
@@ -212,7 +239,16 @@
       seen.add(mac);
       if(v[2]==='Associado') associated.add(mac);
     }
-    state.associated=associated;state.wlanPage=pageEvidence(data,table,rows.length-1);
+    const stations=stationCount();
+    state.wlanPage=pageEvidence(data,table,rows.length-1);
+    if(stations!==null){
+      state.wlanPage.stations=stations;
+      if(stations!==seen.size){
+        if(Date.now()-state.start<2000)return {tipo:'aguarde'};
+        return openAcl();
+      }
+    }
+    state.associated=associated;
     const matched=state.dhcpClients.map((client,i)=>associated.has(state.leaseOrder[i])
       ? {...client,rede:'Wi-Fi · associado'} : client);
     // A station with no DHCP lease may have a static address; report only the
@@ -220,6 +256,11 @@
     const unlisted=[...associated].filter(mac=>!state.dhcpObserved.has(mac))
       .map(()=>({nome:'Desconhecido',rede:'Wi-Fi · associado',ip:'',regra:-2}));
     state.base={...state.base,clientes:[...matched,...unlisted]};
+    const filterLink=unique(menu,'#menu_wlacl')?'#menu_wlacl':'a[href="#__wlAcl.htm"]';
+    if(inspect && !state.filterRequested && nav(filterLink,'#__wlAcl.htm')){
+      state.filterRequested=true;
+      return advance(89);
+    }
     return openAcl();
   }
   if (inspect && step>=84 && step<=86) {
@@ -276,7 +317,7 @@
         return Date.now()-state.start<5000 ? {tipo:'aguarde'} : incomplete('TP_HOST_UNSTABLE');
       }
       state.hostSample=null;
-      state.hostPage=page;
+      state.hostPage={...page,filtered:true};
       state.hosts=new Map(Array.from(names,(name,i)=>[name,rows[i][1].toUpperCase().replace(/-/g,':')]));
       return openMenu('#menu_fwrule') ? advance(86) : incomplete('TP_RULE_LINK');
     }
@@ -296,7 +337,7 @@
         state.associated?.has(addr) && state.leases.has(addr);
     });
     return report(current.state,[...targets].filter(addr=>state.leases.has(addr)).length,rows.length,current.defaultAllow,
-      {rules:pageEvidence(data,tbl,rows.length),candidateCount:candidates.length,
+      {rules:{...pageEvidence(data,tbl,rows.length),filtered:true},candidateCount:candidates.length,
        candidates:state.leaseOrder.map(addr=>candidates.some(r=>state.hosts.get(r[1])===addr))});
   }
   if (step!==81 && step!==82 && step!==83) {
@@ -310,8 +351,12 @@
     return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : incompatible('TP_STATUS_LINK');
   }
   if (step===81) {
-    const verified=content.includes('Versão de Firmware: '+firmware) &&
-      content.includes('Versão de Hardware: '+hardware) && content.includes('Modo de Operação: Roteador');
+    const exact=(label,value)=>{
+      const fields=content.split(label);
+      return fields.length===2 && (fields[1]===value || fields[1].startsWith(value+' '));
+    };
+    const verified=exact('Versão de Firmware: ',firmware) &&
+      exact('Versão de Hardware: ',hardware) && exact('Modo de Operação: ','Roteador');
     if (!verified) {
       const labels=['Versão de Firmware:','Versão de Hardware:','Modo de Operação:'];
       return labels.every(label=>content.includes(label)) ? incompatible('TP_FIRMWARE') : {tipo:'aguarde'};

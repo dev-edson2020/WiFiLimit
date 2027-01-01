@@ -147,7 +147,7 @@ test('public, malformed and alternate-port origins are not accepted by TP-Link a
   }
 });
 
-function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missing=false,plain=false}={}) {
+function inspectWireless({tip,filter,report=false,badHeader=false,duplicate=false,wrongLink=false,missing=false,plain=false}={}) {
   const p=panel(), links={}, d=p.dataMap;
   const hrefs={'#menu_dhcp':'#__dhcp.htm','#menu_dhcpclient':'#__dhcpClient.htm','#menu_wl':'#__wlBasic.htm','#menu_wlstat':'#__wlStats.htm','#menu_fw':'#__fwRules.htm'};
   for(const [id,href] of Object.entries(hrefs)) links[id]=[{tagName:'A',getAttribute:()=>wrongLink&&id==='#menu_wlstat'?'#__other.htm':href,click:()=>p.clicked.push(id)}];
@@ -164,7 +164,24 @@ function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missin
     const hdr=['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID'];
     const associated=row(['1','02:00:00:00:00:01','Associado','15','8','Simulated']);
     d['#staTbl']=[{rows:[row(badHeader?hdr.slice().reverse():hdr),...missing?[]:[associated,...duplicate?[associated]:[],row(['3','02:00:00:00:00:03','Associado','1','1','Simulated'])]]}];
-    const r=read(88);if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));assert.deepEqual(JSON.stringify(read(88)),JSON.stringify(r));return r.clientes;}
+    if(tip!==undefined)d['#tip']=[element(tip)];
+    if(filter)links['#menu_wlacl']=[{tagName:'A',getAttribute:()=>filter==='wrong'?'#__other.htm':'#__wlAcl.htm',click:()=>p.clicked.push('filter')}];
+    let r=read(88);
+    if(r.tipo==='aguarde'){
+      p.root[Symbol.for('wfl.wr840n.inspection')].start=0;
+      r=read(88);
+    }
+    if(filter && filter!=='wrong'){
+      assert.equal(r.numero,89);
+      assert.equal(read(89).tipo,'aguarde');
+      const radio=checked=>({type:'radio',checked,click(){throw Error('write')}});
+      d['#acl_en']=[radio(filter==='on'||filter==='ambiguous')];
+      d['#acl_dis']=[radio(filter!=='on')];
+      d['#macTbl']=[{rows:[{cells:[{tagName:'TH'}]},{cells:[{tagName:'TD'},{tagName:'TD'}]}]}];
+      if(filter==='ambiguous')p.root[Symbol.for('wfl.wr840n.inspection')].start=0;
+      r=read(89);
+    }
+    if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));assert.deepEqual(JSON.stringify(read(88)),JSON.stringify(r));return r.clientes;}
     assert.equal(r.numero,84);
   }
   d['#enableFw']=[{type:'checkbox',checked:false}];d['#act_en']=[{type:'radio',checked:true}];d['#act_dis']=[{type:'radio',checked:false}];
@@ -176,7 +193,7 @@ function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missin
   const finished=read(84);
   assert.equal(finished.acl,'unknown');assert.equal(finished.parcial,true);
   assert.ok(!JSON.stringify(finished).includes('02:00:00'));
-  return finished.clientes;
+  return report?JSON.parse(JSON.stringify(finished.evidence)):finished.clientes;
 }
 test('wireless association includes matching leases and unknown stations without inventing an IP',()=>{
   const clients=inspectWireless();assert.equal(clients.length,3);
@@ -351,6 +368,8 @@ test('structural metadata distinguishes absent, declared zero, capacity and addi
  const absent=structuralReport();
  assert.equal(absent.evidence.dhcp.rows,2);
  assert.equal(absent.evidence.hosts.rows,0);
+ assert.equal(absent.evidence.hosts.filtered,true);
+ assert.equal(absent.evidence.rules.filtered,true);
  assert.equal(absent.evidence.rules.rows,0);
  assert.equal(absent.evidence.rules.shape,'absent');
  const capacity=structuralReport({'data-max-entries':'32'});
@@ -377,4 +396,35 @@ test('structural metadata rejects conflicting, malformed or identifying values w
    assert.doesNotMatch(JSON.stringify(r.evidence),/private-marker|192\.0\.2\.5|1234|20000/);
    assert.equal(r.parcial,true);
  }
+});
+
+test('BR station counter is independent of pagination and DHCP',()=>{
+  const ok=inspectWireless({tip:'Total de estações: 2',report:true});
+  assert.equal(ok.wlan.stations,2);assert.equal(ok.wlan.rows,2);
+  assert.equal(ok.wlan.pages,0);assert.equal(ok.wlan.total,-1);
+  assert.equal(ok.dhcp.stations,undefined);
+  for(const tip of ['3','0']){
+    const bad=inspectWireless({tip,report:true});
+    assert.equal(bad.wlan.stations,Number(tip));assert.equal(bad.associated,-1);
+  }
+  for(const tip of ['2 / 3','999','02','00:11:22','192.0.2.1','']){
+    const r=inspectWireless({tip,report:true});
+    assert.equal(r.wlan.stations,undefined);
+  }
+  assert.equal(inspectWireless({tip:'0',missing:true,report:true}).wlan.stations,0);
+});
+test('Wi-Fi MAC filter selection is structural only and never implies allow or deny',()=>{
+  for(const filter of ['on','off','ambiguous','wrong']){
+    const e=inspectWireless({tip:'2',filter,report:true});
+    if(filter==='on'||filter==='off')assert.deepEqual(e.wifiFilter,
+        {selection:filter==='on'?'enabled':'disabled',tableRows:2,rows:1});
+    else assert.equal(e.wifiFilter,undefined);
+    assert.equal(e.associated,2);assert.equal(e.allPagesVerified,undefined);
+  }
+});
+test('firmware suffix and conflicting versions reject discovery',()=>{
+  for(const build of [firmware+'x',firmware+' Versão de Firmware: unknown']){
+    const p=panel(build);assert.equal(execute(p.root,[81]).tipo,'incompativel');
+    assert.deepEqual(p.clicked,[]);
+  }
 });

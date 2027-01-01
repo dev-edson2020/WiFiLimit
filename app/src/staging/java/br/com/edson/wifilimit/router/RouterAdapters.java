@@ -6,7 +6,7 @@ import java.util.EnumSet;
 /** Adapter order is probe order. An unrecognized reader returns null; an
  * incompatible result stops dispatch. A private gateway is never an identity. */
 final class RouterAdapters {
-    enum Feature { LOGIN, INVENTORY, ACL_INSPECTION, MANUAL, SCHEDULE_READ, SCHEDULE_WRITE, DAILY_LIMIT }
+    enum Feature { LOGIN, INVENTORY, WLAN_TOTAL_READ, ACL_INSPECTION, MANUAL, SCHEDULE_READ, SCHEDULE_WRITE, DAILY_LIMIT }
     interface Assets { String read(String asset) throws IOException; }
 
     static final class Profile {
@@ -29,7 +29,7 @@ final class RouterAdapters {
     // The generic legacy form detector must stay last.
     private static final Profile[] readers={
         new Profile("TP-Link","TL-WR840N","TL-WR840N v6 00000006","0.9.1 3.16 v004c.0 Build 171225 Rel.78450n",
-            "tplink_wr840n_v6.js","tplink_lista",Feature.LOGIN,Feature.INVENTORY,Feature.ACL_INSPECTION),
+            "tplink_wr840n_v6.js","tplink_lista",Feature.LOGIN,Feature.INVENTORY,Feature.WLAN_TOTAL_READ,Feature.ACL_INSPECTION),
         new Profile("ZTE","F670L","F670L","V9.0.11P3N10","zte_f670l.js","lista",
             Feature.LOGIN,Feature.INVENTORY,Feature.MANUAL,Feature.SCHEDULE_READ)
     };

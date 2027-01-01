@@ -1067,7 +1067,7 @@ public final class RouterActivity extends ComponentActivity {
                             qaRouterDiagnostic("preflight","TP_"+proof.reason.replace('-','_').toUpperCase(java.util.Locale.ROOT));
                             JSONObject evidence=result.optJSONObject("evidence");
                             qaRouterDiagnostic("inspection",TpLinkPreflight.stopCode(evidence));
-                            for(String table:new String[]{"dhcp","wlan","hosts","rules"}) {
+                            for(String table:new String[]{"dhcp","wlan","wifiFilter","hosts","rules"}) {
                                 android.util.Log.i("WiFiLimitRouterQA",table+" "+TpLinkPreflight.pageDiagnostic(evidence,table)+
                                     " step="+step+TpLinkPreflight.counts(evidence,table));
                             }

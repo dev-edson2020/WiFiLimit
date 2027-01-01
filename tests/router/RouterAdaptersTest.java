@@ -24,6 +24,14 @@ public final class RouterAdaptersTest {
         check(TpLinkPreflight.ownsWait(tp,"acl:next",85));
         check(!TpLinkPreflight.ownsWait(zte,"acl:next",85));
         check(!TpLinkPreflight.ownsWait(tp,null,85));
+        check(tp.supports(WLAN_TOTAL_READ) && !zte.supports(WLAN_TOTAL_READ));
+        var station=new JSONObject().put("rows",3).put("stations",3);
+        var sample=new JSONObject().put("wlan",station);
+        check(TpLinkPreflight.counts(sample,"wlan").contains("TP_WLAN_COUNT_MATCH"));
+        station.put("stations",0);
+        check(TpLinkPreflight.counts(sample,"wlan").contains("TP_WLAN_COUNT_MISMATCH"));
+        station.put("stations","private");
+        check(TpLinkPreflight.counts(sample,"wlan").equals(" rows=3 TP_WLAN_COUNT_UNKNOWN"));
         check(tp.supports(ACL_INSPECTION) && tp.supports(LOGIN) && !tp.supports(MANUAL));
         check(zte.supports(MANUAL) && zte.supports(SCHEDULE_READ) && !zte.supports(DAILY_LIMIT));
         check(RouterAdapters.resolve("lista",hw,fw)==null);
@@ -58,6 +66,9 @@ public final class RouterAdaptersTest {
                 .put("total",key.equals("hosts")||key.equals("rules")?0:2));
         check(TpLinkPreflight.inspect(report,local).reason.equals("independent-control"));
         var hosts=evidence.getJSONObject("hosts");
+        hosts.put("filtered",true);
+        check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
+        hosts.remove("filtered");
         for(String s:new String[]{"partial","conflict"}){
             hosts.put("shape",s);
             check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
@@ -65,7 +76,7 @@ public final class RouterAdaptersTest {
         }
         hosts.put("shape","unknown-text").put("declared","private").put("capacity",10000);
         hosts.put("prevCount",1).put("disabled",2).put("markers","private").put("nextCount",129);
-        check(TpLinkPreflight.counts(evidence,"hosts").equals(" prevCount=1 disabled=2 rows=0 page=1 pages=1 total=0"));
+        check(TpLinkPreflight.counts(evidence,"hosts").equals(" prevCount=1 disabled=2 rows=0 page=1 pages=1 total=0 TP_FILTERED_VIEW"));
         check(TpLinkPreflight.pageDiagnostic(evidence,"hosts").equals("TP_LEGACY_CONTROLS"));
         check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
         report.put("visibleRules",1);

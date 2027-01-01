@@ -62,7 +62,7 @@ final class TpLinkPreflight {
     }
     static boolean ownsWait(RouterAdapters.Profile profile,String scan,int phase) {
         return profile!=null && profile.supports(RouterAdapters.Feature.ACL_INSPECTION) &&
-            scan!=null && phase>=81 && phase<=88;
+            scan!=null && phase>=81 && phase<=89;
     }
     static String stopCode(JSONObject evidence) {
         String code=evidence==null?"":evidence.optString("stop");
@@ -86,14 +86,23 @@ final class TpLinkPreflight {
             if(value instanceof Integer && (int)value>=0 && (int)value<=128)
                 out.append(' ').append(key).append('=').append(value);
         }
-        for(String key:new String[]{"rows","page","pages","total","declared","capacity","size","index","pageCount"}) {
+        for(String key:new String[]{"rows","stations","tableRows","page","pages","total","declared","capacity","size","index","pageCount"}) {
             Object value=page.opt(key);
             if(!(value instanceof Integer))continue;
             int n=(int)value;
-            boolean zeroAllowed="rows".equals(key)||"declared".equals(key)||"total".equals(key);
+            boolean zeroAllowed="stations".equals(key)||"tableRows".equals(key)||"rows".equals(key)||"declared".equals(key)||"total".equals(key);
             if(n>9999 || n<(zeroAllowed?0:1))continue;
             out.append(' ').append(key).append('=').append(n);
         }
+        if ("wlan".equals(table)) {
+            Object total=page.opt("stations"), rows=page.opt("rows");
+            if(total instanceof Integer && (int)total>=0 && (int)total<=511 &&
+                    rows instanceof Integer && (int)rows>=0 && (int)rows<=511)
+                out.append(total.equals(rows)?" TP_WLAN_COUNT_MATCH":" TP_WLAN_COUNT_MISMATCH");
+            else out.append(" TP_WLAN_COUNT_UNKNOWN");
+        }
+        if ("hosts".equals(table)||"rules".equals(table))out.append(" TP_FILTERED_VIEW");
+        if ("dhcp".equals(table))out.append(" TP_LEASES_ONLY");
         switch(page.optString("shape")){
             case "conflict":out.append(" TP_META_CONFLICT");break;
             case "partial":out.append(" TP_META_PARTIAL");break;
@@ -106,6 +115,13 @@ final class TpLinkPreflight {
     static String pageDiagnostic(JSONObject evidence,String key) {
         JSONObject page=evidence==null?null:evidence.optJSONObject(key);
         if(page==null)return "TP_TABLE_NOT_OBSERVED";
+        if("wifiFilter".equals(key)){
+            switch(page.optString("selection")){
+                case "enabled":return "TP_WIFI_FILTER_SELECTED_ON";
+                case "disabled":return "TP_WIFI_FILTER_SELECTED_OFF";
+                default:return "TP_WIFI_FILTER_UNKNOWN";
+            }
+        }
         if(page.optBoolean("more") || page.optInt("pages")>1)return "TP_PAGER_MULTIPLE";
         if(page.optInt("prevCount")>0 || page.optInt("nextCount")>0)return "TP_LEGACY_CONTROLS";
         if(page.optInt("page")!=1 || page.optInt("pages")!=1)return "TP_PAGER_UNKNOWN";
@@ -113,7 +129,9 @@ final class TpLinkPreflight {
     }
     private static boolean singlePage(JSONObject evidence,String key,int count) {
         JSONObject page=evidence.optJSONObject(key);
-        return count>=0 && page!=null && !"conflict".equals(page.optString("shape")) &&
+        if(page!=null && "wlan".equals(key) && page.has("stations") &&
+                !Integer.valueOf(count).equals(page.opt("stations")))return false;
+        return count>=0 && page!=null && !page.optBoolean("filtered") && !"conflict".equals(page.optString("shape")) &&
             !"partial".equals(page.optString("shape")) && page.optInt("rows",-1)==count &&
             page.optInt("prevCount")==0 && page.optInt("nextCount")==0 &&
             page.optInt("page")==1 && page.optInt("pages")==1 &&
