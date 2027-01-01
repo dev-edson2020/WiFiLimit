@@ -1214,7 +1214,7 @@ public final class RouterActivity extends ComponentActivity {
                                 show(rows);
                                 if (requested) {
                                     cards.setClients(clients,partial);
-                                    cards.setControllerMissing(controllerMissing);
+                                    cards.noteControllerMissing(controllerMissing);
                                     status.setText(partial ? "Consulta de aparelhos incompleta" : "Consulta local concluída");
                                     renderScreen();
                                 }

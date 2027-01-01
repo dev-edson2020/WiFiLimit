@@ -72,7 +72,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     }
     private var incomplete by mutableStateOf(false)
     private var controllerMissing by mutableStateOf(false)
-    fun setControllerMissing(value: Boolean) { controllerMissing = value }
+    fun noteControllerMissing(value: Boolean) { controllerMissing = value }
     private var readOnlyRouter by mutableStateOf(false)
     private var aclListener: Runnable? = null
     private var aclReport by mutableStateOf("")
