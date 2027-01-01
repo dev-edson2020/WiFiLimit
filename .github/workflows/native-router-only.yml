@@ -1,7 +1,7 @@
 name: WiFi Limit · Roteador somente nativo
 on:
   push:
-    branches: [qa/native-router-only]
+    branches: [qa/native-router-retest]
 permissions:
   contents: read
 jobs:
@@ -53,7 +53,7 @@ jobs:
             timeout 200 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/result.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1
           done
-          for screen in router-unavailable first-link-empty first-link-chosen nav-preview schedule help; do
+          for screen in router-unavailable router-entry first-link-empty first-link-chosen nav-preview schedule help help-pair; do
             for theme in dark light; do
               name="$screen-$theme.png"
               adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$name" > "preview-first-link/$name"
