@@ -22,10 +22,12 @@
   };
   const isModel = d => { const e=unique(d,'#mnum'); return e && /^(Número do Modelo|Model No\.?|Model Number)\s*:?\s*TL-WR840N$/i.test(normalized(e.textContent)); };
   const rootModel=isModel(document);
+  // Fixed diagnostic codes only: never include router data, credentials or identifiers.
+  const incompatible=motivo=>({tipo:'incompativel',motivo});
   if (rootModel) {
-    if (edit || pending) return {tipo:'incompativel'};
+    if (edit || pending) return incompatible('TP_WRITE_REFUSED');
     if (!loginAction) return {tipo:'login'};
-    const bad={tipo:'login_inseguro'};
+    const bad={tipo:'login_inseguro',motivo:'TP_LOGIN_FORM'};
     const u=unique(document,'input#userName[type=text]'), p=unique(document,'input#pcPassword[type=password]');
     const btn=unique(document,'label#loginBtn'), label=unique(document,'span#loginBtnText');
     const title=unique(document,'#mname');
@@ -57,7 +59,12 @@
   if (!topFrame && !menuFrame && !dataFrame) return null;
   const top=sameDoc(topFrame,'/frame/top.htm'), menu=sameDoc(menuFrame,'/MenuRpm.htm'), data=sameDoc(dataFrame,'/mainFrame.htm');
   if (!top || !menu || !data || !data.body) return {tipo:'aguarde'};
-  if ((!isModel(top) && !/Número do Modelo TL-WR840N(?:\s|$)/.test(normalized(top.body?.innerText || top.body?.textContent))) || edit || pending || loginAction) return {tipo:'incompativel'};
+  if (edit || pending || loginAction) return incompatible('TP_WRITE_REFUSED');
+  // A just-created, same-origin frame may still have an empty body after the
+  // top-level navigation completed. Wait without opening menus or sending data.
+  const topText=normalized(top.body?.innerText || top.body?.textContent);
+  if (!topText && !isModel(top)) return {tipo:'aguarde'};
+  if (!isModel(top) && !/Número do Modelo TL-WR840N(?:\s|$)/.test(topText)) return incompatible('TP_MODEL');
   const nav=(id,href)=> {const e=unique(menu,id);if(!e || e.tagName!=='A' || e.getAttribute('href')!==href) return false;e.click();return true;};
   const content=normalized(data.body.innerText || data.body.textContent);
   // Explicit inspection only. No form controls are submitted or changed.
@@ -91,7 +98,7 @@
   // proof of current presence, and a missing WLAN entry says nothing about Ethernet.
   const openAcl=()=>{state.start=Date.now();return !inspect ? state.base : openMenu('#menu_fw') ? advance(84) : report('unknown');};
   if (withScan && (step===87 || step===88)) {
-    if (!state || state.id!==scan || !state.base || Date.now()>state.until) return {tipo:'incompativel'};
+    if (!state || state.id!==scan || !state.base || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
     const wait=()=>Date.now()-state.start<2000 ? {tipo:'aguarde'} : openAcl();
     if(step===87) {
       if(!unique(menu,'#menu_wlstat')) return wait();
@@ -124,7 +131,7 @@
     return openAcl();
   }
   if (inspect && step>=84 && step<=86) {
-    if (!state || state.id!==scan || !state.base || Date.now()>state.until) return {tipo:'incompativel'};
+    if (!state || state.id!==scan || !state.base || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
     const wait=()=>Date.now()-state.start<2500 ? {tipo:'aguarde'} : report('unknown');
     if (step===84) {
       const policy=aclPolicy();
@@ -163,35 +170,40 @@
     return report('allow',[...targets].filter(addr=>state.leases.has(addr)).length);
   }
   if (step!==81 && step!==82 && step!==83) {
-    return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : {tipo:'incompativel'};
+    if (!unique(menu,'#menu_status')) return {tipo:'aguarde'};
+    return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : incompatible('TP_STATUS_LINK');
   }
   if (step===81) {
     const verified=content.includes('Versão de Firmware: '+firmware) &&
       content.includes('Versão de Hardware: '+hardware) && content.includes('Modo de Operação: Roteador');
-    if (!verified) return /Versão de Firmware:|Versão de Hardware:/.test(content) ? {tipo:'incompativel'} : {tipo:'aguarde'};
+    if (!verified) {
+      const labels=['Versão de Firmware:','Versão de Hardware:','Modo de Operação:'];
+      return labels.every(label=>content.includes(label)) ? incompatible('TP_FIRMWARE') : {tipo:'aguarde'};
+    }
     if (withScan) {
       const record={id:scan,until:Date.now()+15000};
       document[key]=record;
       setTimeout(()=>{if(document[key]===record) delete document[key];},15000);
     }
-    return nav('#menu_dhcp','#__dhcp.htm') ? {tipo:'passo',numero:82} : {tipo:'incompativel'};
+    if (!unique(menu,'#menu_dhcp')) return {tipo:'aguarde'};
+    return nav('#menu_dhcp','#__dhcp.htm') ? {tipo:'passo',numero:82} : incompatible('TP_DHCP_LINK');
   }
   if (step===82) {
     const link=unique(menu,'#menu_dhcpclient');
     if (!link) return {tipo:'aguarde'};
-    return nav('#menu_dhcpclient','#__dhcpClient.htm') ? {tipo:'passo',numero:83} : {tipo:'incompativel'};
+    return nav('#menu_dhcpclient','#__dhcpClient.htm') ? {tipo:'passo',numero:83} : incompatible('TP_DHCP_CLIENT_LINK');
   }
   const table=unique(data,'#hostTbl');
   if(!table || !content.includes('Lista de Clientes DHCP')) return {tipo:'aguarde'};
   const header=['ID','Nome de Cliente','Endereço MAC','IP Atribuído','Tempo Conectado'];
   const cells=r=>Array.from(r.cells).map(c=>normalized(c.innerText||c.textContent));
   const headers=Array.from(data.querySelectorAll('tr')).filter(r=>JSON.stringify(cells(r))===JSON.stringify(header));
-  if(headers.length!==1 || table.rows.length>512) return {tipo:'incompativel'};
+  if(headers.length!==1 || table.rows.length>512) return incompatible('TP_DHCP_HEADER');
   const result=[], seen=new Set(), duplicated=new Set();
   for(const row of Array.from(table.rows)) {
     const v=cells(row);
     if(JSON.stringify(v)===JSON.stringify(header)) continue;
-    if(v.length!==5 || !/^\d+$/.test(v[0])) return {tipo:'incompativel'};
+    if(v.length!==5 || !/^\d+$/.test(v[0])) return incompatible('TP_DHCP_ROW');
     const mac=v[2].toUpperCase().replace(/-/g,':');
     const ip=v[3];
     if(!/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(mac) || mac==='00:00:00:00:00:00' || (parseInt(mac.slice(0,2),16)&1) ||
@@ -204,7 +216,7 @@
   const clients=result.filter(x=>!duplicated.has(x.mac)).map(({mac,...x})=>x);
   const base={tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,clientes:clients,parcial:true};
   if (!withScan) return base;
-  if (!state || state.id!==scan || Date.now()>state.until) return {tipo:'incompativel'};
+  if (!state || state.id!==scan || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
   state.base=base;
   state.dhcpClients=clients;
   state.dhcpObserved=new Set(seen);

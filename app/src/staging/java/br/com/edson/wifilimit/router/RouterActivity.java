@@ -461,13 +461,14 @@ public final class RouterActivity extends ComponentActivity {
                 keyboard.hideSoftInputFromWindow(loginView.getWindowToken(),0);
             web.evaluateJavascript(reader+"(0,null,null,0,"+request+")",raw->{
                 if (epoch!=token || !active || web==null || !requested.equals(pinnedNetwork) || !wifi()) return;
-                String type="";
-                try {type=new JSONObject(raw).optString("tipo");}
+                String type="",reason="";
+                try {JSONObject result=new JSONObject(raw);type=result.optString("tipo");reason=result.optString("motivo");}
                 catch (JSONException | NullPointerException ignored) {}
                 if (!"login_enviado".equals(type)) {
                     clearPendingLogin();
                     loginAttemptAt=0;
                     loginView.setBusy(false);
+                    qaRouterDiagnostic("login-refused",reason);
                     if ("login_inseguro".equals(type)) showVendorFallback();
                     else loginView.showMessage("Não foi possível entrar. Confira os dados.",true);
                 }
@@ -504,6 +505,14 @@ public final class RouterActivity extends ComponentActivity {
         loginView.clear();
     }
 
+    // Only adapter-controlled, fixed codes; do not log raw WebView content.
+    private void qaRouterDiagnostic(String stage, String reason) {
+        if (BuildConfig.QA_ALL_SCREEN_CAPTURE) {
+            String safe=reason!=null && reason.matches("TP_[A-Z_]{1,32}") ? reason : "UNCLASSIFIED";
+            android.util.Log.i("WiFiLimitRouterQA",stage+" "+safe+" step="+step);
+        }
+    }
+
     private void paintLogin() {
         if (web==null || session.screen!=Session.Screen.LOGIN) return;
         loginPainted=false;nativeLogin=false;
@@ -514,6 +523,7 @@ public final class RouterActivity extends ComponentActivity {
             try {
                 JSONObject result = new JSONObject(raw);
                 nativeLogin="login_nativo".equals(result.optString("tipo"));
+                if (!nativeLogin) qaRouterDiagnostic("login-probe",result.optString("motivo"));
                 tpLinkReadOnly="TL-WR840N".equals(result.optString("modelo"));
                 cards.configureReadOnlyRouter(tpLinkReadOnly);
             }
@@ -1052,6 +1062,7 @@ public final class RouterActivity extends ComponentActivity {
                     status.setText("Consultando regras…");
                 }
                 if ("incompativel".equals(type)) {
+                    qaRouterDiagnostic("read-refused",result.optString("motivo"));
                     // A snapshot from an earlier compatible model is no longer evidence.
                     COOKIE_LEASE.clear();
                     cards.clearRows();

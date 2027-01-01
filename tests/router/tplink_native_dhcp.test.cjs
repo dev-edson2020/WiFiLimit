@@ -177,3 +177,22 @@ test('ordinary device refresh reads wireless presence without visiting access co
 });
 
 test('router placeholder Unknown is displayed in Portuguese',()=>{const p=panel();p.clientRows[0].cells[1].innerText='Unknown';p.data.body=element('Lista de Clientes DHCP');assert.equal(execute(p.root,[83]).clientes[0].nome,'Desconhecido');});
+
+
+test('empty same-origin top frame waits instead of marking the router incompatible',()=>{
+ const p=panel(); const top=p.root.querySelectorAll('frame[name=topFrame],iframe[name=topFrame]')[0].contentDocument;
+ top.body=element(''); assert.equal(execute(p.root,[0]).tipo,'aguarde'); assert.equal(p.clicked.length,0);
+ top.body=element('Roteador Wireless N 300Mbps Número do Modelo TL-WR840N'); assert.equal(execute(p.root,[0]).numero,81);
+});
+test('partially loaded status waits; complete mismatched firmware remains incompatible',()=>{
+ const p=panel(); p.data.body=element('Status Versão de Firmware: '+firmware);
+ assert.equal(execute(p.root,[81]).tipo,'aguarde'); assert.equal(p.clicked.length,0);
+ p.data.body=element('Versão de Firmware: other Versão de Hardware: TL-WR840N v6 00000006 Modo de Operação: Roteador');
+ assert.deepEqual(execute(p.root,[81]),{tipo:'incompativel',motivo:'TP_FIRMWARE'});assert.equal(p.clicked.length,0);
+});
+test('missing status menu waits; incorrect status link is refused',()=>{
+ const p=panel(); const old=p.menu.querySelectorAll; p.menu.querySelectorAll=key=>key==='#menu_status'?[]:old(key);
+ assert.equal(execute(p.root,[0]).tipo,'aguarde'); assert.equal(p.clicked.length,0);
+ p.menu.querySelectorAll=key=>key==='#menu_status'?[element('',{tagName:'A',getAttribute:()=> '#__unknown.htm'})]:old(key);
+ assert.deepEqual(execute(p.root,[0]),{tipo:'incompativel',motivo:'TP_STATUS_LINK'});
+});
