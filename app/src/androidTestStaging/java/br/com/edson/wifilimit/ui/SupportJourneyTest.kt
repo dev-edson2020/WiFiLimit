@@ -102,7 +102,8 @@ class SupportJourneyTest {
                         save("$name-$theme")
                         if (name == "help") {
                             tap("Como vincular um aparelho?")
-                            ui.onNodeWithText("Em Família, abra o perfil", substring = true).assertIsDisplayed()
+                            ui.onNodeWithText("Em Família, escolha o perfil", substring = true).assertIsDisplayed()
+                            save("help-pair-$theme")
                         }
                         back()
                         ui.onNodeWithText("Tema escuro").assertExists()
@@ -154,6 +155,7 @@ class SupportJourneyTest {
                     ui.onNodeWithText("Roteador da sua rede").assertExists()
                     ui.onNodeWithText("Painel original").assertDoesNotExist()
                     ui.onNodeWithText("Controle familiar").assertExists()
+                    save(if(dark) "router-entry-dark" else "router-entry-light")
                     ui.onNodeWithTag("owner_tab_0").performClick()
                     tap("Velocidade")
                     ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
