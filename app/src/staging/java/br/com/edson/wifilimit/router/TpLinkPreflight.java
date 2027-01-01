@@ -86,6 +86,21 @@ final class TpLinkPreflight {
             if(value instanceof Integer && (int)value>=0 && (int)value<=128)
                 out.append(' ').append(key).append('=').append(value);
         }
+        for(String key:new String[]{"rows","page","pages","total","declared","capacity","size","index","pageCount"}) {
+            Object value=page.opt(key);
+            if(!(value instanceof Integer))continue;
+            int n=(int)value;
+            boolean zeroAllowed="rows".equals(key)||"declared".equals(key)||"total".equals(key);
+            if(n>9999 || n<(zeroAllowed?0:1))continue;
+            out.append(' ').append(key).append('=').append(n);
+        }
+        switch(page.optString("shape")){
+            case "conflict":out.append(" TP_META_CONFLICT");break;
+            case "partial":out.append(" TP_META_PARTIAL");break;
+            case "hint":out.append(" TP_META_HINT");break;
+            case "absent":out.append(" TP_META_ABSENT");break;
+            default:break;
+        }
         return out.toString();
     }
     static String pageDiagnostic(JSONObject evidence,String key) {
@@ -98,7 +113,9 @@ final class TpLinkPreflight {
     }
     private static boolean singlePage(JSONObject evidence,String key,int count) {
         JSONObject page=evidence.optJSONObject(key);
-        return count>=0 && page!=null && page.optInt("prevCount")==0 && page.optInt("nextCount")==0 &&
+        return count>=0 && page!=null && !"conflict".equals(page.optString("shape")) &&
+            !"partial".equals(page.optString("shape")) && page.optInt("rows",-1)==count &&
+            page.optInt("prevCount")==0 && page.optInt("nextCount")==0 &&
             page.optInt("page")==1 && page.optInt("pages")==1 &&
             !page.optBoolean("more",true) && page.optInt("total",-1)==count;
     }

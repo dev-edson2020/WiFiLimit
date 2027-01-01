@@ -338,3 +338,43 @@ test('opening rules after menu expansion happens once even when policy is slow',
  assert.equal(r.evidence.stop,'TP_RULE_TABLE_WAIT');
  assert.equal(r.visibleRules,-1);assert.equal(r.evidence.visibleHosts,0);
 });
+
+function structuralReport(attrs={},caption=''){
+ const f=repeatedPanel();f.start(1);f.policy();f.read(84);f.hosts();f.read(85);f.read(85);f.rules();
+ const table=f.d['#fwtbl'][0];
+ table.caption=element(caption);
+ table.getAttribute=key=>attrs[key]??null;
+ Object.defineProperty(table,'innerHTML',{get(){throw Error('HTML must not be collected');}});
+ return f.read(86);
+}
+test('structural metadata distinguishes absent, declared zero, capacity and additional pages',()=>{
+ const absent=structuralReport();
+ assert.equal(absent.evidence.dhcp.rows,2);
+ assert.equal(absent.evidence.hosts.rows,0);
+ assert.equal(absent.evidence.rules.rows,0);
+ assert.equal(absent.evidence.rules.shape,'absent');
+ const capacity=structuralReport({'data-max-entries':'32'});
+ assert.equal(capacity.evidence.rules.capacity,32);
+ assert.equal(capacity.evidence.rules.declared,undefined);
+ assert.equal(capacity.evidence.rules.shape,'hint');
+ const zero=structuralReport({},'Total de entradas: 0');
+ assert.equal(zero.evidence.rules.declared,0);
+ const more=structuralReport({'data-page-size':'8','data-total-count':'10'},'Página 1 de 2');
+ assert.equal(more.evidence.rules.shape,'partial');
+ assert.equal(more.evidence.rules.pageCount,2);
+ assert.equal(more.evidence.rules.size,8);
+ for(const r of [absent,capacity,zero,more]){
+   assert.equal(r.parcial,true);assert.equal(r.evidence.rules.pages,0);
+   assert.equal(r.evidence.rules.total,-1);assert.equal(r.evidence.allPagesVerified,undefined);
+ }
+});
+test('structural metadata rejects conflicting, malformed or identifying values without logging them',()=>{
+ for(const attrs of [{'data-total':'4','data-total-count':'5'},{'data-total':'20000'},
+  {'data-page':'2','data-total-pages':'1'},{'data-total':'20','data-max-entries':'8'},
+  {'data-page-size':'private-marker'},{'data-total':'192.0.2.5'},{'data-page':'0'}]){
+   const r=structuralReport(attrs,'private-marker 1234');
+   assert.equal(r.evidence.rules.shape,'conflict');
+   assert.doesNotMatch(JSON.stringify(r.evidence),/private-marker|192\.0\.2\.5|1234|20000/);
+   assert.equal(r.parcial,true);
+ }
+});

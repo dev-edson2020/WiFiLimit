@@ -51,11 +51,18 @@ public final class RouterAdaptersTest {
         check(!TpLinkPreflight.permitsLease(report));
         for(String key:new String[]{"hosts","rules","dhcp","wlan"})
             evidence.put(key,new JSONObject().put("page",1).put("pages",1).put("more",false)
+                .put("rows",key.equals("hosts")||key.equals("rules")?0:2)
                 .put("total",key.equals("hosts")||key.equals("rules")?0:2));
         check(TpLinkPreflight.inspect(report,local).reason.equals("independent-control"));
         var hosts=evidence.getJSONObject("hosts");
+        for(String s:new String[]{"partial","conflict"}){
+            hosts.put("shape",s);
+            check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
+            check(!TpLinkPreflight.permitsLease(report));
+        }
+        hosts.put("shape","unknown-text").put("declared","private").put("capacity",10000);
         hosts.put("prevCount",1).put("disabled",2).put("markers","private").put("nextCount",129);
-        check(TpLinkPreflight.counts(evidence,"hosts").equals(" prevCount=1 disabled=2"));
+        check(TpLinkPreflight.counts(evidence,"hosts").equals(" prevCount=1 disabled=2 rows=0 page=1 pages=1 total=0"));
         check(TpLinkPreflight.pageDiagnostic(evidence,"hosts").equals("TP_LEGACY_CONTROLS"));
         check(TpLinkPreflight.inspect(report,local).reason.equals("pagination"));
         report.put("visibleRules",1);

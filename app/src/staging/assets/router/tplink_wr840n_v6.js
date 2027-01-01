@@ -96,7 +96,38 @@
     return link && typeof link.getClientRects==='function' && visible(menu,link);
   };
   // Record only page counts and shape. A missing pager is never proof of one page.
-  const pageEvidence=(doc,tbl)=>{
+  // Passive structural hints only. Never inspect scripts, hidden form values,
+  // client cells or network responses for totals. A capacity is not a total.
+  const tableHints=(tbl,rows)=>{
+    const info={rows}, seen=new Map();
+    let invalid=false;
+    const record=(key,value)=>{
+      if(value==null)return;
+      if(!/^(?:0|[1-9][0-9]{0,3})$/.test(value) || (key!=='declared' && Number(value)===0)){
+        invalid=true;return;
+      }
+      const n=Number(value);
+      if(seen.has(key) && seen.get(key)!==n)invalid=true;
+      else seen.set(key,n);
+    };
+    for(const [key,attr] of [['declared','data-total'],['declared','data-total-count'],
+       ['capacity','data-max-entries'],['size','data-page-size'],['index','data-page'],
+       ['pageCount','data-total-pages']])record(key,tbl.getAttribute?.(attr));
+    // Parse only exact aggregate labels in this table's caption, never arbitrary
+    // numeric substrings, and never retain or return the original string.
+    const caption=normalized(tbl.caption?.textContent);
+    const count=/^(Total|Total de entradas|Máximo de entradas|Maximum entries) *: *([0-9]{1,4})$/i.exec(caption);
+    if(count)record(/^total/i.test(count[1])?'declared':'capacity',count[2]);
+    const page=/^(?:Página|Page) ([0-9]{1,4}) (?:de|of|\/) ([0-9]{1,4})$/i.exec(caption);
+    if(page){record('index',page[1]);record('pageCount',page[2]);}
+    for(const [k,v] of seen)info[k]=v;
+    if(info.declared<rows || info.capacity<rows || info.size<rows ||
+        info.declared>info.capacity || info.index>info.pageCount)invalid=true;
+    info.shape=invalid?'conflict':info.pageCount>1 || info.declared>rows?'partial':
+      seen.size?'hint':'absent';
+    return info;
+  };
+  const pageEvidence=(doc,tbl,rows)=>{
     const pages=Array.from(doc.querySelectorAll('[aria-current="page"],[role="status"],.pagination,.pager'));
     const hints=pages.map(e=>normalized(e.innerText||e.textContent))
       .map(t=>/^Página ([1-9][0-9]{0,3}) (?:de|\/) ([1-9][0-9]{0,3})$/i.exec(t)).filter(Boolean);
@@ -116,7 +147,7 @@
     }
     const total=tbl.getAttribute?.('aria-rowcount');
     const next=doc.querySelectorAll('a[rel="next"],button[aria-label="Próxima página"]');
-    return {page:hints.length===1?Number(hints[0][1]):0,pages:hints.length===1?Number(hints[0][2]):0,
+    return {...tableHints(tbl,rows),page:hints.length===1?Number(hints[0][1]):0,pages:hints.length===1?Number(hints[0][2]):0,
       total:/^[0-9]{1,4}$/.test(total)?Number(total):-1,more:next.length>0 || hints.length>1,
       markers:Math.min(128,pages.length),prevCount,nextCount,disabled};
   };
@@ -181,7 +212,7 @@
       seen.add(mac);
       if(v[2]==='Associado') associated.add(mac);
     }
-    state.associated=associated;state.wlanPage=pageEvidence(data,table);
+    state.associated=associated;state.wlanPage=pageEvidence(data,table,rows.length-1);
     const matched=state.dhcpClients.map((client,i)=>associated.has(state.leaseOrder[i])
       ? {...client,rede:'Wi-Fi · associado'} : client);
     // A station with no DHCP lease may have a static address; report only the
@@ -238,7 +269,7 @@
       if(!unique(menu,'#menu_fwrule'))return wait('TP_RULE_MENU_WAIT');
       // Headers often arrive before the body. Never navigate away from
       // hosts on the first empty render or while rows are still changing.
-      const page=pageEvidence(data,tbl);
+      const page=pageEvidence(data,tbl,rows.length);
       const sample=JSON.stringify([page,rows]);
       if(state.hostSample!==sample){
         state.hostSample=sample;
@@ -265,7 +296,7 @@
         state.associated?.has(addr) && state.leases.has(addr);
     });
     return report(current.state,[...targets].filter(addr=>state.leases.has(addr)).length,rows.length,current.defaultAllow,
-      {rules:pageEvidence(data,tbl),candidateCount:candidates.length,
+      {rules:pageEvidence(data,tbl,rows.length),candidateCount:candidates.length,
        candidates:state.leaseOrder.map(addr=>candidates.some(r=>state.hosts.get(r[1])===addr))});
   }
   if (step!==81 && step!==82 && step!==83) {
@@ -318,7 +349,7 @@
   if (!withScan) return base;
   if (!state || state.id!==scan || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
   state.base=base;
-  state.dhcpPage=pageEvidence(data,table);
+  state.dhcpPage=pageEvidence(data,table,Array.from(table.rows).filter(r=>r!==headers[0]).length);
   state.uniqueLeases=seen.size===result.length && result.length===Array.from(table.rows).filter(r=>JSON.stringify(cells(r))!==JSON.stringify(header)).length &&
     duplicated.size===0 && new Set(result.map(x=>x.ip)).size===result.length;
   state.dhcpClients=clients;
