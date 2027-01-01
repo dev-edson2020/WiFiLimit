@@ -5,6 +5,7 @@ plugins {
 }
 // Public OAuth audience/origin only; never include a secret in BuildConfig.
 // Default builds keep the closed laboratory's existing auth.
+val physicalQa = providers.gradleProperty("wifiPhysicalQa").orNull == "true"
 val speedOrigin = providers.gradleProperty("wifiSpeedOrigin").orNull.orEmpty()
 require(speedOrigin.isEmpty() || Regex("https://[A-Za-z0-9.-]+").matches(speedOrigin))
 val commercialOrigin=providers.gradleProperty("wifiCommercialOrigin").orNull.orEmpty()
@@ -38,6 +39,7 @@ android {
         targetSdk = 36
         versionCode = if (qaAllScreenCapture) 30 else if (qaScreenCapture) 27 else if (commercialCandidate) 28 else 26
         versionName = if (qaAllScreenCapture) "0.10.6-vinculo-qa" else if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
+        buildConfigField("boolean", "PHYSICAL_QA", "false")
         buildConfigField("boolean", "QA_SCREEN_CAPTURE", qaScreenCapture.toString())
         buildConfigField("boolean", "QA_ALL_SCREEN_CAPTURE", qaAllScreenCapture.toString())
         buildConfigField("boolean", "FAMILY_STAGING", "false")
@@ -74,8 +76,9 @@ android {
             buildConfigField("boolean","FAMILY_REMOTE_ENABLED","true")
         }
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-dev"
+            applicationIdSuffix = if (physicalQa) ".physicalqa" else ".debug"
+            versionNameSuffix = if (physicalQa) "-physicalqa" else "-dev"
+            buildConfigField("boolean", "PHYSICAL_QA", physicalQa.toString())
         }
     }
     // Reuse the reviewed screens and router implementation, but NOT the

@@ -66,6 +66,19 @@ class WifiUsageService : VpnService() {
     private var lastNotify = 0L
     private var lastText = ""
     private var lastPinRequired = false
+    // Owner-only local diagnostic. An independent watchdog closes the VPN even if
+    // the UI/Phone Link connection has disappeared. Never enabled in commercial builds.
+    private val physicalWatchdog = if (BuildConfig.PHYSICAL_QA) Executors.newSingleThreadScheduledExecutor() else null
+    private var physicalDeadlineArmed = false
+    private fun armPhysicalRelease(delayMs: Long) {
+        physicalWatchdog?.schedule({
+            revoked = true
+            val released = closeTunnel()
+            handler.post {
+                if (active) finishMonitoring(if (released) "Teste encerrado automaticamente. Wi-Fi liberado." else "Desconecte a VPN nas configurações do Android.")
+            }
+        }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
     private val remoteWorker = if (BuildConfig.FAMILY_REMOTE_ENABLED) Executors.newSingleThreadExecutor() else null
     private val remoteBusy = AtomicBoolean(false)
     private var lastRemotePoll: Long? = null
@@ -199,6 +212,7 @@ class WifiUsageService : VpnService() {
             revoked = false
             QuotaRuntime.started(this, protection)
             active = true
+            if (BuildConfig.PHYSICAL_QA) armPhysicalRelease(90_000L)
             val screenFilter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -288,6 +302,10 @@ class WifiUsageService : VpnService() {
         if (!opened) {
             finishMonitoring("Não foi possível aplicar a VPN local. Internet não bloqueada.")
             return
+        }
+        if (BuildConfig.PHYSICAL_QA && !physicalDeadlineArmed) {
+            physicalDeadlineArmed = true
+            armPhysicalRelease(15_000L)
         }
         // OEM-specific network behavior: if our excluded UID cannot still prove
         // the same physical Wi-Fi immediately after establish, release and disarm.
@@ -393,6 +411,7 @@ class WifiUsageService : VpnService() {
         val released = closeTunnel()
         if (BuildConfig.FAMILY_REMOTE_ENABLED) RemoteMonitorSession.end()
         remoteWorker?.shutdownNow()
+        physicalWatchdog?.shutdownNow()
         handler.removeCallbacksAndMessages(null)
         if (screenRegistered) {
             runCatching { unregisterReceiver(receiver) }
