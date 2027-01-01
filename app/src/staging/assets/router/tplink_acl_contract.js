@@ -22,10 +22,10 @@ function plan(snapshot, request) {
       typeof snapshot.session!=='string' || !snapshot.session ||
       request.session!==snapshot.session) return reject('identity-or-session-unverified');
   const target=mac(request.target), controller=mac(snapshot.controller);
-  if (!target || !controller || target===controller) return reject('controller-or-target-unverified');
+  if (!target || (request.block && (!controller || target===controller))) return reject('controller-or-target-unverified');
   if (typeof request.block!=='boolean') return reject('invalid-action');
-  if (!Array.isArray(snapshot.clients) || snapshot.clients.filter(c=>mac(c.mac)===target && c.present===true).length!==1 ||
-      snapshot.clients.filter(c=>mac(c.mac)===target).length!==1) return reject('target-not-uniquely-present');
+  if (request.block && (!Array.isArray(snapshot.clients) || snapshot.clients.filter(c=>mac(c.mac)===target && c.present===true).length!==1 ||
+      snapshot.clients.filter(c=>mac(c.mac)===target).length!==1)) return reject('target-not-uniquely-present');
   const acl=snapshot.acl;
   if (!acl || acl.complete!==true || !Array.isArray(acl.rules)) return reject('acl-incomplete');
   if (acl.enabled!==true || acl.defaultAllow!==true) return reject('manual-router-setup-required');
