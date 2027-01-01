@@ -69,7 +69,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     }
     private var incomplete by mutableStateOf(false)
     private var readOnlyRouter by mutableStateOf(false)
-    fun setReadOnlyRouter(enabled: Boolean) { readOnlyRouter = enabled }
+    fun configureReadOnlyRouter(enabled: Boolean) { readOnlyRouter = enabled }
     fun setScanListener(action: Runnable) { scanListener = action }
     fun hasClients() = !clients.isNullOrEmpty()
     fun setClients(data: JSONArray?, partial: Boolean = false) {
