@@ -2,8 +2,9 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="false"/>
     <!-- The initial router adapter uses a legacy local HTTP panel. Only this
-         exact private host is allowed; all other app traffic remains HTTPS. -->
+         two exact private candidate hosts are allowed; all other app traffic remains HTTPS. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">192.168.1.1</domain>
+        <domain includeSubdomains="false">192.168.0.1</domain>
     </domain-config>
 </network-security-config>
