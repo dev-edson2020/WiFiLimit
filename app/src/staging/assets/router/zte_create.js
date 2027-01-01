@@ -75,8 +75,15 @@
         return models.length === 1 && models[0] === 'F670L' &&
             versions.length === 1 && versions[0] === 'V9.0.11P3N10';
     };
+    const privateHttpOrigin=()=>{
+        const match=/^http:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(location.origin);
+        const parts=match?.[1].split('.')||[];
+        if(parts.length!==4||parts.some(n=>!/^(0|[1-9][0-9]{0,2})$/.test(n)||Number(n)>255)) return false;
+        const [a,b]=parts.map(Number);
+        return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168);
+    };
     const guard=()=>{
-        check(location.origin==='http://192.168.1.1' && verifiedIdentity() && byId(document,'LogOffLnk') &&
+        check(privateHttpOrigin() && verifiedIdentity() && byId(document,'LogOffLnk') &&
             !Array.from(document.querySelectorAll('input[type=password]')).some(visible));
     };
     try {

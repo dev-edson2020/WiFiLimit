@@ -1,5 +1,11 @@
 (function ler(etapa, editar, pendente, aplicarTema, loginAction, scan) {
-    if (location.origin !== 'http://192.168.1.1') return {tipo:'bloqueado'};
+    // Android pins the active Wi-Fi gateway and separately enforces its HTTP policy.
+    // Keep this adapter independent of a preset address, rejecting public/ambiguous origins.
+    const originMatch=/^http:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(location.origin);
+    const parts=originMatch?.[1].split('.')||[];
+    if(parts.length!==4 || parts.some(n=>!/^(0|[1-9][0-9]{0,2})$/.test(n)||Number(n)>255)) return {tipo:'bloqueado'};
+    const [first,second]=parts.map(Number);
+    if(!(first===10 || (first===172&&second>=16&&second<=31) || (first===192&&second===168))) return {tipo:'bloqueado'};
     const visivel = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility === 'visible';
     const lista = (raiz, seletor) => Array.from(raiz.querySelectorAll(seletor)).filter(visivel);
@@ -12,6 +18,17 @@
     const autenticado = logoffs.length === 1 ? logoffs[0] : null;
     const painel = unica(document,'#ParentCtrl_container');
     const campoSenha = !painel ? unica(document,'input[type=password]') : null;
+    // Exact observed hardware/firmware tokens; a shared private IP is not
+    // proof of compatibility. Reject look-alikes, conflicting or duplicate IDs.
+    const verifiedIdentity = () => {
+        const footers = document.querySelectorAll('[id="page_footer"]');
+        if (footers.length !== 1) return false;
+        const tokens = footers[0].textContent.match(/[\p{L}\p{N}\p{M}._-]+/gu) || [];
+        const models = tokens.filter(t => /^F\d{3}/i.test(t));
+        const versions = tokens.filter(t => /^V9\./i.test(t));
+        return models.length === 1 && models[0] === 'F670L' &&
+            versions.length === 1 && versions[0] === 'V9.0.11P3N10';
+    };
     const temaId = 'controlepais-neon-login';
     const limparTema = () => {
         const tema = document.getElementById(temaId);
@@ -51,6 +68,10 @@
         botao.style.setProperty('--controlepais-centralizar', (anterior+erro).toFixed(1)+'px');
     };
     if (campoSenha && !unica(document,'#LogOffLnk') && !unica(document,'#ParentCtrlBar')) {
+        // The legacy login was physically tested at this address only. A newly
+        // permitted host must positively identify the exact ZTE firmware before
+        // we offer native credential entry; otherwise offer the native fallback.
+        if(location.origin!=='http://192.168.1.1' && !verifiedIdentity()) return {tipo:'incompativel'};
         delete window[Symbol.for('controlepais.referencias')];
         // Only an explicit native action may read or fill credentials. The usual
         // reader never reads their values. Accept one unambiguous original form only.
@@ -254,17 +275,6 @@
     if (loginAction) return {tipo:'login_inseguro'};
     if (document.getElementById(temaId)) limparTema();
     if (campoSenha) return {tipo:'aguarde'};
-    // Exact observed hardware/firmware tokens; a shared private IP is not
-    // proof of compatibility. Reject look-alikes, conflicting or duplicate IDs.
-    const verifiedIdentity = () => {
-        const footers = document.querySelectorAll('[id="page_footer"]');
-        if (footers.length !== 1) return false;
-        const tokens = footers[0].textContent.match(/[\p{L}\p{N}\p{M}._-]+/gu) || [];
-        const models = tokens.filter(t => /^F\d{3}/i.test(t));
-        const versions = tokens.filter(t => /^V9\./i.test(t));
-        return models.length === 1 && models[0] === 'F670L' &&
-            versions.length === 1 && versions[0] === 'V9.0.11P3N10';
-    };
     const rodape = document.querySelector('#page_footer');
     if (!verifiedIdentity()) {
         // Cancel volatile selections whenever identity evidence changes.

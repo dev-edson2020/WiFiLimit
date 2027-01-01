@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <base-config cleartextTrafficPermitted="false"/>
-    <!-- The initial router adapter uses a legacy local HTTP panel. Only this
-         two exact private candidate hosts are allowed; all other app traffic remains HTTPS. -->
+    <!-- Exact, documented legacy management candidates. Runtime must pin the actual
+         Wi-Fi gateway and verify the adapter; all other app traffic remains HTTPS. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">192.168.1.1</domain>
         <domain includeSubdomains="false">192.168.0.1</domain>
+        <domain includeSubdomains="false">10.0.0.1</domain>
+        <domain includeSubdomains="false">192.168.3.1</domain>
+        <domain includeSubdomains="false">192.168.15.1</domain>
     </domain-config>
 </network-security-config>

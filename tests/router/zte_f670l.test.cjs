@@ -105,8 +105,8 @@ test('menu móvel pode ocultar Sair sem expirar durante atualização',()=>{
 
 const editorMode = id => '<select hidden id="FilterMode:'+id+'"><option selected>Banir Acesso à Internet</option></select>';
 const editorRequest = {nome:'Alvo',tipo:'internet',esperado:'desligado'};
-function editorPage(html) {
-  const f = page();
+function editorPage(html,url) {
+  const f = page(url);
   f.render(html);
   f.doc.body.insertAdjacentHTML('afterbegin','<button id="LogOffLnk" hidden></button>');
   return f;
@@ -522,8 +522,8 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
 });
 
 // Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
-function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='') {
-  const f=editorPage(rules), d=f.doc, clicks=[];
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined) {
+  const f=editorPage(rules,url), d=f.doc, clicks=[];
   const rulesPanel=d.getElementById('ParentCtrl_container');
   const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
   function client(i,mac,ip,wlan=true){
@@ -598,9 +598,9 @@ test('deduplica amostras idênticas e recusa MAC conflitante, inválido ou regra
 });
 
 const createJs=require('node:fs').readFileSync('app/src/staging/assets/router/zte_create.js','utf8');
-function creation(mode='',override={}) {
+function creation(mode='',override={},url=undefined) {
   const original=['11','12','13','14'].map((unit,i)=>form(i,'Original'+i,unit,i===1)).join('');
-  const {result,f}=statusScan('',original,undefined,undefined,true);
+  const {result,f}=statusScan('',original,undefined,undefined,true,'',url);
   const d=f.doc,w=d.defaultView, create=w.eval(createJs), panel=d.getElementById('ParentCtrl_container');
   const draft=17, suffix=':'+draft;
   const get=k=>d.getElementById(k+suffix);
@@ -706,4 +706,39 @@ test('unknown name with a valid MAC and IP requires no inferred identity',()=>{
   const {result}=statusScan(c=>c(19,'02:00:00:00:00:07','192.0.2.17').replace('Host 19','unknown'));
   assert.equal(result.clientes[3].nome,'Aparelho');
   assert.equal(result.clientes[3].ip,'192.0.2.17');
+});
+
+
+test('ZTE em endereços alternativos exige identidade exata antes de aceitar credenciais',()=>{
+  const formHtml='<form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  const action={mode:'native',usuario:'fixture',senha:'fixture-test'};
+  for(const ip of ['192.168.0.1','10.0.0.1','192.168.3.1','192.168.15.1','172.16.42.1']) {
+    const f=page('http://'+ip+'/'),d=f.doc;
+    d.body.innerHTML=formHtml;
+    let hits=0;d.forms[0].addEventListener('submit',event=>{event.preventDefault();hits++});
+    assert.equal(f.read(0,null,null,0,{mode:'probe'}).tipo,'incompativel');
+    assert.equal(f.read(0,null,null,0,action).tipo,'incompativel');
+    assert.equal(d.querySelector('input[type=password]').value,'');assert.equal(hits,0);
+    d.body.insertAdjacentHTML('beforeend','<footer id="page_footer">F670L V9.0.11P3N10-beta</footer>');
+    assert.equal(f.read(0,null,null,0,action).tipo,'incompativel');assert.equal(hits,0);
+    d.getElementById('page_footer').textContent='F670L V9.0.11P3N10';
+    assert.equal(f.read(0,null,null,0,{mode:'probe'}).tipo,'login_nativo');
+    assert.equal(f.read(0,null,null,0,action).tipo,'login_enviado');assert.equal(hits,1);
+    d.defaultView.close();
+  }
+});
+test('ZTE autenticado tem o mesmo leitor em endereços privados distintos e não em endereços públicos',()=>{
+  for(const ip of ['192.168.0.1','10.0.0.1','172.16.42.1','192.168.15.1']) {
+    const f=editorPage(row(7,'Fixture',false,true),'http://'+ip+'/');
+    assert.equal(f.read(0).identidadeConfirmada,true);
+    assert.equal(f.read(0).regras[0].nome,'Fixture');
+    f.doc.defaultView.close();
+  }
+  for(const url of ['http://8.8.8.8/','http://192.168.0.1.example/','http://192.168.0.1:8080/','https://192.168.0.1/']) {
+    const f=page(url);assert.equal(f.read(0).tipo,'bloqueado');f.doc.defaultView.close();
+  }
+});
+test('criação simulada só usa o firmware exato em gateway alternativo, sem mudar regras anteriores',()=>{
+  assert.deepEqual(creation('',{},'http://192.168.0.1/'),['confirmed',1,1,1]);
+  assert.deepEqual(creation('firmware',{},'http://192.168.0.1/'),['unconfirmed',0,0,0]);
 });

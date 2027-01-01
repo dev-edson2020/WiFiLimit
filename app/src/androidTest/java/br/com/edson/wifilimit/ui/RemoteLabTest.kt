@@ -146,11 +146,16 @@ class RemoteLabTest {
         val target = instrument.targetContext
         val policy = NetworkSecurityPolicy.getInstance()
         assertTrue(policy.isCleartextTrafficPermitted("192.168.1.1"))
-        // Two explicit candidate gateway addresses, with selection restricted in RouterScope.
+        // Exact documented candidates, with selection restricted in RouterScope.
         assertTrue(policy.isCleartextTrafficPermitted("192.168.0.1"))
         assertFalse(policy.isCleartextTrafficPermitted("192.168.0.2"))
         assertFalse(policy.isCleartextTrafficPermitted("192.168.1.2"))
-        assertFalse(policy.isCleartextTrafficPermitted("10.0.0.1"))
+        assertTrue(policy.isCleartextTrafficPermitted("10.0.0.1"))
+        assertTrue(policy.isCleartextTrafficPermitted("192.168.3.1"))
+        assertTrue(policy.isCleartextTrafficPermitted("192.168.15.1"))
+        assertFalse(policy.isCleartextTrafficPermitted("10.0.0.2"))
+        assertFalse(policy.isCleartextTrafficPermitted("192.168.68.1")) // Deco uses HTTPS
+        assertFalse(policy.isCleartextTrafficPermitted("192.168.3.2"))
         assertFalse(policy.isCleartextTrafficPermitted("example.invalid"))
         val router = target.packageManager.getActivityInfo(ComponentName(target.packageName,
             "br.com.edson.wifilimit.router.RouterActivity"), 0)

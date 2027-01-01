@@ -79,11 +79,12 @@ if remote:
         with zipfile.ZipFile(args.apk) as apk:
             assert xml_path in apk.namelist(), "Referenced network security XML is not packaged"
     cfg = aapt("dump", "xmltree", str(args.apk), xml_path)
-    assert len(re.findall(r"^\s*E: domain(?:\s|\()", cfg, re.MULTILINE)) == 2, "Exactly two permitted candidate hosts"
-    assert set(re.findall(r'C: "([^"]+)"', cfg)) == {"192.168.1.1","192.168.0.1"}, "Only exact router candidates"
+    candidates = {"192.168.1.1", "192.168.0.1", "10.0.0.1", "192.168.3.1", "192.168.15.1"}
+    assert len(re.findall(r"^\s*E: domain(?:\s|\()", cfg, re.MULTILINE)) == len(candidates), "Exactly the documented candidate hosts"
+    assert set(re.findall(r'C: "([^"]+)"', cfg)) == candidates, "Only exact router candidates"
     assert re.search(r"E: base-config[^\n]*\n\s*A: cleartextTrafficPermitted[^\n]*=\(type 0x12\)0x0", cfg), "Other cleartext traffic must be disabled"
     assert re.search(r"E: domain-config[^\n]*\n\s*A: cleartextTrafficPermitted[^\n]*=\(type 0x12\)0xffffffff", cfg), "Router exception missing"
-    assert re.search(r"A: includeSubdomains[^\n]*=\(type 0x12\)0x0", cfg), "Subdomains not allowed"
+    assert len(re.findall(r"A: includeSubdomains[^\n]*=\(type 0x12\)0x0", cfg)) == len(candidates), "Subdomains not allowed for any candidate"
 else:
     assert "StagingActivity" not in manifest and "RouterActivity" not in manifest, "Staging components leaked into local APK"
 if args.commercial:

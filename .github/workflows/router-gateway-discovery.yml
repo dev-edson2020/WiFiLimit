@@ -16,13 +16,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Testar gateway e adaptador TP-Link sem rede real
+      - name: Testar gateway e adaptadores TP-Link/ZTE sem rede real
         run: |
           set -euo pipefail
           mkdir -p /tmp/wifilimit-scope
           javac -encoding UTF-8 -d /tmp/wifilimit-scope app/src/main/java/br/com/edson/wifilimit/domain/GatewayDiscovery.java app/src/staging/java/br/com/edson/wifilimit/router/RouterScope.java tests/router/RouterScopeTest.java
           java -cp /tmp/wifilimit-scope br.com.edson.wifilimit.router.RouterScopeTest
-          node --test tests/router/tplink*.test.cjs
+          npm ci --prefix tests/router --ignore-scripts --no-audit --no-fund
+          node --test tests/router/*.test.cjs
       - name: Preparar emulador Android 35
         shell: bash
         run: |
@@ -38,6 +39,7 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-icons --package "system-images;android-35;default;x86_64"
           nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-icons -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           ./gradlew --no-daemon :app:testStagingUnitTest :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true
+          python3 scripts/verify_debug_manifest.py --staging --apk app/build/outputs/apk/staging/app-staging.apk --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
           adb shell input keyevent 82
