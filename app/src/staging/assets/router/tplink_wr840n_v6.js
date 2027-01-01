@@ -1,6 +1,6 @@
 (function tpLinkRead(step, edit, pending, theme, loginAction, scan) {
   'use strict';
-  if (location.origin !== 'http://192.168.1.1') return null;
+  if (!['http://192.168.1.1','http://192.168.0.1'].includes(location.origin)) return null;
   const model = 'TL-WR840N';
   const hardware = 'TL-WR840N v6 00000006';
   const firmware = '0.9.1 3.16 v004c.0 Build 171225 Rel.78450n';
@@ -58,33 +58,52 @@
   const key=Symbol.for('wfl.wr840n.inspection');
   const state=document[key];
   const advance=numero=>({tipo:'passo',numero});
-  const openMenu=id=>{
-    const link=unique(menu,id);
-    if (!link || link.tagName!=='A' || !/^#[^#\s]*$/.test(link.getAttribute('href')||'')) return false;
-    link.click();
-    return true;
-  };
+  const aclMenus={'#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'};
+  const openMenu=id=>aclMenus[id] && nav(id,aclMenus[id]);
   const report=(acl,matches=0)=>({...state.base,acl,matches});
+  // Physical and official BR pages separate the checkbox/header table
+  // from the body table. Never mistake the first client row for a header.
+  const aclCells=(r,prefix,isHeader)=>{
+    const values=Array.from(r.cells,c=>normalized(c.innerText||c.textContent));
+    const selector=r.cells[0]?.querySelector?.('input[type=checkbox]');
+    if(selector) {
+      const id=selector.id||selector.getAttribute?.('id');
+      if(values[0]!=='' || (isHeader ? id!=='selAll' : !(new RegExp('^'+prefix+'[0-9]+$')).test(id||''))) return null;
+      values.shift();
+    }
+    return values;
+  };
+  const aclPolicy=()=>{
+    const enabled=unique(data,'#enableFw'), allow=unique(data,'#act_en'), deny=unique(data,'#act_dis');
+    if (enabled?.type!=='checkbox' || allow?.type!=='radio' || deny?.type!=='radio' ||
+        allow.checked===deny.checked) return null;
+    return !enabled.checked?'off':deny.checked?'deny':'allow';
+  };
   if (inspect && step>=84 && step<=86) {
     if (!state || state.id!==scan || !state.base || Date.now()>state.until) return {tipo:'incompativel'};
-    const wait=()=>Date.now()-state.start<2000 ? {tipo:'aguarde'} : report('unknown');
+    const wait=()=>Date.now()-state.start<2500 ? {tipo:'aguarde'} : report('unknown');
     if (step===84) {
+      const policy=aclPolicy();
+      if(!policy) return wait();
+      if(policy!=='allow') return report(policy);
       if (!unique(menu,'#menu_fwlan')) return wait();
       state.start=Date.now();
       return openMenu('#menu_fwlan') ? advance(85) : report('unknown');
     }
     const hosts=step===85;
     const tbl=unique(data,hosts?'#lantbl':'#fwtbl');
-    if (!tbl || !tbl.rows || !tbl.rows.length) return wait();
+    if (!tbl || !tbl.rows) return wait();
     if (tbl.rows.length>256) return report('unknown');
     const labels=hosts ? ['Descrição','Info sobre Endereço','Editar'] :
       ['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'];
-    const rows=Array.from(tbl.rows,r=>Array.from(r.cells,c=>normalized(c.innerText||c.textContent)));
-    if (JSON.stringify(rows[0])!==JSON.stringify(labels)) return report('unknown');
-    rows.shift();
+    const prefix=hosts?'lanid':'fwid';
+    const allRows=Array.from(data.querySelectorAll('tr'));
+    const headings=allRows.filter(r=>JSON.stringify(aclCells(r,prefix,true))===JSON.stringify(labels));
+    if(headings.length!==1) return report('unknown');
+    const rows=Array.from(tbl.rows).filter(r=>r!==headings[0]).map(r=>aclCells(r,prefix,false));
     const names=new Set(), targets=new Set();
     for(const row of rows) {
-      if (row.length!==labels.length || !row[0] || names.has(row[0])) return report('unknown');
+      if (!row || row.length!==labels.length || !row[0] || names.has(row[0])) return report('unknown');
       names.add(row[0]);
       const addr=hosts ? row[1].toUpperCase().replace(/-/g,':') : state.hosts.get(row[1]);
       if (!addr || !/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(addr) ||
@@ -96,11 +115,8 @@
       state.start=Date.now();
       return openMenu('#menu_fwrule') ? advance(86) : report('unknown');
     }
-    const enabled=unique(data,'#enableFw'), allow=unique(data,'#act_en'), deny=unique(data,'#act_dis');
-    if (enabled?.type!=='checkbox' || allow?.type!=='radio' || deny?.type!=='radio' ||
-        allow.checked===deny.checked) return report('unknown');
-    return report(!enabled.checked?'off':deny.checked?'deny':'allow',
-      [...targets].filter(addr=>state.leases.has(addr)).length);
+    if(aclPolicy()!=='allow') return report('unknown');
+    return report('allow',[...targets].filter(addr=>state.leases.has(addr)).length);
   }
   if (step!==81 && step!==82 && step!==83) {
     return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : {tipo:'incompativel'};
