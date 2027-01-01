@@ -47,6 +47,37 @@ class SpeedProbeTest {
         finally { http.close(); worker.join(3500) }
     }
 
+    @Test fun lostRouteWhileOpeningNeverSendsRequest() {
+        var permitted = true
+        var requests = 0
+        var released = false
+        val probe = SpeedProbe.https("https://example.invalid", { permitted }) { url ->
+            permitted = false
+            object : javax.net.ssl.HttpsURLConnection(url) {
+                override fun connect() { requests++ }
+                override fun getResponseCode(): Int { requests++; return 204 }
+                override fun disconnect() { released = true }
+                override fun usingProxy() = false
+                override fun getCipherSuite() = "fixture"
+                override fun getLocalCertificates() = null
+                override fun getServerCertificates() = emptyArray<java.security.cert.Certificate>()
+            }
+        }
+        assertThrows(IllegalStateException::class.java) { probe.measure() }
+        assertTrue(released)
+        assertEquals(0, requests)
+    }
+
+    @Test fun forbiddenRouteAndInvalidOriginsNeverOpen() {
+        val open: (java.net.URL) -> javax.net.ssl.HttpsURLConnection = { throw AssertionError() }
+        for (origin in listOf("http://example.invalid","https://example.invalid/path","https://example.invalid?q")) {
+            assertThrows(IllegalArgumentException::class.java) { SpeedProbe.https(origin, { true }, open) }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            SpeedProbe.https("https://example.invalid", { false }, open).measure()
+        }
+    }
+
     @Test fun measuresOnlyCompleteTransfers() = server("ok") { probe, calls ->
         val result = probe.measure()
         assertTrue(result.download > 0 && result.upload > 0 && result.ping >= 0)

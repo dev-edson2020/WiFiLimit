@@ -7,7 +7,7 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -48,6 +48,16 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
+      - name: Testar registro por modelo e leitor composto
+        shell: bash
+        run: |
+          set -euo pipefail
+          json_jar=$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.json/json/20240303" -name '*.jar' -print -quit)
+          test -f "$json_jar"
+          mkdir -p /tmp/wifilimit-models
+          javac -encoding UTF-8 -cp "$json_jar" -d /tmp/wifilimit-models app/src/staging/java/br/com/edson/wifilimit/router/RouterAdapters.java app/src/staging/java/br/com/edson/wifilimit/router/TpLinkPreflight.java tests/router/RouterAdaptersTest.java
+          java -cp "/tmp/wifilimit-models:$json_jar" br.com.edson.wifilimit.router.RouterAdaptersTest /tmp/wifilimit-models/reader.js /tmp/wifilimit-models/creator.js
+          WIFI_READER=/tmp/wifilimit-models/reader.js WIFI_CREATOR=/tmp/wifilimit-models/creator.js node --test tests/router/router_candidates.test.cjs
       - name: Testar vínculo inicial e regressões nativas
         shell: bash
         run: |
@@ -58,7 +68,7 @@ jobs:
           test -n "$component"
           mkdir -p preview-first-link
           failed=0
-          for test in br.com.edson.wifilimit.router.TpLinkNativeBridgeTest#nativeToggleRoundTripThroughWebViewFixture SupportJourneyTest#tplinkReview SupportJourneyTest#navigationProposal SupportJourneyTest#scheduleDraftNeverSubmits FamilyJourneyTest#firstLinkProfile; do
+          for test in br.com.edson.wifilimit.router.TpLinkNativeBridgeTest#nativeToggleRoundTripThroughWebViewFixture SupportJourneyTest#tplinkReview SupportJourneyTest#navigationProposal SupportJourneyTest#scheduleDraftNeverSubmits FamilyJourneyTest#firstLinkProfile SupportJourneyTest#launcherAndSettings SupportJourneyTest#isolatedStates SupportJourneyTest#unsupportedRouterNative; do
             case "$test" in br.com.*) fqcn="$test";; *) fqcn="br.com.edson.wifilimit.ui.$test";; esac
             timeout 200 adb shell am instrument -w -e class "$fqcn" "$component" | tee /tmp/result.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1
@@ -99,11 +109,11 @@ jobs:
           apk=app/build/outputs/apk/commercial/app-commercial-unsigned.apk
           test -s "$apk"
           python3 scripts/verify_debug_manifest.py --commercial --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "versionCode='39'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "versionCode='40'"
           sha256sum "$apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: family-confirmation-qa-unsigned
+          name: settings-models-qa-unsigned
           path: app/build/outputs/apk/commercial/app-commercial-unsigned.apk
           if-no-files-found: error
           retention-days: 2

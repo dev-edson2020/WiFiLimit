@@ -30,7 +30,10 @@ public final class RouterAdaptersTest {
         check(RouterAdapters.resolve("tplink_lista",hw,fw+"x")==null);
         check(RouterAdapters.resolve("lista","F670L","unknown")==null);
         String reader=RouterAdapters.compose(asset->Files.readString(Path.of("app/src/staging/assets/router",asset)));
-        if(args.length==1) Files.writeString(Path.of(args[0]),reader);
+        if(args.length>=1) Files.writeString(Path.of(args[0]),reader);
+        if(args.length==2) Files.writeString(Path.of(args[1]),RouterAdapters.guarded(
+            asset->Files.readString(Path.of("app/src/staging/assets/router",asset)),
+            Files.readString(Path.of("app/src/staging/assets/router/zte_create.js"))));
 
         var report=new JSONObject().put("tipo","tplink_lista").put("hardware",hw).put("firmware",fw)
             .put("identidadeConfirmada",true).put("acl","off").put("visibleRules",0).put("defaultAllow",true);

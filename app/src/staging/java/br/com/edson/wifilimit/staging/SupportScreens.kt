@@ -170,13 +170,12 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
                 disabledContainerColor = DesignV1.petrol, disabledContentColor = DesignV1.gold)) {
             Text("Comprar PRO · Indisponível")
         }
-        Hint("A compra e a restauração ainda não estão disponíveis.", true)
+        Hint("Teste de 7 dias, compra e restauração indisponíveis nesta versão.", true)
     }
 }
 
-internal data class SpeedReading(val download: Double, val upload: Double, val ping: Int)
 
-@Composable internal fun SpeedPage(connection: String, reading: SpeedReading? = null, notice: String? = null, running: Boolean = false, action: () -> Unit = {}) {
+@Composable internal fun SpeedPage(connection: String, reading: SpeedReading? = null, notice: String? = null, running: Boolean = false, enabled: Boolean = notice != null, action: () -> Unit = {}) {
     fun metric(value: Double?) = value?.let { String.format(Locale.forLanguageTag("pt-BR"), "%.1f", it) } ?: "—"
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Symbol(R.drawable.v1_icon_wifi)
@@ -220,7 +219,7 @@ internal data class SpeedReading(val download: Double, val upload: Double, val p
                 }
             }
     }
-    FamilyButton(if (running) "Cancelar" else if (reading == null) "Iniciar teste" else "Testar novamente", notice != null, action)
+    FamilyButton(if (running) "Cancelar" else if (reading == null) "Iniciar teste" else "Testar novamente", enabled, action)
     Hint(notice ?: if (reading == null) "Medição indisponível nesta versão." else "Resultado ilustrativo", true)
 }
 

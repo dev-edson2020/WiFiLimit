@@ -283,7 +283,7 @@ public final class RouterActivity extends ComponentActivity {
                     return input.lines().collect(java.util.stream.Collectors.joining("\n"));
                 }
             };
-            creator=assets.read("zte_create.js");
+            creator=RouterAdapters.guarded(assets,assets.read("zte_create.js"));
             reader=RouterAdapters.compose(assets);
         } catch (IOException ex) {
             status.setText("Leitor indisponível.");

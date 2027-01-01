@@ -138,6 +138,17 @@ class FamilyJourneyTest {
                     back()
                     ready("Vincular aparelho")
                     secure(true)
+                    if (target == "Família") {
+                        tab(4)
+                        tap("Conta")
+                        tap("Sair da conta")
+                        tap("Cancelar")
+                        ready("Responsável")
+                        tap("Sair da conta")
+                        tap("Sair")
+                        ready("Saída pendente. Conecte-se para confirmar.")
+                        ui.onNodeWithText("Sessão encerrada.").assertDoesNotExist()
+                    }
                 }
             }
         } finally { clear(); pins.remove(record) }

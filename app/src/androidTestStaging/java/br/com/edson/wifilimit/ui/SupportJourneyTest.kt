@@ -85,6 +85,7 @@ class SupportJourneyTest {
                     fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
                     tap("Velocidade")
                     ui.onNodeWithText("Iniciar teste").assertIsNotEnabled()
+                    ui.onNodeWithText("Medição indisponível nesta versão.").assertExists()
                     save("speed-$theme")
                     back()
                     tap("Ajustes")
@@ -96,7 +97,13 @@ class SupportJourneyTest {
                             "pin" -> ui.onNodeWithText("Salvar PIN").assertIsNotEnabled()
                             "permissions" -> ui.onNodeWithText("Notificações").assertIsDisplayed()
                             "privacy" -> ui.onNodeWithText("Excluir conta").assertHasNoClickAction()
-                            "pro" -> ui.onNodeWithText("Comprar PRO · Indisponível").assertIsNotEnabled()
+                            "pro" -> {
+                                ui.onNodeWithText("Comprar PRO · Indisponível").assertIsNotEnabled()
+                                ui.onNodeWithText("Preço proposto · Compra única").assertExists()
+                                ui.onNodeWithText("R$ 19,90").assertExists()
+                                ui.onNodeWithText("Teste de 7 dias,", substring = true).assertExists()
+                                ui.onNodeWithText("PRO ativo").assertDoesNotExist()
+                            }
                             "help" -> ui.onNodeWithText("Como vincular um aparelho?").assertHasClickAction()
                         }
                         save("$name-$theme")
@@ -220,6 +227,20 @@ class SupportJourneyTest {
                 show("Velocidade") { SpeedPage("Wi-Fi · Exemplo", SpeedReading(286.4,98.7,16)) }
                 ui.onNodeWithText("286,4").assertIsDisplayed()
                 save("speed-result-$theme")
+                show("Velocidade") {
+                    SpeedSession("Dados móveis", false, { throw AssertionError() }, "https://example.invalid")
+                }
+                ui.onNodeWithText("Iniciar teste").assertIsNotEnabled()
+                ui.onNodeWithText("286,4").assertDoesNotExist()
+                show("Velocidade") {
+                    SpeedSession("Wi-Fi", true, { throw java.io.IOException() }, "https://example.invalid")
+                }
+                tap("Iniciar teste")
+                ui.waitUntil(5000) {
+                    ui.onAllNodesWithText("Teste incompleto.", substring = true).fetchSemanticsNodes().isNotEmpty()
+                }
+                ui.onNodeWithText("Iniciar teste").assertIsEnabled()
+                ui.onNodeWithText("286,4").assertDoesNotExist()
                 show("WiFi Limit PRO") { ProPage(active = true) }
                 ui.onNodeWithText("PRO ativo").assertIsDisplayed()
                 save("pro-active-$theme")

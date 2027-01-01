@@ -6,6 +6,8 @@ import java.net.URL
 import java.security.SecureRandom
 import kotlin.math.roundToInt
 
+internal data class SpeedReading(val download: Double, val upload: Double, val ping: Int)
+
 internal class SpeedProbe private constructor(
     private val origin: String, private val timeoutMs: Int, private val allowed: () -> Boolean,
     private val open: (URL) -> HttpURLConnection
@@ -31,11 +33,13 @@ internal class SpeedProbe private constructor(
             check(!cancelled() && !Thread.currentThread().isInterrupted)
             check(System.nanoTime() - start < timeoutMs * 1_000_000L)
         }
+        val invalid = java.util.concurrent.atomic.AtomicBoolean()
         val guard = java.util.Timer(true)
         guard.schedule(object : java.util.TimerTask() {
             override fun run() {
                 if (cancelled() || !runCatching { allowed() }.getOrDefault(false) ||
                     System.nanoTime()-start >= timeoutMs*1_000_000L) {
+                    invalid.set(true)
                     connection.disconnect()
                     cancel()
                 }
@@ -43,6 +47,7 @@ internal class SpeedProbe private constructor(
         },100,100)
         try {
             checkTime()
+            check(allowed())
             connection.instanceFollowRedirects = false
             connection.connectTimeout = timeoutMs
             connection.readTimeout = timeoutMs
@@ -78,8 +83,9 @@ internal class SpeedProbe private constructor(
             }
             if (payload != null) check(connection.getHeaderField("X-Received-Bytes") == payload.size.toString())
             checkTime()
-            check(allowed())
-            return (System.nanoTime() - start).also { check(it > 0) }
+            val elapsed = System.nanoTime() - start
+            check(allowed() && !invalid.get() && elapsed > 0)
+            return elapsed
         } finally { guard.cancel(); connection.disconnect() }
     }
 

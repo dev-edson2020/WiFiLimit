@@ -420,34 +420,56 @@ class StagingActivity : ComponentActivity() {
             claimPending = false; editLink = null; profileDialog = false; manageFamilyDialog = false; entryMode = EntryMode.CHOOSE
             lastRefresh = null; notice = message
         }
+        var signingOut by remember { mutableStateOf(false) }
+        var exitMessage by remember { mutableStateOf<String?>(null) }
         fun logout() {
-            if (!canExit) return
-            val commercial=LabIdentity.commercialSession
-            if(commercial!=null) {
-                commercialGate.lock()
-                val lifecycle=safeLifecycle
-                if(lifecycle!=null) {
-                    busy=true
-                    scope.launch {
-                        val result=withContext(Dispatchers.IO){lifecycle.logout()}
-                        if(result==SessionAccessResult.Empty)runCatching{commercialGoogle?.clearProvider(this@StagingActivity)}
-                        resetIdentity(when(result){
-                            SessionAccessResult.Empty->"Sessão encerrada."
-                            SessionAccessResult.LogoutPending->"Saída pendente. Conecte-se para confirmar."
-                            else->"Saída não confirmada. Volte ao acesso familiar para tentar novamente."
-                        })
-                        busy=false
+            if (!canExit || signingOut) return
+            fun finish(message: String) {
+                resetIdentity("")
+                exitMessage = message
+            }
+            val commercial = LabIdentity.commercialSession
+            if (commercial == null) {
+                finish("Sessão encerrada.")
+                return
+            }
+            commercialGate.lock()
+            signingOut = true
+            busy = true
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val lifecycle = safeLifecycle
+                        if (lifecycle != null) lifecycle.logout()
+                        else {
+                            val cleared = commercialVault?.clear() == true
+                            val revoked = runCatching { requireNotNull(commercialApi).logout(commercial) }.isSuccess
+                            when {
+                                !cleared -> SessionAccessResult.StorageUnavailable
+                                !revoked -> SessionAccessResult.LogoutPending
+                                else -> SessionAccessResult.Empty
+                            }
+                        }
                     }
-                    return
-                }
-                commercialVault?.clear()
-                scope.launch {
-                    try { withContext(Dispatchers.IO){requireNotNull(commercialApi).logout(commercial)} }
-                    catch(_:Exception){notice="Acesso local removido; revogação não confirmada."}
-                    runCatching { commercialGoogle?.clearProvider(this@StagingActivity) }
+                    if (result == SessionAccessResult.Empty || safeLifecycle == null)
+                        runCatching { commercialGoogle?.clearProvider(this@StagingActivity) }
+                    finish(when (result) {
+                        SessionAccessResult.Empty -> "Sessão encerrada."
+                        SessionAccessResult.LogoutPending -> {
+                            if (safeLifecycle != null) "Saída pendente. Conecte-se para confirmar."
+                            else "Acesso local removido. Revogação não confirmada."
+                        }
+                        else -> "Saída não confirmada. Volte ao acesso familiar para tentar novamente."
+                    })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    finish("Saída não confirmada. Volte ao acesso familiar para tentar novamente.")
+                } finally {
+                    busy = false
+                    signingOut = false
                 }
             }
-            resetIdentity("Sessão encerrada.")
         }
         fun requestAccountDeletion() {
             val session=LabIdentity.commercialSession?:return
@@ -529,6 +551,7 @@ class StagingActivity : ComponentActivity() {
             entryMode = EntryMode.ROUTER
         }
         fun openPage(destination: FamilyPage) {
+            exitMessage = null
             settings = false
             profileId = null
             detailId = null
@@ -540,6 +563,8 @@ class StagingActivity : ComponentActivity() {
         val routerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_FIRST_USER && role != FamilyRole.DEVICE) openPage(FamilyPage.PEOPLE)
         }
+        if (signingOut) AlertDialog(onDismissRequest = {}, confirmButton = {},
+            text = { Text("Encerrando sessão…") })
         val tab = when {
             role == FamilyRole.DEVICE || support != null || recoveryPrompt != null ||
                 profileDialog || manageFamilyDialog || editLink != null || ticket != null -> -1
@@ -574,6 +599,7 @@ class StagingActivity : ComponentActivity() {
                 Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
             if (choosing) {
+                if (support == null && !settings) exitMessage?.let { Text(it) }
                 val openFamily: () -> Unit = { openPage(FamilyPage.PEOPLE) }
                 when (support) {
                     SupportPage.ACCOUNT -> AccountPage(role == FamilyRole.PARENT, canExit, openFamily) {
@@ -601,9 +627,7 @@ class StagingActivity : ComponentActivity() {
                     }
                     SupportPage.HELP -> HelpPage()
                     SupportPage.PRO -> ProPage()
-                    SupportPage.SPEED -> WifiSpeed(remember(support) {
-                        NetworkReader.read(this@StagingActivity).description
-                    })
+                    SupportPage.SPEED -> WifiSpeed()
                     null -> if (settings) V1Settings(dark, toggleTheme, role == FamilyRole.PARENT) { support = it }
                     else V1Home(router = ::openRouter, limits = { openPage(FamilyPage.LIMITS) }, family = openFamily, settings = { settings = true },
                         speed = { support = SupportPage.SPEED })

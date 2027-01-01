@@ -60,6 +60,13 @@ final class RouterAdapters {
         return match;
     }
 
+    // A pending model can veto a legacy match, never select a reader. Repeat
+    // inside each evaluation so a page change also guards login and writes.
+    static String guarded(Assets assets, String operation) throws IOException {
+        return "(function(...args){if((" + assets.read("router_candidates.js") +
+            "\n)(document)!==null)return {tipo:'incompativel'};return (" + operation + "\n)(...args);})";
+    }
+
     static String compose(Assets assets) throws IOException {
         StringBuilder js=new StringBuilder("(function(...args){let result;");
         for(Profile p:readers) {
@@ -67,6 +74,6 @@ final class RouterAdapters {
               .append("if(result!=null){if(result.identidadeConfirmada===true && result.tipo!== '")
               .append(p.listType).append("')return {tipo:'incompativel'};return result;}");
         }
-        return js.append("return {tipo:'incompativel'};})").toString();
+        return guarded(assets,js.append("return {tipo:'incompativel'};})").toString());
     }
 }
