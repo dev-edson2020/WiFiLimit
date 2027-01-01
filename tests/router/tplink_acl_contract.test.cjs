@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {plan,readback,ownName,model,firmware}=require('../../app/src/staging/assets/router/tplink_acl_contract.js');
+const {plan,readback,transact,ownName,model,firmware}=require('../../app/src/staging/assets/router/tplink_acl_contract.js');
 const phone='02:00:00:00:00:11', controller='02:00:00:00:00:12', other='02:00:00:00:00:13';
 const snapshot=()=>({hardware:model,firmware,mode:'Roteador',identityConfirmed:true,session:'fixture-session',controller,
  clients:[{mac:phone,present:true},{mac:controller,present:true},{mac:other,present:true}],
@@ -19,3 +19,18 @@ test('same-name changed shape and duplicate rules refuse edits',()=>{const s=sna
 test('model, firmware, mode, authenticated session and route identity must match',()=>{for(const [k,v] of [['hardware','unknown'],['firmware','unknown'],['mode','AP'],['session','new-session'],['identityConfirmed',false]]){const s=snapshot();s[k]=v;assert.equal(plan(s,request()).ok,false)}});
 test('idempotent block/release only needs readback, never repeats writes',()=>{const s=snapshot();s.acl.rules=[rule(true)];assert.deepEqual(plan(s,request()).steps.map(x=>x.kind),['readback-final']);assert.equal(readback(s,request()).ok,true);s.acl.rules=[rule(false)];assert.equal(readback(s,request(false)).ok,true);assert.equal(readback(s,request()).ok,false)});
 test('rule readback never masquerades as measured traffic proof',()=>{const s=snapshot();s.acl.rules=[rule(true)];assert.deepEqual(readback(s,request()),{ok:true,reason:'rule-state-only',trafficVerified:false})});
+
+function mockTransport(s,opts={}){
+ const calls=[];
+ const clone=()=>JSON.parse(JSON.stringify(s));
+ return {calls,read:async()=>clone(),
+   createDisabled:async step=>{calls.push(step.kind);s.acl.rules.push(rule(false));if(opts.changeSession)s.session='changed';if(opts.loseCreate)throw Error('lost create');},
+   enableOwned:async step=>{calls.push(step.kind);s.acl.rules[0].enabled=true;if(opts.loseEnable)throw Error('lost enable');},
+   disableOwned:async step=>{calls.push(step.kind);s.acl.rules[0].enabled=false;if(opts.loseDisable)throw Error('lost disable');}};
+}
+test('transaction creates disabled, reads exact rule, enables then confirms without traffic claim',async()=>{const t=mockTransport(snapshot());const x=await transact(t,request());assert.deepEqual(t.calls,['create-disabled','enable-owned']);assert.deepEqual(x,{ok:true,reason:'rule-state-only',trafficVerified:false})});
+test('lost create response stops before enable, leaving rule disabled',async()=>{const s=snapshot(),t=mockTransport(s,{loseCreate:true});const x=await transact(t,request());assert.equal(x.ok,false);assert.deepEqual(t.calls,['create-disabled']);assert.equal(s.acl.rules[0].enabled,false)});
+test('lost enable response is read back and never repeated',async()=>{const s=snapshot(),t=mockTransport(s,{loseEnable:true});const x=await transact(t,request());assert.equal(x.ok,true);assert.deepEqual(t.calls,['create-disabled','enable-owned']);assert.equal(x.trafficVerified,false)});
+test('session change after creation prevents enable',async()=>{const s=snapshot(),t=mockTransport(s,{changeSession:true});assert.equal((await transact(t,request())).ok,false);assert.deepEqual(t.calls,['create-disabled']);assert.equal(s.acl.rules[0].enabled,false)});
+test('release with lost response confirms only exact disable',async()=>{const s=snapshot();s.acl.rules=[rule(true)];const t=mockTransport(s,{loseDisable:true});assert.equal((await transact(t,request(false))).ok,true);assert.deepEqual(t.calls,['disable-owned']);assert.equal(s.acl.rules[0].enabled,false)});
+test('global ACL disabled results in no write',async()=>{const s=snapshot();s.acl.enabled=false;const t=mockTransport(s);assert.equal((await transact(t,request())).ok,false);assert.deepEqual(t.calls,[])});
