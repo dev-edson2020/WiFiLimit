@@ -64,3 +64,34 @@ jobs:
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1
           done
           exit "$failed"
+  candidate:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar atualização exclusiva de QA
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleCommercial \
+            -PwifiCommercialOrigin=https://wifilimit-auth-test-api.vercel.app \
+            -PwifiSafeSession=true -PwifiCommercialCandidate=true \
+            -PwifiQaScreenCapture=true -PwifiQaAllScreenCapture=true \
+            -PwifiGoogleClientId=718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com
+          apk=app/build/outputs/apk/commercial/app-commercial-unsigned.apk
+          test -s "$apk"
+          python3 scripts/verify_debug_manifest.py --commercial --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "versionCode='36'"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tplink-capability-preflight-qa-unsigned
+          path: app/build/outputs/apk/commercial/app-commercial-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2

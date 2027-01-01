@@ -1,0 +1,55 @@
+package br.com.edson.wifilimit.router;
+
+import java.io.IOException;
+import java.util.EnumSet;
+
+/** Adapter order is probe order. An unrecognized reader returns null; an
+ * incompatible result stops dispatch. A private gateway is never an identity. */
+final class RouterAdapters {
+    enum Feature { LOGIN, INVENTORY, ACL_INSPECTION, MANUAL, SCHEDULE_READ, SCHEDULE_WRITE, DAILY_LIMIT }
+    interface Assets { String read(String asset) throws IOException; }
+
+    static final class Profile {
+        final String manufacturer, model, hardware, firmware, asset, listType;
+        private final EnumSet<Feature> observed;
+        Profile(String manufacturer,String model,String hardware,String firmware,String asset,String listType,Feature... features) {
+            this.manufacturer=manufacturer;
+            this.model=model;
+            this.hardware=hardware;
+            this.firmware=firmware;
+            this.asset=asset;
+            this.listType=listType;
+            observed=EnumSet.noneOf(Feature.class);
+            java.util.Collections.addAll(observed,features);
+        }
+        boolean supports(Feature feature) {return observed.contains(feature);}
+    }
+
+    // Only verified operations. Reading a schedule is separate from saving it.
+    // The generic legacy form detector must stay last.
+    private static final Profile[] readers={
+        new Profile("TP-Link","TL-WR840N","TL-WR840N v6 00000006","0.9.1 3.16 v004c.0 Build 171225 Rel.78450n",
+            "tplink_wr840n_v6.js","tplink_lista",Feature.LOGIN,Feature.INVENTORY,Feature.ACL_INSPECTION),
+        new Profile("ZTE","F670L","F670L","V9.0.11P3N10","zte_f670l.js","lista",
+            Feature.LOGIN,Feature.INVENTORY,Feature.MANUAL,Feature.SCHEDULE_READ)
+    };
+
+    static Profile resolve(String type,String hardware,String firmware) {
+        Profile match=null;
+        for(Profile p:readers) if(p.listType.equals(type) && p.hardware.equals(hardware) && p.firmware.equals(firmware)){
+            if(match!=null)return null;
+            match=p;
+        }
+        return match;
+    }
+
+    static String compose(Assets assets) throws IOException {
+        StringBuilder js=new StringBuilder("(function(...args){let result;");
+        for(Profile p:readers) {
+            js.append("result=(").append(assets.read(p.asset)).append("\n)(...args);")
+              .append("if(result!=null){if(result.identidadeConfirmada===true && result.tipo!== '")
+              .append(p.listType).append("')return {tipo:'incompativel'};return result;}");
+        }
+        return js.append("return {tipo:'incompativel'};})").toString();
+    }
+}

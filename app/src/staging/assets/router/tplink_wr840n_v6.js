@@ -75,7 +75,22 @@
   const advance=numero=>({tipo:'passo',numero});
   const aclMenus={'#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'};
   const openMenu=id=>aclMenus[id] && nav(id,aclMenus[id]);
-  const report=(acl,matches=0,visibleRules=-1,defaultAllow=false)=>({...state.base,acl,matches,visibleRules,defaultAllow});
+  // Record only page counts and shape. A missing pager is never proof of one page.
+  const pageEvidence=(doc,tbl)=>{
+    const pages=Array.from(doc.querySelectorAll('[aria-current="page"],[role="status"],.pagination,.pager'));
+    const hints=pages.map(e=>normalized(e.innerText||e.textContent))
+      .map(t=>/^Página ([1-9][0-9]{0,3}) (?:de|\/) ([1-9][0-9]{0,3})$/i.exec(t)).filter(Boolean);
+    const total=tbl.getAttribute?.('aria-rowcount');
+    const next=doc.querySelectorAll('a[rel="next"],button[aria-label="Próxima página"]');
+    return {page:hints.length===1?Number(hints[0][1]):0,pages:hints.length===1?Number(hints[0][2]):0,
+      total:/^[0-9]{1,4}$/.test(total)?Number(total):-1,more:next.length>0 || hints.length>1};
+  };
+  const report=(acl,matches=0,visibleRules=-1,defaultAllow=false,details={})=>({
+    ...state.base,acl,matches,visibleRules,defaultAllow,
+    evidence:{dhcp:state.dhcpPage,wlan:state.wlanPage,hosts:state.hostPage,
+      uniqueLeases:state.uniqueLeases===true,associated:state.associated?.size??-1,
+      visibleHosts:state.hosts?.size??-1,...details}
+  });
   // Physical and official BR pages separate the checkbox/header table
   // from the body table. Never mistake the first client row for a header.
   const aclCells=(r,prefix,isHeader)=>{
@@ -107,6 +122,7 @@
     }
     // Start every sample from the DHCP inventory; never retain stale WLAN evidence.
     state.base={...state.base,clientes:state.dhcpClients};
+    state.associated=null;state.wlanPage=null;
     const table=unique(data,'#staTbl');
     if(!table || !table.rows || !content.includes('Estatísticas Wireless')) return wait();
     const labels=['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID'];
@@ -121,6 +137,7 @@
       seen.add(mac);
       if(v[2]==='Associado') associated.add(mac);
     }
+    state.associated=associated;state.wlanPage=pageEvidence(data,table);
     const matched=state.dhcpClients.map((client,i)=>associated.has(state.leaseOrder[i])
       ? {...client,rede:'Wi-Fi · associado'} : client);
     // A station with no DHCP lease may have a static address; report only the
@@ -165,6 +182,7 @@
       targets.add(addr);
     }
     if (hosts) {
+      state.hostPage=pageEvidence(data,tbl);
       state.hosts=new Map(Array.from(names,(name,i)=>[name,rows[i][1].toUpperCase().replace(/-/g,':')]));
       state.start=Date.now();
       return openMenu('#menu_fwrule') ? advance(86) : report('unknown');
@@ -174,7 +192,17 @@
         current.defaultAllow!==state.policy.defaultAllow) return report('unknown');
     // Counts refer to visible rows only. They are NOT proof that pagination,
     // rule shape, all hosts, or actual network enforcement were validated.
-    return report(current.state,[...targets].filter(addr=>state.leases.has(addr)).length,rows.length,current.defaultAllow);
+    // A matching label is only a candidate. Neither ownership nor direction
+    // nor protocol can be inferred from the eight visible cells.
+    const candidates=rows.filter(r=>{
+      const addr=state.hosts.get(r[1]),expected='WL-'+addr.replace(/:/g,'');
+      return r[0]===expected && r[1]===expected && r[2]==='Qualquer Host' &&
+        r[3]==='Qualquer Horário' && r[4]==='Negar' && ['Habilitado','Desabilitado'].includes(r[5]) &&
+        state.associated?.has(addr) && state.leases.has(addr);
+    });
+    return report(current.state,[...targets].filter(addr=>state.leases.has(addr)).length,rows.length,current.defaultAllow,
+      {rules:pageEvidence(data,tbl),candidateCount:candidates.length,
+       candidates:state.leaseOrder.map(addr=>candidates.some(r=>state.hosts.get(r[1])===addr))});
   }
   if (step!==81 && step!==82 && step!==83) {
     if (!unique(menu,'#menu_status')) return {tipo:'aguarde'};
@@ -221,10 +249,13 @@
     result.push({nome,rede:'DHCP · presença não confirmada',ip,regra:-2,mac});
   }
   const clients=result.filter(x=>!duplicated.has(x.mac)).map(({mac,...x})=>x);
-  const base={tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,clientes:clients,parcial:true};
+  const base={tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,hardware,firmware,clientes:clients,parcial:true};
   if (!withScan) return base;
   if (!state || state.id!==scan || Date.now()>state.until) return incompatible('TP_SCAN_STATE');
   state.base=base;
+  state.dhcpPage=pageEvidence(data,table);
+  state.uniqueLeases=seen.size===result.length && result.length===Array.from(table.rows).filter(r=>JSON.stringify(cells(r))!==JSON.stringify(header)).length &&
+    duplicated.size===0 && new Set(result.map(x=>x.ip)).size===result.length;
   state.dhcpClients=clients;
   state.dhcpObserved=new Set(seen);
   state.leaseOrder=result.filter(x=>!duplicated.has(x.mac)).map(x=>x.mac);

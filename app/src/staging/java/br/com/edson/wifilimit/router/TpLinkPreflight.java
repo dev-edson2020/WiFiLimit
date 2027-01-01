@@ -1,0 +1,87 @@
+package br.com.edson.wifilimit.router;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Reduces an observation to non-identifying evidence. No lease, address or client
+ * is retained here. A DHCP correlation cannot attest independent control. */
+final class TpLinkPreflight {
+    final String reason;
+    final int linked, candidates;
+    final boolean controllerCorrelated;
+    private TpLinkPreflight(String reason,int linked,int candidates,boolean controllerCorrelated) {
+        this.reason=reason;
+        this.linked=linked;
+        this.candidates=candidates;
+        this.controllerCorrelated=controllerCorrelated;
+    }
+
+    static TpLinkPreflight inspect(JSONObject result,String localAddress) {
+        JSONObject evidence=result.optJSONObject("evidence");
+        JSONArray clients=result.optJSONArray("clientes");
+        RouterAdapters.Profile profile=RouterAdapters.resolve(result.optString("tipo"),
+            result.optString("hardware"),result.optString("firmware"));
+        if(profile==null || !profile.supports(RouterAdapters.Feature.ACL_INSPECTION) ||
+            !result.optBoolean("identidadeConfirmada") || evidence==null || clients==null)
+            return new TpLinkPreflight("incomplete",0,0,false);
+        int matches=0,linked=0,candidates=0;
+        boolean correlated=false;
+        JSONArray rows=evidence.optJSONArray("candidates");
+        for(int i=0;i<clients.length();i++){
+            JSONObject c=clients.optJSONObject(i);
+            if(c==null) return new TpLinkPreflight("incomplete",0,0,false);
+            boolean associated="Wi-Fi · associado".equals(c.optString("rede"));
+            boolean local=localAddress!=null && !localAddress.isEmpty() && localAddress.equals(c.optString("ip"));
+            if(local){matches++;correlated=associated;}
+            if(associated && !c.optString("ip").isEmpty()){
+                linked++;
+                if(!local && rows!=null && rows.optBoolean(i,false))candidates++;
+            }
+        }
+        correlated=correlated && matches==1 && evidence.optBoolean("uniqueLeases");
+        String policy=result.optString("acl");
+        boolean off="off".equals(policy);
+        int visible=result.optInt("visibleRules",-1);
+        String reason;
+        if("deny".equals(policy) || (off && !result.optBoolean("defaultAllow"))) reason="policy";
+        else if((!off && !"allow".equals(policy)) || visible<0 || evidence.optInt("visibleHosts",-1)<0) reason="incomplete";
+        else if(!result.optBoolean("defaultAllow")) reason="policy";
+        else if(off && visible>0) reason="saved-rules";
+        else if(!evidence.optBoolean("uniqueLeases") || evidence.optInt("associated",-1)<0) reason="association";
+        else if(!correlated) reason="controller";
+        else if(linked<2) reason="target";
+        else if(!singlePage(evidence,"dhcp",rows==null?-1:rows.length()) ||
+                !singlePage(evidence,"wlan",evidence.optInt("associated",-1)) ||
+                !singlePage(evidence,"hosts",evidence.optInt("visibleHosts",-1)) ||
+                !singlePage(evidence,"rules",visible)) reason="pagination";
+        else if(!off && (visible!=evidence.optInt("candidateCount",-1) || candidates!=visible || candidates==0)) reason="ownership";
+        // Even four consistent counters are observations only. No attested
+        // second controller or physical direction proof exists on this build.
+        else reason="independent-control";
+        return new TpLinkPreflight(reason,linked,correlated?candidates:0,correlated);
+    }
+    static String pageDiagnostic(JSONObject evidence,String key) {
+        JSONObject page=evidence==null?null:evidence.optJSONObject(key);
+        if(page==null)return "TP_TABLE_NOT_OBSERVED";
+        if(page.optBoolean("more") || page.optInt("pages")>1)return "TP_PAGER_MULTIPLE";
+        if(page.optInt("page")!=1 || page.optInt("pages")!=1)return "TP_PAGER_UNKNOWN";
+        return page.optInt("total",-1)<0?"TP_TOTAL_UNKNOWN":"TP_SINGLE_PAGE_HINT";
+    }
+    private static boolean singlePage(JSONObject evidence,String key,int count) {
+        JSONObject page=evidence.optJSONObject(key);
+        return count>=0 && page!=null && page.optInt("page")==1 && page.optInt("pages")==1 &&
+            !page.optBoolean("more",true) && page.optInt("total",-1)==count;
+    }
+
+    // A display report must never substitute for the independently supplied
+    // command lease. The transport additionally verifies the exact target/DOM.
+    static boolean permitsLease(JSONObject s) {
+        if(s==null)return false;
+        RouterAdapters.Profile p=RouterAdapters.resolve("tplink_lista",s.optString("hardware"),s.optString("firmware"));
+        if(p==null || !p.supports(RouterAdapters.Feature.ACL_INSPECTION))return false;
+        for(String proof:new String[]{"identityConfirmed","globalEnabled","defaultAllow","allPagesVerified",
+                "aclComplete","hostsComplete","independentControlVerified","directionVerified"})
+            if(!Boolean.TRUE.equals(s.opt(proof)))return false;
+        return Boolean.FALSE.equals(s.opt("foreignOverlap")) && s.optJSONObject("ownedRule")!=null;
+    }
+}

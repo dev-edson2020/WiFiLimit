@@ -58,10 +58,12 @@ test('explicit native submission only uses original button and fake test credent
 test('automatic submission or extra visible fields fail before any credentials are entered',()=>{const l=login();assert.equal(execute(l.root,[0,null,null,0,{mode:'submit',auto:true,usuario:'fixture',senha:'fixture-test'}]).tipo,'login_inseguro');l.map['input:not([type=hidden]),select,textarea'].push(element());assert.equal(execute(l.root,[0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture-test'}]).tipo,'login_inseguro');assert.equal(l.clicks.length,0);assert.equal(l.u.value,'')});
 
 function checkRow(values,id){return {cells:[element('',{querySelector:()=>({id})}),...values.map(v=>element(v))]}}
-function inspectAcl({enabled=true,duplicate=false,deny=false,empty=false,truncated=false,badLink=false}={}) {
+function inspectAcl({wireless=false,pager=false,enabled=true,duplicate=false,deny=false,empty=false,truncated=false,badLink=false}={}) {
   const p=panel(), links={}, d=p.dataMap;
   p.menu.querySelectorAll=id=>links[id]||[];
   const hrefs={'#menu_dhcp':'#__dhcp.htm','#menu_dhcpclient':'#__dhcpClient.htm','#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'};
+  if(wireless) Object.assign(hrefs,{'#menu_wl':'#__wlBasic.htm','#menu_wlstat':'#__wlStats.htm'});
+  if(pager) d['[aria-current="page"],[role="status"],.pagination,.pager']=[element('Página 1 de 2')];
   for(const id of Object.keys(hrefs))
     links[id]=[{tagName:'A',getAttribute:()=>badLink&&id==='#menu_fw'?'#__other.htm':hrefs[id],click:()=>p.clicked.push(id)}];
   const run=vm.runInNewContext(script,{document:p.root,location:p.root.location,setTimeout(){}});
@@ -71,14 +73,21 @@ function inspectAcl({enabled=true,duplicate=false,deny=false,empty=false,truncat
   p.data.body=element('Lista de Clientes DHCP');
   const open=read(83);
   if(badLink) {assert.equal(open.acl,'unknown');assert.ok(!p.clicked.includes('#menu_fw'));return open;}
-  assert.equal(open.numero,84);
+  if(wireless){
+    assert.equal(open.numero,87);assert.equal(read(87).numero,88);
+    p.data.body=element('Estatísticas Wireless');
+    d['#staTbl']=[{rows:[row(['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID']),
+       ...p.clientRows.map((r,i)=>row([String(i+1),r.cells[2].innerText,'Associado','1','2','fixture']))]}];
+    assert.equal(read(88).numero,84);
+  }else assert.equal(open.numero,84);
   d['#enableFw']=[{type:'checkbox',checked:enabled}];
   d['#act_en']=[{type:'radio',checked:!deny}];
   d['#act_dis']=[{type:'radio',checked:deny}];
   const global=read(84);
   if(enabled&&deny) {assert.ok(!p.clicked.includes('#menu_fwlan'));return global;}
   assert.equal(global.numero,85);
-  const host=checkRow(['fixture','02-00-00-00-00-01','Editar'],'lanid1');
+  const hostName=wireless?'WL-020000000001':'fixture';
+  const host=checkRow([hostName,'02-00-00-00-00-01','Editar'],'lanid1');
   const hostHeader=checkRow(['Descrição','Info sobre Endereço','Editar'],'selAll');
   d['#lantbl']=[{rows:empty?[]:[host,...duplicate?[host]:[]]}];
   d.tr=[hostHeader,...d['#lantbl'][0].rows];
@@ -86,7 +95,7 @@ function inspectAcl({enabled=true,duplicate=false,deny=false,empty=false,truncat
   if(duplicate) return result;
   assert.equal(result.numero,86);
   const ruleHeader=checkRow(['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'],'selAll');
-  d['#fwtbl']=[{rows:empty?[]:[checkRow(['rule',truncated?'fix...':'fixture','Qualquer Host','Qualquer Horário','Negar','Desabilitado','Editar'],'fwid1')]}];
+  d['#fwtbl']=[{rows:empty?[]:[checkRow([wireless?hostName:'rule',truncated?'fix...':hostName,'Qualquer Host','Qualquer Horário','Negar','Desabilitado','Editar'],'fwid1')]}];
   d.tr=[ruleHeader,...d['#fwtbl'][0].rows];
   assert.deepEqual(p.clicked.slice(-3),['#menu_fw','#menu_fwlan','#menu_fwrule']);
   return read(86);
@@ -202,4 +211,24 @@ test('missing status menu waits; incorrect status link is refused',()=>{
  assert.equal(execute(p.root,[0]).tipo,'aguarde'); assert.equal(p.clicked.length,0);
  p.menu.querySelectorAll=key=>key==='#menu_status'?[element('',{tagName:'A',getAttribute:()=> '#__unknown.htm'})]:old(key);
  assert.deepEqual(execute(p.root,[0]),{tipo:'incompativel',motivo:'TP_STATUS_LINK'});
+});
+
+test('native preflight correlates DHCP/WLAN/host/rule without returning identifiers or ownership',()=>{
+ const report=inspectAcl({wireless:true,pager:true});
+ assert.equal(report.evidence.associated,2);
+ assert.equal(report.evidence.uniqueLeases,true);
+ assert.equal(report.evidence.candidateCount,1);
+ assert.deepEqual(Array.from(report.evidence.candidates),[true,false]);
+ for(const key of ['dhcp','wlan','hosts','rules'])assert.equal(report.evidence[key].pages,2);
+ assert.equal(report.parcial,true);
+ assert.ok(report.clientes.every(c=>c.regra===-2));
+ assert.doesNotMatch(JSON.stringify(report.evidence),/WL-|02:00|192\.|fixture|ownershipConfirmed|directionVerified/);
+});
+test('ACL off with zero visible rows and no pager supplies no proof of completeness',()=>{
+ const report=inspectAcl({enabled:false,empty:true,wireless:true});
+ assert.equal(report.evidence.visibleHosts,0);
+ assert.equal(report.evidence.rules.pages,0);
+ assert.equal(report.evidence.rules.total,-1);
+ assert.equal(report.evidence.candidateCount,0);
+ assert.equal(report.parcial,true);
 });

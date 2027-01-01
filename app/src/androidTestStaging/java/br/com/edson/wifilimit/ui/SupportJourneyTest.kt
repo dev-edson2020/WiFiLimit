@@ -152,7 +152,11 @@ class SupportJourneyTest {
                 cards.setRows(JSONArray())
                 cards.setScanListener {}
                 cards.setClients(JSONArray().put(JSONObject().put("nome","Teste").put("rede","DHCP")),true)
-                cards.setAclListener { reads++; cards.setAclReport("off",0) }
+                cards.setAclListener {
+                    reads++
+                    cards.setAclReport("off",0)
+                    cards.setTpSetup("pagination",2,0,true)
+                }
                 cards.setInteractivity(true,null,false)
             }
             tap("Verificar controle de acesso")
@@ -161,6 +165,9 @@ class SupportJourneyTest {
             tap("Verificar controle de acesso")
             tap("Consultar")
             ui.onNodeWithText("Controle global desativado.", substring=true).assertExists()
+            tap("Configurar bloqueio")
+            ui.onNodeWithText("Não foi possível confirmar todas as páginas.", substring=true).assertExists()
+            tap("Fechar")
             ui.onNodeWithText("Adicionar").assertDoesNotExist()
             assertEquals(1,reads)
         }

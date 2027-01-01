@@ -48,6 +48,7 @@ public final class RouterActivity extends ComponentActivity {
     private final Session session = new Session();
     private boolean loginPainted, nativeLogin, unsupportedLogin;
     private boolean tpLinkReadOnly;
+    private RouterAdapters.Profile observedAdapter;
 
     // Only an independently verified inventory provider can authorize a command.
     // The physical TL-WR840N reader currently proves visible rows only.
@@ -232,7 +233,8 @@ public final class RouterActivity extends ComponentActivity {
                     session.screen == Session.Screen.CARDS && wifi()) startRead(true);
         });
         cards.setAclListener(() -> {
-            if (tpLinkReadOnly && active && !exiting && !manualPanel && reviewRule == null &&
+            if (tpLinkReadOnly && observedAdapter!=null && observedAdapter.supports(RouterAdapters.Feature.ACL_INSPECTION) &&
+                    active && !exiting && !manualPanel && reviewRule == null &&
                     web != null && session.screen == Session.Screen.CARDS && wifi()) startRead(true,true);
         });
         cards.setToggleListener((rule,desired) -> onRuleToggle(rule,desired));
@@ -274,14 +276,15 @@ public final class RouterActivity extends ComponentActivity {
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(!dark);
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(!dark);
         ViewCompat.requestApplyInsets(root);
-        try (InputStream in = getAssets().open("router/zte_f670l.js");
-             BufferedReader input = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-             BufferedReader create = new BufferedReader(new InputStreamReader(getAssets().open("router/zte_create.js"), StandardCharsets.UTF_8));
-             BufferedReader tp = new BufferedReader(new InputStreamReader(getAssets().open("router/tplink_wr840n_v6.js"), StandardCharsets.UTF_8))) {
-            creator = create.lines().collect(java.util.stream.Collectors.joining("\n"));
-            String zte = input.lines().collect(java.util.stream.Collectors.joining("\n"));
-            String tplink = tp.lines().collect(java.util.stream.Collectors.joining("\n"));
-            reader = "(function(...args){const result="+tplink+"(...args);return result||"+zte+"(...args);})";
+        try {
+            RouterAdapters.Assets assets=name->{
+                try(BufferedReader input=new BufferedReader(new InputStreamReader(
+                        getAssets().open("router/"+name),StandardCharsets.UTF_8))){
+                    return input.lines().collect(java.util.stream.Collectors.joining("\n"));
+                }
+            };
+            creator=assets.read("zte_create.js");
+            reader=RouterAdapters.compose(assets);
         } catch (IOException ex) {
             status.setText("Leitor indisponível.");
             return;
@@ -587,7 +590,7 @@ public final class RouterActivity extends ComponentActivity {
         loginView.setBusy(loginAttemptAt!=0);
         screenTitle.setText(session.screen == Session.Screen.CARDS ? "Meu Wi-Fi" : "WiFi Limit");
         routerSubtitle.setText(form ? (session.expired ? "Sessão encerrada · entre novamente" : "Autenticação do roteador")
-            : (tpLinkReadOnly ? "TP-Link TL-WR840N" : "ZTE F670L"));
+            : (observedAdapter==null ? "Roteador" : observedAdapter.manufacturer+" "+observedAdapter.model));
         routerSubtitle.setVisibility((form && (!nativeLogin || session.expired)) || session.screen==Session.Screen.CARDS ? View.VISIBLE : View.GONE);
         loginCredit.setVisibility(form ? View.VISIBLE : View.GONE);
         versionLabel.setVisibility(versionName.isEmpty() ? View.GONE : View.VISIBLE);
@@ -668,6 +671,20 @@ public final class RouterActivity extends ComponentActivity {
             return RouterScope.chooseGateway(routes);
         } catch (RuntimeException denied) { return null; }
     }
+    private String controllerHint() {
+        if(!wifi())return null;
+        try {
+            LinkProperties link=network.getLinkProperties(pinnedNetwork);
+            if(link==null)return null;
+            String address=null;
+            for(LinkAddress item:link.getLinkAddresses()) if(item.getAddress() instanceof java.net.Inet4Address){
+                if(address!=null)return null;
+                address=item.getAddress().getHostAddress();
+            }
+            return wifi()?address:null;
+        } catch(RuntimeException unavailable){return null;}
+    }
+
     private boolean wifi() {
         Network n=supportedNetwork();
         return active && n!=null && n.equals(pinnedNetwork) && pinnedGateway!=null &&
@@ -684,6 +701,7 @@ public final class RouterActivity extends ComponentActivity {
         loginView.clear();
         pinnedNetwork=null;
         pinnedGateway=null;
+        observedAdapter=null;
         tpLinkReadOnly=false;
         cards.configureReadOnlyRouter(false);
         manualPanel=false;
@@ -1015,6 +1033,18 @@ public final class RouterActivity extends ComponentActivity {
             try {
                 JSONObject result = new JSONObject(raw);
                 String type = result.getString("tipo");
+                RouterAdapters.Profile profile=RouterAdapters.resolve(type,result.optString("hardware"),result.optString("firmware"));
+                if(("lista".equals(type)||"tplink_lista".equals(type)) && result.optBoolean("identidadeConfirmada") &&
+                        (profile==null || !profile.supports(RouterAdapters.Feature.INVENTORY) ||
+                         (observedAdapter!=null && observedAdapter!=profile))) {
+                    observedAdapter=null;
+                    COOKIE_LEASE.clear();
+                    cards.clearRows();
+                    lastConfirmedRows=null;
+                    session.exit();
+                    showVendorFallback();
+                    return;
+                }
                 if ("tplink_lista".equals(type)) {
                     if (!result.optBoolean("identidadeConfirmada") || reviewRule!=null || !wifi()) {
                         fail("Identidade do roteador não confirmada."); return;
@@ -1023,13 +1053,24 @@ public final class RouterActivity extends ComponentActivity {
                     previous=raw;
                     if (samples>=3) {
                         JSONArray clients=result.getJSONArray("clientes");
+                        TpLinkPreflight proof=scanId!=null && scanId.startsWith("acl:") ?
+                            TpLinkPreflight.inspect(result,controllerHint()) : null;
+                        if(token!=epoch)return;
+                        if(!wifi()){waitForWifi();return;}
+                        observedAdapter=profile;
                         tpLinkReadOnly=true;
                         cards.configureReadOnlyRouter(true);
                         show(new JSONArray());
                         cards.setClients(clients,true);
                         // Partial lists never acquire a writer or a guessed device identity.
-                        cards.setTpSetup(result.optString("acl"),result.optBoolean("defaultAllow"),
-                            result.optInt("visibleRules",-1));
+                        if(proof!=null) {
+                            cards.setTpSetup(proof.reason,proof.linked,proof.candidates,proof.controllerCorrelated);
+                            qaRouterDiagnostic("preflight","TP_"+proof.reason.replace('-','_').toUpperCase(java.util.Locale.ROOT));
+                            JSONObject evidence=result.optJSONObject("evidence");
+                            for(String table:new String[]{"dhcp","wlan","hosts","rules"}) {
+                                qaRouterDiagnostic(table,TpLinkPreflight.pageDiagnostic(evidence,table));
+                            }
+                        }
                         cards.setAclReport(result.optString("acl"),result.optInt("matches",-1),result.optInt("visibleRules",-1));
                         status.setText("Dispositivos encontrados · somente leitura");
                         renderScreen();
@@ -1119,6 +1160,7 @@ public final class RouterActivity extends ComponentActivity {
                                 && readAgain(token)) return;
                         if ("ambiguo".equals(type)) fail("Identificação ambígua. Tente atualizar.");
                         else {
+                            observedAdapter=profile;
                             JSONArray rows = result.getJSONArray("regras");
                             if (reviewRule == null) {
                                 boolean requested = scanId != null;
@@ -1150,7 +1192,8 @@ public final class RouterActivity extends ComponentActivity {
 
     // Creating a disabled rule is separate from both polling and the existing toggle.
     private void createDisabled(String ref, String name, int mask, int start, int end) {
-        if (tpLinkReadOnly || !active || exiting || manualPanel || reviewRule != null || web == null || !wifi()
+        if (observedAdapter==null || !observedAdapter.supports(RouterAdapters.Feature.MANUAL) ||
+                tpLinkReadOnly || !active || exiting || manualPanel || reviewRule != null || web == null || !wifi()
                 || !cards.hasClients() || session.screen != Session.Screen.CARDS) return;
         JSONObject request = new JSONObject();
         try {
@@ -1190,6 +1233,7 @@ public final class RouterActivity extends ComponentActivity {
     }
 
     private boolean onRuleToggle(JSONObject rule, boolean desired) {
+        if(observedAdapter==null || !observedAdapter.supports(RouterAdapters.Feature.MANUAL))return false;
         if (tpLinkReadOnly || !active || exiting || manualPanel || reviewRule != null || web == null || !wifi()
                 || session.screen != Session.Screen.CARDS || rule.optBoolean("duplicada")
                 || rule.optString("ref").isEmpty() || !"internet".equals(rule.optString("tipo"))

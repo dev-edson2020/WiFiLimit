@@ -9,11 +9,11 @@ function planSetup(snapshot,request) {
       !snapshot.session || snapshot.session!==request.session ||
       !snapshot.route || snapshot.route!==request.route) return reject('identity-or-route');
   if(request.approvedGlobalActivation!==true || request.block!==true ||
-      snapshot.independentControlVerified!==true) return reject('activation-not-authorized');
+      snapshot.independentControlVerified!==true || snapshot.directionVerified!==true) return reject('activation-not-authorized');
   const target=mac(request.target),controller=mac(snapshot.controller);
   if(!target || !controller || target===controller) return reject('controller-or-target');
   if(!Array.isArray(snapshot.clients) || snapshot.clients.filter(c=>mac(c.mac)===target).length!==1 ||
-      !snapshot.clients.some(c=>mac(c.mac)===target && c.present===true)) return reject('target-not-associated');
+      !snapshot.clients.some(c=>mac(c.mac)===target && c.present===true && c.associated===true)) return reject('target-not-associated');
   const acl=snapshot.acl;
   // A visible zero is not proof of an empty inventory. Full pagination and
   // all supported rule types must be confirmed by the driver.
@@ -66,6 +66,7 @@ async function runSetupLab(driver, request) {
   const exactRule=(r,enabled)=>!!r && Object.entries(rule).every(([k,v])=>(k==='hostMac'?mac(r[k]):r[k])===v) && r.enabled===enabled;
   const baseHosts=baseline.hosts.map(h=>({name:h.name,mac:mac(h.mac),kind:h.kind})).sort((a,b)=>a.name.localeCompare(b.name));
   const sameRoute=s=>s && s.route===request.route && s.session===request.session && s.identityConfirmed===true &&
+      mac(s.controller)===controller && s.independentControlVerified===true && s.directionVerified===true &&
       s.hardware===model && s.firmware===firmware && s.mode==='Roteador' && s.acl?.complete===true &&
       s.acl?.allPagesVerified===true && s.hostsComplete===true && s.acl.defaultAllow===true &&
       Array.isArray(s.hosts) && Array.isArray(s.acl.rules);
@@ -77,7 +78,9 @@ async function runSetupLab(driver, request) {
       s.acl.enabled===expectGlobal && (expectRule===null?s.acl.rules.length===0:s.acl.rules.length===1&&exactRule(s.acl.rules[0],expectRule)) &&
       s.independentControlVerified===true;
   const write=async(op,expected)=>{
-    await read(s=>valid(s)&&s.clients?.filter(c=>mac(c.mac)===target&&c.present===true).length===1);
+    await read(s=>valid(s) && Array.isArray(s.clients) &&
+      s.clients.filter(c=>mac(c.mac)===target).length===1 &&
+      s.clients.some(c=>mac(c.mac)===target && c.present===true && c.associated===true));
     try {await driver.dispatch(Object.freeze({...op,route:request.route,session:request.session}));}
     catch(_){uncertain=true;}
     const s=await read(expected);

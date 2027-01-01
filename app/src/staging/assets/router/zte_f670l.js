@@ -373,6 +373,10 @@
         // Native UI must not show editable/current rules or save login without
         // a unique authenticated-session marker on the compatible device.
         result.identidadeConfirmada = !!autenticado && verifiedIdentity();
+        if(result.identidadeConfirmada) {
+            result.hardware='F670L';
+            result.firmware='V9.0.11P3N10';
+        }
         if (!activeScan || !snapshot.done || !result.identidadeConfirmada) return result;
         const unique = new Map();
         for (const item of snapshot.rows) {

@@ -50,7 +50,7 @@ public final class TpLinkWebViewCommands {
         catch(Exception ignored) { return new JSONObject(); }
     }
     private boolean allowed(JSONObject scope) {
-        if(!gate.permits()||scope==null||web.getUrl()==null)return false;
+        if(!gate.permits()||!TpLinkPreflight.permitsLease(scope)||web.getUrl()==null)return false;
         try {
             Uri page=Uri.parse(web.getUrl()),origin=Uri.parse(scope.getString("origin"));
             return "http".equals(page.getScheme())&&"http".equals(origin.getScheme())&&

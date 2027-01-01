@@ -72,18 +72,20 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var aclListener: Runnable? = null
     private var aclReport by mutableStateOf("")
     private var setupAdvice by mutableStateOf("")
-    fun setTpSetup(state: String, defaultAllow: Boolean, visibleRules: Int) {
-        setupAdvice = when {
-            state == "deny" || (state == "off" && !defaultAllow) ->
-                "A política padrão pode afetar toda a rede. Use o modo Família no Android supervisionado."
-            state == "off" && visibleRules > 0 ->
-                "Há regras salvas. Ativar o controle pode afetar outros aparelhos. Use o modo Família."
-            state == "off" ->
-                "Antes de ativar, é preciso confirmar todas as páginas, a política Permitir e um controle independente. Use o modo Família enquanto a verificação estiver incompleta."
-            state == "allow" || state == "unknown" ->
-                "Sem confirmação de todas as regras e do aparelho de controle. Use o modo Família para limitar o Wi-Fi no Android."
-            else -> ""
+    fun setTpSetup(reason: String, linked: Int, candidates: Int, controller: Boolean) {
+        val issue = when (reason) {
+            "policy" -> "A política padrão pode bloquear a rede inteira."
+            "saved-rules" -> "Ativar o controle afetaria regras já salvas."
+            "association" -> "Não foi possível confirmar os aparelhos conectados."
+            "controller" -> "Não foi possível identificar este celular com segurança."
+            "target" -> "Falta outro aparelho Wi-Fi identificado."
+            "pagination" -> "Não foi possível confirmar todas as páginas."
+            "ownership" -> "Há regras sem vínculo confirmado."
+            "independent-control" -> "Falta validar a recuperação por outro aparelho."
+            else -> "Consulta incompleta."
         }
+        val summary = if (controller) "Vínculos Wi-Fi: $linked · Regras candidatas: $candidates" else ""
+        setupAdvice = listOf(issue, summary, "Use o modo Família para limitar o Wi-Fi.").filter { it.isNotEmpty() }.joinToString("\n")
     }
     fun setAclListener(action: Runnable) { aclListener = action }
     @JvmOverloads
@@ -255,9 +257,10 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             var explain by remember(setupAdvice) { mutableStateOf(false) }
                             TextButton(onClick = { explain = true }) { Text("Configurar bloqueio") }
                             if (explain) AlertDialog(onDismissRequest = { explain = false },
-                                title = { Text("Configuração indisponível") },
+                                title = { Text("Bloqueio indisponível") },
                                 text = { Text(setupAdvice) },
-                                confirmButton = { TextButton(onClick = { explain = false }) { Text("Entendi") } })
+                                confirmButton = { TextButton(onClick = { explain = false; aclListener?.run() }) { Text("Verificar novamente") } },
+                                dismissButton = { TextButton(onClick = { explain = false }) { Text("Fechar") } })
                         }
                         if (aclListener != null) {
                             var review by remember { mutableStateOf(false) }
