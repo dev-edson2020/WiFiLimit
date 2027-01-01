@@ -19,12 +19,12 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 public final class RouterActivity extends ComponentActivity {
-    private static final String HOME = RouterScope.HOME;
     private static final RouterSessionLease COOKIE_LEASE = new RouterSessionLease();
     private int INK=0xffe6ecf4, TEAL=0xff83bcd9, MUTED=0xffa5b2c2, BG=0xff030406, PANEL=0xff101720;
     private boolean dark=true, manualPanel, mirrorTest;
     private Button manageRules;
     private volatile Network pinnedNetwork;
+    private volatile String pinnedGateway;
     private volatile boolean clearingCookies;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView status;
@@ -78,7 +78,7 @@ public final class RouterActivity extends ComponentActivity {
     private void networkChanged() {
         if (!ready || !active || exiting) return;
         Network candidate = supportedNetwork();
-        if (candidate == null || !candidate.equals(pinnedNetwork)) {
+        if (candidate == null || !candidate.equals(pinnedNetwork) || !java.util.Objects.equals(pinnedGateway,gatewayFor(candidate))) {
             if (pinnedNetwork != null || web != null) invalidateNetwork();
             if (candidate != null && !clearingCookies) refresh();
             else if (!waitingForWifi) waitForWifi();
@@ -341,7 +341,11 @@ public final class RouterActivity extends ComponentActivity {
             android.net.wifi.WifiManager manager = (android.net.wifi.WifiManager)
                 getApplicationContext().getSystemService(WIFI_SERVICE);
             android.net.wifi.WifiInfo info = manager == null ? null : manager.getConnectionInfo();
-            return info == null ? null : LoginVault.networkId(info.getSSID(),info.getBSSID());
+            String identity=info == null ? null : LoginVault.networkId(info.getSSID(),info.getBSSID());
+            String gateway=gatewayFor(candidate);
+            if (identity==null || gateway==null) return null;
+            // Preserve previous saved .1.1 logins; another origin gets a distinct vault key.
+            return RouterScope.GATEWAY.equals(gateway)?identity:identity+"|"+gateway;
         } catch (RuntimeException e) { return null; }
     }
 
@@ -550,7 +554,7 @@ public final class RouterActivity extends ComponentActivity {
         boolean current = active && session.screen == Session.Screen.CARDS && wifi();
         // Only show the scoped IP when the current Wi-Fi route is verified;
         // RouterScope is the allowlist, supportedNetwork() verified actual route.
-        routerIp.setText(current ? "IP: " + RouterScope.GATEWAY : "IP indisponível");
+        routerIp.setText(current ? "IP: " + pinnedGateway : "IP indisponível");
         routerIp.setVisibility(!manualPanel && session.showSnapshot() ? View.VISIBLE : View.GONE);
         scroll.setAlpha(current ? 1f : 0.65f);
         cards.setInteractivity(current && !manualPanel,
@@ -602,17 +606,24 @@ public final class RouterActivity extends ComponentActivity {
             if (cap==null || link==null || !cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                 cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
                 !cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null;
-            boolean gateway=false;
-            for (RouteInfo route:link.getRoutes()) {
-                if (route.isDefaultRoute() && route.getGateway() instanceof java.net.Inet4Address &&
-                    RouterScope.supportsCandidate(route.getGateway().getHostAddress())) gateway=true;
-            }
-            return gateway && n.equals(network.getActiveNetwork()) ? n : null;
+            return gatewayFor(n)!=null && n.equals(network.getActiveNetwork()) ? n : null;
+        } catch (RuntimeException denied) { return null; }
+    }
+    private String gatewayFor(Network n) {
+        if (network==null || n==null) return null;
+        try {
+            LinkProperties link=network.getLinkProperties(n);
+            if (link==null) return null;
+            java.util.ArrayList<String> routes=new java.util.ArrayList<>();
+            for(RouteInfo route:link.getRoutes()) if(route.isDefaultRoute() && route.getGateway() instanceof java.net.Inet4Address)
+                routes.add(route.getGateway().getHostAddress());
+            return RouterScope.chooseGateway(routes);
         } catch (RuntimeException denied) { return null; }
     }
     private boolean wifi() {
         Network n=supportedNetwork();
-        return active && n!=null && n.equals(pinnedNetwork) && !clearingCookies;
+        return active && n!=null && n.equals(pinnedNetwork) && pinnedGateway!=null &&
+            pinnedGateway.equals(gatewayFor(n)) && !clearingCookies;
     }
     private void invalidateNetwork() {
         invalidateNetwork(false);
@@ -624,6 +635,7 @@ public final class RouterActivity extends ComponentActivity {
         loginAttemptAt=0;
         loginView.clear();
         pinnedNetwork=null;
+        pinnedGateway=null;
         tpLinkReadOnly=false;
         cards.configureReadOnlyRouter(false);
         manualPanel=false;
@@ -681,6 +693,7 @@ public final class RouterActivity extends ComponentActivity {
         // checking COOKIE_LEASE (or clearing all cookies).
         destroyPanel();
         pinnedNetwork=null;
+        pinnedGateway=null;
         super.onDestroy();
     }
     private String scanId;
@@ -740,8 +753,8 @@ public final class RouterActivity extends ComponentActivity {
         renderScreen();
         status.setText(session.authenticated ? message+" Último estado exibido." : message);
     }
-    private static boolean allowed(Uri url) {
-        return url != null && RouterScope.allowed(url.toString());
+    private boolean allowed(Uri url) {
+        return url != null && RouterScope.allowed(url.toString(),pinnedGateway);
     }
 
     private void refresh() {
@@ -749,18 +762,20 @@ public final class RouterActivity extends ComponentActivity {
         unsupportedLogin=false;
         manualPanel=false;
         Network candidate=supportedNetwork();
-        if (candidate==null) {
+        String gateway=gatewayFor(candidate);
+        if (candidate==null || gateway==null) {
             if (pinnedNetwork!=null || web!=null) invalidateNetwork();
             waitForWifi();
             return;
         }
-        if (!candidate.equals(pinnedNetwork)) {
+        if (!candidate.equals(pinnedNetwork) || !gateway.equals(pinnedGateway)) {
             // Only a fresh Activity on the exact authenticated Android network
             // can reuse cookies. A live network change always clears them.
             boolean reuse = pinnedNetwork==null && web==null &&
-                COOKIE_LEASE.matches(candidate.getNetworkHandle(),wifiIdentity(candidate),SystemClock.elapsedRealtime());
+                COOKIE_LEASE.matches(candidate.getNetworkHandle(), RouterScope.leaseIdentity(gateway,wifiIdentity(candidate)),SystemClock.elapsedRealtime());
             invalidateNetwork(reuse);
             pinnedNetwork=candidate;
+            pinnedGateway=gateway;
             if (reuse) {
                 returningWithSession=true;
                 documentRetried=false;
@@ -777,7 +792,7 @@ public final class RouterActivity extends ComponentActivity {
                 CookieManager.getInstance().flush();
                 clearingCookies=false;
                 if (isDestroyed() || isFinishing() || !active) return;
-                if (!candidate.equals(supportedNetwork()) || !candidate.equals(pinnedNetwork)) {
+                if (!candidate.equals(supportedNetwork()) || !candidate.equals(pinnedNetwork) || !gateway.equals(pinnedGateway) || !gateway.equals(gatewayFor(candidate))) {
                     invalidateNetwork(); refresh(); return;
                 }
                 refresh();
@@ -810,7 +825,9 @@ public final class RouterActivity extends ComponentActivity {
             if (web == null) createPanel();
             retryDocument = false;
             int token = epoch;
-            web.loadUrl(HOME);
+            String home=RouterScope.home(pinnedGateway);
+            if (home==null || !wifi()) { waitForWifi(); return; }
+            web.loadUrl(home);
             // Aguarda o callback da navegação antes de consultar o DOM antigo.
             handler.postDelayed(() -> poll(token),450);
             return;
@@ -1245,7 +1262,7 @@ public final class RouterActivity extends ComponentActivity {
         renderRows(rows);
         session.cards();
         if (wifi()) {
-            COOKIE_LEASE.confirm(pinnedNetwork.getNetworkHandle(),currentWifiId(),SystemClock.elapsedRealtime());
+            COOKIE_LEASE.confirm(pinnedNetwork.getNetworkHandle(),RouterScope.leaseIdentity(pinnedGateway,currentWifiId()),SystemClock.elapsedRealtime());
         }
         confirmSavedLogin();
         renderScreen();
