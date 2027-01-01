@@ -12,4 +12,5 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node --test tests/router/tplink_acl_setup.test.cjs tests/router/tplink_acl_contract.test.cjs tests/router/tplink_native_dhcp.test.cjs tests/router/tplink_acl_forms.test.cjs
+      - run: npm ci --prefix tests/router --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/router/tplink_acl_setup.test.cjs tests/router/tplink_acl_contract.test.cjs tests/router/tplink_native_dhcp.test.cjs tests/router/tplink_acl_forms.test.cjs tests/router/tplink_acl_dom.test.cjs
