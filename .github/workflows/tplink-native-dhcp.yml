@@ -1,0 +1,103 @@
+name: WiFi Limit · TP-Link nativo DHCP QA
+on:
+  push:
+    branches: [qa/tplink-native-dhcp]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Testar adaptador TP-Link sem rede real
+        run: node --test tests/router/tplink_native_dhcp.test.cjs
+      - name: Preparar emulador Android 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-icons-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-icons --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-icons -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 780x1688
+          adb shell wm density 320
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Testar vínculo inicial e regressões nativas
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          component=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=br.com.edson.wifilimit.staging)$/\1/p')
+          test -n "$component"
+          mkdir -p preview-first-link
+          failed=0
+          for test in SupportJourneyTest#unsupportedRouterNative SupportJourneyTest#navigationProposal SupportJourneyTest#scheduleDraftNeverSubmits SupportJourneyTest#launcherAndSettings FamilyJourneyTest#firstLinkProfile RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext; do
+            timeout 200 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/result.txt || failed=1
+            grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1
+          done
+          for screen in router-unavailable router-entry first-link-empty first-link-chosen nav-preview schedule help help-pair; do
+            for theme in dark light; do
+              name="$screen-$theme.png"
+              adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$name" > "preview-first-link/$name"
+              test -s "preview-first-link/$name"
+            done
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-router-previews
+          path: preview-first-link/
+          retention-days: 3
+          if-no-files-found: error
+  candidate:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar atualização exclusiva de QA
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleCommercial \
+            -PwifiCommercialOrigin=https://wifilimit-auth-test-api.vercel.app \
+            -PwifiSafeSession=true -PwifiCommercialCandidate=true \
+            -PwifiQaScreenCapture=true -PwifiQaAllScreenCapture=true \
+            -PwifiGoogleClientId=718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com
+          apk=app/build/outputs/apk/commercial/app-commercial-unsigned.apk
+          test -s "$apk"
+          python3 scripts/verify_debug_manifest.py --commercial --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "versionCode='31'"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tplink-native-qa-unsigned
+          path: app/build/outputs/apk/commercial/app-commercial-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
