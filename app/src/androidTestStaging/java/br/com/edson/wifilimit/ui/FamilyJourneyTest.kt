@@ -135,6 +135,98 @@ class FamilyJourneyTest {
         } finally { clear(); pins.remove(record) }
     }
 
+    @Test fun firstLinkProfile() {
+        assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
+        val prefs = context.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
+        val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        for (dark in listOf(true, false)) {
+            val theme = if (dark) "dark" else "light"
+            val profileId = UUID.randomUUID()
+            val inviteId = UUID.randomUUID()
+            val linkId = UUID.randomUUID()
+            val created = java.util.concurrent.atomic.AtomicBoolean(false)
+            val issued = java.util.concurrent.atomic.AtomicBoolean(false)
+            val approved = java.util.concurrent.atomic.AtomicBoolean(false)
+            val assigned = java.util.concurrent.atomic.AtomicBoolean(false)
+            val failAssignment = !dark
+            val transport = FamilyTransport { path, _, body ->
+                val result = when (path) {
+                    "/v1/children" -> JSONObject().put("children", JSONArray().apply {
+                        if (created.get()) put(JSONObject().put("child_id",profileId.toString()).put("display_name","Perfil teste"))
+                    })
+                    "/v1/links" -> JSONObject().put("links", JSONArray().apply {
+                        if (approved.get()) put(JSONObject().put("role","parent").put("link_id",linkId.toString())
+                            .put("child_id",if (assigned.get()) profileId.toString() else JSONObject.NULL)
+                            .put("revision", JSONObject.NULL).put("applied_revision", JSONObject.NULL))
+                    })
+                    "/v1/children/create" -> {
+                        check(JSONObject(requireNotNull(body)).getString("displayName") == "Perfil teste")
+                        check(created.compareAndSet(false,true))
+                        JSONObject().put("childId",profileId.toString()).put("displayName","Perfil teste")
+                    }
+                    "/v1/pairing/invite" -> {
+                        check(created.get() && issued.compareAndSet(false,true))
+                        JSONObject().put("inviteId",inviteId.toString()).put("token","U".repeat(32)).put("expiresInSeconds",300)
+                    }
+                    "/v1/pairing/approve" -> {
+                        check(issued.get() && approved.compareAndSet(false,true))
+                        check(JSONObject(requireNotNull(body)).getString("inviteId") == inviteId.toString())
+                        JSONObject().put("state","approved").put("linkId",linkId.toString())
+                    }
+                    "/v1/children/assign" -> {
+                        check(approved.get())
+                        val args = JSONObject(requireNotNull(body))
+                        check(args.getString("childId") == profileId.toString() && args.getString("linkId") == linkId.toString())
+                        if (failAssignment) throw java.net.SocketTimeoutException()
+                        check(assigned.compareAndSet(false,true))
+                        JSONObject().put("assigned",true)
+                    }
+                    else -> error("Unexpected fixture request: $path")
+                }
+                FamilyResponse(200,result.toString())
+            }
+            clear()
+            try {
+                prefs.edit().putBoolean("dark",dark).commit()
+                identity.getDeclaredMethod("setClient",FamilyClient::class.java).apply { isAccessible=true }
+                    .invoke(instance,FamilyClient(transport) { "fixture-only" })
+                identity.getDeclaredMethod("setRole",FamilyRole::class.java).apply { isAccessible=true }.invoke(instance,FamilyRole.PARENT)
+                ActivityScenario.launch<Activity>(launcher).use {
+                    tap("Limite diário")
+                    ready("0 aparelhos vinculados")
+                    tap("Vincular aparelho")
+                    ready("Adicionar perfil")
+                    ui.onNodeWithText("Gerar QR Code").assertDoesNotExist()
+                    save("first-link-empty-$theme")
+                    tap("Adicionar perfil")
+                    ui.onNodeWithTag("profile_name").assertExists()
+                    tap("Cancelar")
+                    ready("Adicionar perfil")
+                    assertFalse(created.get())
+                    tap("Adicionar perfil")
+                    ui.onNodeWithTag("profile_name").performTextInput("Perfil teste")
+                    tap("Salvar")
+                    ready("Perfil escolhido")
+                    save("first-link-chosen-$theme")
+                    assertTrue(created.get())
+                    tap("Escolher outro perfil")
+                    ready("Escolha o perfil")
+                    tap("Perfil teste")
+                    ready("Perfil escolhido")
+                    ui.onNodeWithText("Gerar QR Code").assertIsEnabled().performClick()
+                    ui.waitUntil(10000) { issued.get() }
+                    ready("Confirmar após aceite no aparelho")
+                    ui.onNodeWithText("Confirmar após aceite no aparelho").performScrollTo().assertIsEnabled().performClick()
+                    ready(if (failAssignment) "Aparelho vinculado; associação não confirmada. Atualize os dados."
+                        else "Aparelho vinculado ao perfil.")
+                    assertTrue(approved.get())
+                    assertEquals(!failAssignment,assigned.get())
+                    ui.onNodeWithTag("invite_qr", useUnmergedTree=true).assertDoesNotExist()
+                }
+            } finally { clear(); prefs.edit().remove("dark").commit() }
+        }
+    }
+
     @Test fun changePin() {
         assumeTrue(BuildConfig.FAMILY_STAGING && BuildConfig.FAMILY_COMMERCIAL_ORIGIN.isBlank())
         val pins = ParentPinStore(context)

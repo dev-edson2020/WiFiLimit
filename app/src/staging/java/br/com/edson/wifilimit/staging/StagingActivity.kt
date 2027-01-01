@@ -128,6 +128,13 @@ class StagingActivity : ComponentActivity() {
             var dark by remember { mutableStateOf(appearance.getBoolean("dark", true)) }
             val lightSystemBars=!dark
             SideEffect {
+                // Legacy Android draws these bars outside Compose. Match the
+                // approved palette before selecting the contrasting icon color.
+                @Suppress("DEPRECATION")
+                if (Build.VERSION.SDK_INT < 35) {
+                    window.statusBarColor = if (dark) 0xFF030406.toInt() else 0xFFF8F9FC.toInt()
+                    window.navigationBarColor = if (dark) 0xFF030406.toInt() else 0xFFF8F9FC.toInt()
+                }
                 WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=lightSystemBars
                 WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=lightSystemBars
             }
@@ -163,6 +170,9 @@ class StagingActivity : ComponentActivity() {
         var codeFocused by remember { mutableStateOf(false) }
         var scanningInvite by remember { mutableStateOf(false) }
         var ticket by remember { mutableStateOf<PairingTicket?>(null) }
+        var inviteProfileId by remember { mutableStateOf<UUID?>(null) }
+        // The chosen profile belongs to this specific invite, not the current tab.
+        var ticketProfileId by remember { mutableStateOf<UUID?>(null) }
         var children by remember { mutableStateOf(emptyList<ChildProfile>()) }
         var links by remember { mutableStateOf(emptyList<LinkedDevice>()) }
         var selectedChild by remember { mutableStateOf<UUID?>(null) }
@@ -213,7 +223,7 @@ class StagingActivity : ComponentActivity() {
                     pausedAt!=0L && android.os.SystemClock.elapsedRealtime()-pausedAt>=30_000L) {
                     commercialGate.lock()
                     LabIdentity.clear()
-                    token="";tokenFocused=false;ticket=null;code="";codeFocused=false
+                    token="";tokenFocused=false;ticket=null;ticketProfileId=null;inviteProfileId=null;code="";codeFocused=false
                     children=emptyList();links=emptyList()
                     profileDialog=false;manageFamilyDialog=false;editLink=null;selectedLink=null;selectedChild=null
                     if (entryMode != EntryMode.FAMILY) rootPage = FamilyPage.PEOPLE
@@ -263,13 +273,16 @@ class StagingActivity : ComponentActivity() {
             refresh()
         }
         fun issueTicket() {
+            val selected = inviteProfileId ?: return
+            if (ticket != null || children.none { it.id == selected }) return
             api {
-                val issued = withContext(Dispatchers.IO) {
-                    requireNotNull(LabIdentity.client).issueInvite()
-                }
+                val client = requireNotNull(LabIdentity.client)
+                val issued = withContext(Dispatchers.IO) { client.issueInvite() }
+                if (LabIdentity.client !== client || role != FamilyRole.PARENT) return@api
                 // Protect the window on its owner thread before exposing the QR to Compose.
                 withContext(Dispatchers.Main.immediate) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    ticketProfileId = selected
                     ticket = issued
                     notice = "Convite gerado. Válido por cinco minutos."
                 }
@@ -361,7 +374,7 @@ class StagingActivity : ComponentActivity() {
         val canExit = !monitor.running && !monitor.pending && startLink == null && !busy && recoveryPrompt==null
         fun resetIdentity(message:String) {
             LabIdentity.clear(); role = null; links = emptyList(); children = emptyList()
-            selectedLink = null; selectedChild = null; ticket = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
+            selectedLink = null; selectedChild = null; ticket = null; ticketProfileId = null; inviteProfileId = null; code = ""; codeFocused=false; scanningInvite=false; tokenFocused=false; consent = false; pairingConsent = false
             claimPending = false; editLink = null; profileDialog = false; manageFamilyDialog = false; entryMode = EntryMode.CHOOSE
             lastRefresh = null; notice = message
         }
@@ -756,6 +769,7 @@ class StagingActivity : ComponentActivity() {
                             invite = {
                                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                                 profileId = null
+                                inviteProfileId = null
                                 page = FamilyPage.INVITE
                             },
                             quick = { profileId = null; page = FamilyPage.QUICK }
@@ -763,7 +777,10 @@ class StagingActivity : ComponentActivity() {
                         FamilyPage.PROFILE -> if (person == null) Text("Perfil indisponível.") else {
                             ProfilePage(person, now, canEdit,
                                 edit = { rename = person.profile; profileDialog = true },
-                                showLimit = openLimit, invite = { page = FamilyPage.INVITE })
+                                showLimit = openLimit, invite = {
+                                    inviteProfileId = person.profile.id
+                                    page = FamilyPage.INVITE
+                                })
                         }
                         FamilyPage.SCHEDULE -> {
                             val device = links.singleOrNull { it.id == detailId }
@@ -825,10 +842,11 @@ class StagingActivity : ComponentActivity() {
                         }
                         FamilyPage.INVITE -> {
                             if (ticket == null) {
-                                person?.let { Text(it.profile.name, style = MaterialTheme.typography.titleLarge) }
-                                Spacer(Modifier.height(16.dp))
-                                Text("Abra o WiFi Limit no aparelho supervisionado. Após a aprovação, associe o aparelho ao perfil em Configurar aparelho.")
-                                FamilyButton("Gerar QR Code", canEdit) { issueTicket() }
+                                val selected = children.singleOrNull { it.id == inviteProfileId }
+                                FirstLinkStep(children, selected, fresh, canEdit,
+                                    choose = { inviteProfileId = it },
+                                    add = { rename = null; profileDialog = true },
+                                    generate = { issueTicket() })
                             }
                             ticket?.let { t ->
                                 Box(Modifier.fillMaxWidth()) {
@@ -850,11 +868,52 @@ class StagingActivity : ComponentActivity() {
                                             getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
                                             notice = if(BuildConfig.FAMILY_STAGING) "Convite copiado. Transfira apenas ao aparelho de teste." else "Convite copiado. Envie ao aparelho que deseja vincular."
                                         }) { Text("Copiar convite") }
+                                        children.singleOrNull { it.id == ticketProfileId }?.let {
+                                            Text("Perfil: " + it.name, style = MaterialTheme.typography.bodyMedium)
+                                        }
                                         Button(enabled = !busy, onClick = {
-                                            api { command("Vínculo aprovado.") { it.approveInvite(t.id) }; ticket = null }
+                                            val targetProfile = ticketProfileId
+                                            api {
+                                                val client = requireNotNull(LabIdentity.client)
+                                                val id = withContext(Dispatchers.IO) { client.approveInvite(t.id) }
+                                                if (LabIdentity.client !== client || role != FamilyRole.PARENT) return@api
+                                                // A consumed invite must never be approved twice. Only associate
+                                                // the exact link returned by the server, not a guessed device.
+                                                ticket = null
+                                                ticketProfileId = null
+                                                detailId = id
+                                                page = FamilyPage.DETAIL
+                                                notice = "Aparelho vinculado. Consultando os dados."
+                                                refresh()
+                                                if (LabIdentity.client !== client || role != FamilyRole.PARENT) return@api
+                                                val linked = links.singleOrNull { it.id == id }
+                                                if (linked == null || targetProfile == null || children.none { it.id == targetProfile } ||
+                                                    (linked.childId != null && linked.childId != targetProfile)) {
+                                                    notice = "Aparelho vinculado. Confirme o perfil em Configurar aparelho."
+                                                } else {
+                                                    try {
+                                                        if (linked.childId == null) withContext(Dispatchers.IO) {
+                                                            client.assignChild(targetProfile, id)
+                                                        }
+                                                        refresh()
+                                                        if (LabIdentity.client !== client || role != FamilyRole.PARENT) return@api
+                                                        notice = if (links.singleOrNull { it.id == id }?.childId == targetProfile)
+                                                            "Aparelho vinculado ao perfil."
+                                                        else "Associação não confirmada. Confira em Configurar aparelho."
+                                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                                    catch (_: Exception) {
+                                                        lastRefresh = null
+                                                        notice = "Aparelho vinculado; associação não confirmada. Atualize os dados."
+                                                    }
+                                                }
+                                            }
                                         }) { Text("Confirmar após aceite no aparelho") }
                                         TextButton(enabled = !busy, onClick = {
-                                            api { command("Convite revogado.") { it.revokeInvite(t.id) }; ticket = null }
+                                            api {
+                                                command("Convite revogado.") { it.revokeInvite(t.id) }
+                                                ticket = null
+                                                ticketProfileId = null
+                                            }
                                         }) { Text("Cancelar convite") }
                                     }
                                 }
@@ -1135,8 +1194,8 @@ class StagingActivity : ComponentActivity() {
                         FamilySurfaceAction("Vincular aparelho", enabled = canManage && ticket == null,
                             modifier = Modifier.fillMaxWidth().testTag("family_link_device"), onClick = {
                                 manageFamilyDialog = false
+                                inviteProfileId = null
                                 page = FamilyPage.INVITE
-                                issueTicket()
                             })
                         TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                             toggleTheme()
@@ -1147,6 +1206,7 @@ class StagingActivity : ComponentActivity() {
         }
         if (profileDialog && role == FamilyRole.PARENT) {
             val existing = rename
+            val returnToInvite = existing == null && page == FamilyPage.INVITE
             ProfileNameDialog(existing, freshFor(lastRefresh, now) && !busy &&
                 (existing == null || existing in children),
                 close = { profileDialog = false; rename = null }) { name ->
@@ -1163,8 +1223,13 @@ class StagingActivity : ComponentActivity() {
                     }
                     refresh()
                     if (children.any { it.id == id }) {
-                        profileId = id
-                        page = FamilyPage.PROFILE
+                        if (returnToInvite) {
+                            inviteProfileId = id
+                            page = FamilyPage.INVITE
+                        } else {
+                            profileId = id
+                            page = FamilyPage.PROFILE
+                        }
                         notice = "Dados consultados."
                     }
                 }

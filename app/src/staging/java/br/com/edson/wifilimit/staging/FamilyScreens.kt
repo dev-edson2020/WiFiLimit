@@ -137,7 +137,51 @@ private val FamilyCardState.fraction: Float?
         return
     }
     if (!limits) FamilyButton("+  Adicionar perfil", canAdd, add)
-    TextButton(onClick = quick, modifier = Modifier.fillMaxWidth()) { Text("Controles rápidos") }
+    if (devices.isNotEmpty())
+        TextButton(onClick = quick, modifier = Modifier.fillMaxWidth()) { Text("Controles rápidos") }
+}
+
+@Composable internal fun FirstLinkStep(
+    profiles: List<ChildProfile>, selected: ChildProfile?, fresh: Boolean, enabled: Boolean,
+    choose: (UUID?) -> Unit, add: () -> Unit, generate: () -> Unit
+) {
+    when {
+        !fresh -> {
+            Caption("Atualize os dados para vincular um aparelho.")
+            FamilyButton("Gerar QR Code", false, generate)
+        }
+        selected != null -> {
+            Line {
+                Avatar(selected.name)
+                Column(Modifier.weight(1f)) {
+                    Name(selected.name)
+                    Caption("Perfil escolhido")
+                }
+            }
+            Caption("Abra o WiFi Limit no Android do filho e escaneie o convite.")
+            FamilyButton("Gerar QR Code", enabled, generate)
+            TextButton(onClick = { choose(null) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Escolher outro perfil")
+            }
+        }
+        profiles.isEmpty() -> {
+            Caption("Crie o perfil do filho para vincular o aparelho.")
+            FamilyButton("Adicionar perfil", enabled, add)
+        }
+        else -> {
+            Name("Escolha o perfil")
+            profiles.forEach { profile ->
+                Line(if (enabled) ({ choose(profile.id) }) else null) {
+                    Avatar(profile.name)
+                    Column(Modifier.weight(1f)) { Name(profile.name) }
+                }
+            }
+            if (profiles.size < 10)
+                TextButton(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text("Adicionar perfil")
+                }
+        }
+    }
 }
 
 @Composable internal fun ProfilePage(
