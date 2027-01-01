@@ -102,6 +102,37 @@ class FamilyClientTest {
         f.response=FamilyResponse(200, """{"revision":"9007199254740994","status":"confirmed"}""")
         assertEquals("invalid_response", assertThrows(FamilyApiException::class.java){api.publishPolicy(id,old,120,WeeklySchedule(),true)}.reason)
     }
+    @Test fun parentChangeChecksLinkBeforeWriteAndExactPolicyAfterRead() {
+        val f = Fixture()
+        val client = FamilyClient(f.transport) { token }
+        val original = DevicePolicy(2,120,WeeklySchedule(),false)
+        val device = LinkedDevice(id,FamilyRole.PARENT,child,original,null)
+        val sibling = device.copy(id=UUID.randomUUID())
+        val change = ParentPolicyChange(device,135,true)
+        for (invalid in listOf(emptyList(),listOf(sibling),listOf(device,device),
+            listOf(device.copy(childId=null)),listOf(device.copy(role=FamilyRole.DEVICE)),
+            listOf(device.copy(policy=original.copy(revision=3))))) {
+            assertThrows(IllegalArgumentException::class.java) { change.publish(client,invalid) }
+        }
+        assertTrue(f.requests.isEmpty())
+        f.response=FamilyResponse(200, """{"revision":"3","status":"pending_device_confirmation"}""")
+        change.publish(client,listOf(sibling,device))
+        val body=JSONObject(f.requests.single().third!!)
+        assertEquals(id.toString(),body.getString("linkId"))
+        assertEquals(135,body.getInt("limitMinutes"))
+        val updated=original.copy(revision=3,limitMinutes=135,manualPause=true)
+        val read=device.copy(policy=updated)
+        assertTrue(change.confirmedByServer(listOf(read,sibling)))
+        assertEquals(ConfirmationKind.WAITING,FamilyOverview.confirmation(read,Instant.EPOCH).kind)
+        assertFalse(change.confirmedByServer(listOf(device,sibling.copy(policy=updated))))
+        assertFalse(change.confirmedByServer(listOf(read.copy(childId=null))))
+        for (wrong in listOf(updated.copy(revision=4),updated.copy(limitMinutes=120),
+            updated.copy(manualPause=false),updated.copy(schedule=WeeklySchedule(enabled=true)))) {
+            assertFalse(change.confirmedByServer(listOf(read.copy(policy=wrong))))
+        }
+        assertEquals(1,f.requests.size)
+    }
+
     @Test fun reportIncludesOnlyMinimalContractAndSequence() {
         val f=Fixture(); val api=FamilyClient(f.transport){token}
         f.response=FamilyResponse(200, """{"accepted":true}""")

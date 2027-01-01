@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.VpnService
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -161,7 +162,10 @@ class StagingActivity : ComponentActivity() {
     @Composable
     private fun LabScreen(dark: Boolean, toggleTheme: () -> Unit) {
         var role by remember { mutableStateOf(LabIdentity.role) }
-        var entryMode by remember { mutableStateOf(if (role == FamilyRole.DEVICE) EntryMode.FAMILY else EntryMode.CHOOSE) }
+        // Save only the destination. A recreated activity must still pass the parent gate.
+        var resumeFamily by rememberSaveable { mutableStateOf(false) }
+        var entryMode by remember { mutableStateOf(if (role == FamilyRole.DEVICE || resumeFamily) EntryMode.FAMILY else EntryMode.CHOOSE) }
+        SideEffect { resumeFamily = commercialOrigin != null && role != FamilyRole.DEVICE && entryMode == EntryMode.FAMILY }
         var gateway by remember { mutableStateOf<String?>(null) }
         var routerNotice by remember { mutableStateOf<String?>(null) }
         // Laboratory-only, deliberate opt-in. Never persist or mirror family secrets.
@@ -195,7 +199,7 @@ class StagingActivity : ComponentActivity() {
         val canMirror=BuildConfig.FAMILY_STAGING && mirrorTest && commercialOrigin==null && token.isEmpty() && code.isEmpty() && !scanningInvite &&
             ticket==null && !tokenFocused && !codeFocused && recoveryPrompt==null && !(role==null && busy)
         // Keep only the chosen root across verification. Never restore a profile or invitation.
-        var rootPage by remember { mutableStateOf(FamilyPage.PEOPLE) }
+        var rootPage by rememberSaveable { mutableStateOf(FamilyPage.PEOPLE) }
         var page by remember(role) { mutableStateOf(rootPage) }
         var profileId by remember(role) { mutableStateOf<UUID?>(null) }
         var detailId by remember(role) { mutableStateOf<UUID?>(null) }
@@ -268,10 +272,12 @@ class StagingActivity : ComponentActivity() {
         }
         suspend fun refresh() {
             val client = requireNotNull(LabIdentity.client)
+            val expectedRole = requireNotNull(LabIdentity.role)
             val result = withContext(Dispatchers.IO) {
-                (if (LabIdentity.role == FamilyRole.PARENT) client.children() else emptyList()) to client.links()
+                (if (expectedRole == FamilyRole.PARENT) client.children() else emptyList()) to client.links()
             }
-            if (LabIdentity.client !== client) return
+            if (LabIdentity.client !== client || LabIdentity.role != expectedRole) return
+            require(result.second.all { it.role == expectedRole })
             children = result.first
             links = result.second
             if (links.isNotEmpty()) claimPending = false
@@ -283,6 +289,30 @@ class StagingActivity : ComponentActivity() {
             withContext(Dispatchers.IO) { action(client) }
             notice = success
             refresh()
+        }
+        suspend fun updatePolicy(device: LinkedDevice, minutes: Int, pause: Boolean,
+                                 schedule: WeeklySchedule = device.policy?.schedule ?: WeeklySchedule()): Boolean {
+            val client = LabIdentity.client ?: return false
+            if (role != FamilyRole.PARENT || LabIdentity.role != FamilyRole.PARENT ||
+                !freshFor(lastRefresh, Instant.now())) {
+                lastRefresh = null
+                notice = "Atualize os aparelhos antes de alterar o limite."
+                return false
+            }
+            val change = ParentPolicyChange(device, minutes, pause, schedule)
+            val current = links
+            withContext(Dispatchers.IO) { change.publish(client, current) }
+            if (LabIdentity.client !== client || role != FamilyRole.PARENT) return false
+            refresh()
+            if (LabIdentity.client !== client || role != FamilyRole.PARENT) return false
+            if (!change.confirmedByServer(links)) {
+                lastRefresh = null
+                notice = "Alteração não confirmada na releitura. Atualize os dados."
+                return false
+            }
+            // The device report, not the policy response, drives the card.
+            notice = "Dados consultados."
+            return true
         }
         fun issueTicket() {
             val selected = inviteProfileId ?: return
@@ -806,14 +836,8 @@ class StagingActivity : ComponentActivity() {
                                 key(device.id, policy.revision) {
                                     SchedulePage(title, policy, canEdit) { plan, pause ->
                                         api {
-                                            command("Dados consultados.") {
-                                                it.publishPolicy(device.id, policy.revision, policy.limitMinutes, plan, pause)
-                                            }
-                                            val read = links.singleOrNull { it.id == device.id }?.policy
-                                            if (read != policy.copy(revision = policy.revision + 1, schedule = plan, manualPause = pause)) {
-                                                lastRefresh = null
-                                                notice = "Alteração não confirmada na releitura. Atualize os dados."
-                                            } else page = FamilyPage.DETAIL
+                                            if (updatePolicy(device, policy.limitMinutes, pause, plan) &&
+                                                page == FamilyPage.SCHEDULE && detailId == device.id) page = FamilyPage.DETAIL
                                         }
                                     }
                                 }
@@ -824,10 +848,7 @@ class StagingActivity : ComponentActivity() {
                             if (device == null) Text("Aparelho indisponível.") else {
                                 val policy = device.policy
                                 fun publish(minutes: Int, paused: Boolean) {
-                                    api { command("Dados consultados.") {
-                                        it.publishPolicy(device.id, policy?.revision ?: 0L, minutes,
-                                            policy?.schedule ?: WeeklySchedule(), paused)
-                                    } }
+                                    api { updatePolicy(device, minutes, paused) }
                                 }
                                 LimitPage(device, children.firstOrNull { it.id == device.childId }?.name ?: "Sem perfil",
                                     FamilyPresentation.card(device, now, fresh), canEdit,
@@ -992,10 +1013,7 @@ class StagingActivity : ComponentActivity() {
                                         desiredPause = device.policy?.manualPause ?: false,
                                         enabled = fresh && !busy,
                                         onPause = { pause ->
-                                            api { command("Regra enviada; aguardando aparelho.") {
-                                                it.publishPolicy(device.id, device.policy?.revision ?: 0L,
-                                                    device.policy?.limitMinutes ?: 120, device.policy?.schedule ?: WeeklySchedule(), pause)
-                                            } }
+                                            api { updatePolicy(device, device.policy?.limitMinutes ?: 120, pause) }
                                         },
                                         onDetails = { editLink = device.id; selectedChild = device.childId },
                                     )
@@ -1272,10 +1290,10 @@ class StagingActivity : ComponentActivity() {
                         }
                     },
                     confirmButton = { TextButton(enabled = canEdit && (minutes.toIntOrNull() ?: 0) in 1..1440, onClick = {
+                        val requested = minutes.toIntOrNull() ?: return@TextButton
                         api {
-                            command("Limite enviado; aguardando aparelho.") { it.publishPolicy(id, device.policy?.revision ?: 0L,
-                                minutes.toInt(), device.policy?.schedule ?: WeeklySchedule(), device.policy?.manualPause ?: false) }
-                            editLink = null
+                            if (updatePolicy(device, requested, device.policy?.manualPause ?: false) && editLink == id)
+                                editLink = null
                         }
                     }) { Text("Salvar limite") } },
                     dismissButton = { TextButton(onClick = { editLink = null }) { Text("Fechar") } })

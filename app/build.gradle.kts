@@ -36,8 +36,8 @@ android {
         applicationId = "br.com.edson.wifilimit"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (qaAllScreenCapture) 38 else if (qaScreenCapture) 27 else if (commercialCandidate) 28 else 26
-        versionName = if (qaAllScreenCapture) "0.10.14-router-metadata-qa" else if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
+        versionCode = if (qaAllScreenCapture) 39 else if (qaScreenCapture) 27 else if (commercialCandidate) 28 else 26
+        versionName = if (qaAllScreenCapture) "0.10.15-family-confirmation-qa" else if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
         buildConfigField("boolean", "QA_SCREEN_CAPTURE", qaScreenCapture.toString())
         buildConfigField("boolean", "QA_ALL_SCREEN_CAPTURE", qaAllScreenCapture.toString())
         buildConfigField("boolean", "FAMILY_STAGING", "false")

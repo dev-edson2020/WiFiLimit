@@ -1,5 +1,6 @@
 package br.com.edson.wifilimit.family
 
+import br.com.edson.wifilimit.domain.WeeklySchedule
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -15,6 +16,32 @@ data class ChildOverview(val profile: ChildProfile, val devices: List<DeviceOver
     val pendingOrUnknown: Int get() = devices.size - confirmedDevices
 }
 data class ParentOverview(val children: List<ChildOverview>, val unassigned: List<DeviceOverview>)
+
+/** A server readback is distinct from a fresh report on the supervised phone. */
+internal class ParentPolicyChange(
+    private val selected: LinkedDevice,
+    minutes: Int,
+    pause: Boolean,
+    schedule: WeeklySchedule = selected.policy?.schedule ?: WeeklySchedule(),
+) {
+    private val before = selected.policy
+    private val expected = DevicePolicy((before?.revision ?: 0L) + 1L, minutes, schedule, pause, before?.bonus)
+
+    private fun matches(links: List<LinkedDevice>, policy: DevicePolicy?): Boolean {
+        if (selected.role != FamilyRole.PARENT || links.any { it.role != FamilyRole.PARENT }) return false
+        val same = links.singleOrNull { it.id == selected.id } ?: return false
+        return same.childId == selected.childId && same.policy == policy
+    }
+
+    fun publish(client: FamilyClient, current: List<LinkedDevice>) {
+        require(matches(current, before))
+        val revision = client.publishPolicy(selected.id, before?.revision ?: 0L,
+            expected.limitMinutes, expected.schedule, expected.manualPause)
+        check(revision == expected.revision)
+    }
+
+    fun confirmedByServer(links: List<LinkedDevice>) = matches(links, expected)
+}
 
 object FamilyOverview {
     /** Never display an optimistic green/blocked indicator for a sent command. */
