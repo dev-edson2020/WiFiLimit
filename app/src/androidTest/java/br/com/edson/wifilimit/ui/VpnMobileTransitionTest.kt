@@ -98,7 +98,8 @@ class VpnMobileTransitionTest {
 
             compose.onNodeWithTag("tab_limits").performClick()
             compose.onNodeWithTag("extra_button").performScrollTo().performClick()
-            compose.onNodeWithText("Adicionar").performClick()
+            // The underlying card also says Adicionar; target the dialog only.
+            compose.onNode(hasText("Adicionar") and hasAnyAncestor(isDialog())).performClick()
             compose.waitUntil(15_000){!QuotaRuntime.state.value.quota.exhausted && !QuotaRuntime.state.value.blocking}
             probe(true)
             compose.onNodeWithTag("tab_home").performClick()
