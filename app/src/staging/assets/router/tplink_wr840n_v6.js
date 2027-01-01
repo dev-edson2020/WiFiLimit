@@ -1,6 +1,13 @@
 (function tpLinkRead(step, edit, pending, theme, loginAction, scan) {
   'use strict';
-  if (!['http://192.168.1.1','http://192.168.0.1'].includes(location.origin)) return null;
+  // Android pins the active Wi-Fi gateway and enforces allowed transport.
+  // This adapter checks the origin, then the router model and exact firmware,
+  // without assigning a model to a particular IP address.
+  const originMatch=/^http:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(location.origin);
+  const parts=originMatch?.[1].split('.')||[];
+  if(parts.length!==4 || parts.some(n=>!/^(0|[1-9][0-9]{0,2})$/.test(n)||Number(n)>255))return null;
+  const [a,b]=parts.map(Number);
+  if(!(a===10 || (a===172&&b>=16&&b<=31) || (a===192&&b===168)))return null;
   const model = 'TL-WR840N';
   const hardware = 'TL-WR840N v6 00000006';
   const firmware = '0.9.1 3.16 v004c.0 Build 171225 Rel.78450n';

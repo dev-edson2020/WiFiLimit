@@ -77,6 +77,10 @@ import java.net.URI
 import java.time.Instant
 import java.util.UUID
 
+private fun legacyRouterHttpAllowed(gateway: String?): Boolean =
+    gateway != null && RouterScope.supportsCandidate(gateway,
+        android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(gateway))
+
 private const val LAB_NOTICE = "Ambiente fechado: use apenas dados fictícios."
 
 /** Volatile identity only, issued to consenting adult testers outside the APK. */
@@ -599,7 +603,7 @@ class StagingActivity : ComponentActivity() {
                 }
             } else if ((role == null || role == FamilyRole.PARENT) && entryMode == EntryMode.ROUTER) {
                 val colors=MaterialTheme.colorScheme
-                val candidate=RouterScope.supportsCandidate(gateway)
+                val candidate=legacyRouterHttpAllowed(gateway)
                 Column(Modifier.fillMaxWidth().testTag("router_entry_card").padding(vertical = 12.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,
                     verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -613,7 +617,7 @@ class StagingActivity : ComponentActivity() {
                     Text(when {
                         gateway==null -> "Conecte-se à sua rede para continuar."
                         candidate -> "Vamos verificar se o roteador tem suporte."
-                        else -> "Este endereço ainda não tem adaptador compatível."
+                        else -> "Roteador detectado. Conexão local ainda não disponível nesta versão."
                     },color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium,
                         textAlign=TextAlign.Center)
                     if (gateway!=null) Text("Conexão HTTP local. Use apenas sua rede de confiança.",
@@ -622,7 +626,7 @@ class StagingActivity : ComponentActivity() {
                     PureActionButton("Acessar roteador",R.drawable.ic_pure_chevron,
                         enabled=candidate,trailingIcon=true,onClick={
                             val current=NetworkReader.read(this@StagingActivity).routerAddress
-                            if (current==gateway && RouterScope.supportsCandidate(current)) {
+                            if (current==gateway && legacyRouterHttpAllowed(current)) {
                                 routerLauncher.launch(Intent(this@StagingActivity,RouterActivity::class.java)
                                     .putExtra("dark",dark).putExtra("mirror_test",BuildConfig.FAMILY_STAGING&&mirrorTest))
                             } else { gateway=current; routerNotice="A rede mudou. Atualize a consulta." }

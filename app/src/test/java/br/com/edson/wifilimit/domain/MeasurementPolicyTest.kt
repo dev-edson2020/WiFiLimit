@@ -16,13 +16,13 @@ class MeasurementPolicyTest {
     @Test fun disconnectedNeverCounts() = assertEquals(Connection.NONE,
         MeasurementPolicy.connectionForQuota(Connection.NONE, false, false))
     @Test fun privateIpv4GatewaysAllowed() {
-        listOf("192.168.1.1", "10.0.0.1", "172.16.0.1", "172.31.255.1").forEach {
+        listOf("192.168.1.1", "192.168.100.1", "10.0.0.1", "10.54.80.253", "172.16.0.1", "172.31.255.1").forEach {
             assertTrue(it, MeasurementPolicy.privateRouterIpv4(it))
         }
     }
     @Test fun nonPrivateAndMalformedGatewaysRejected() {
         listOf(null, "", "192.0.2.1", "8.8.8.8", "172.32.0.1", "169.254.10.1",
-            "192.168.1.999", "192.168.1.1/path", "router.example", "::1", "127.0.0.1").forEach {
+            "192.168.1.999", "010.0.0.1", "192.168.01.1", "192.168.1.1/path", "router.example", "::1", "127.0.0.1").forEach {
             assertFalse(it ?: "null", MeasurementPolicy.privateRouterIpv4(it))
         }
     }

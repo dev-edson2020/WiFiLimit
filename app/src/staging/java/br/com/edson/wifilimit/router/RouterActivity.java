@@ -349,7 +349,7 @@ public final class RouterActivity extends ComponentActivity {
             String gateway=gatewayFor(candidate);
             if (identity==null || gateway==null) return null;
             // Preserve previous saved .1.1 logins; another origin gets a distinct vault key.
-            return RouterScope.GATEWAY.equals(gateway)?identity:identity+"|"+gateway;
+            return RouterScope.LEGACY_VAULT_GATEWAY.equals(gateway)?identity:identity+"|"+gateway;
         } catch (RuntimeException e) { return null; }
     }
 
@@ -610,7 +610,10 @@ public final class RouterActivity extends ComponentActivity {
             if (cap==null || link==null || !cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                 cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
                 !cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null;
-            return gatewayFor(n)!=null && n.equals(network.getActiveNetwork()) ? n : null;
+            String gateway=gatewayFor(n);
+            return gateway!=null && RouterScope.supportsCandidate(gateway,
+                android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(gateway))
+                && n.equals(network.getActiveNetwork()) ? n : null;
         } catch (RuntimeException denied) { return null; }
     }
     private String gatewayFor(Network n) {

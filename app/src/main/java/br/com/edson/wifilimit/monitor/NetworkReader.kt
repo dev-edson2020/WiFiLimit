@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.Network
 import android.os.PowerManager
 import br.com.edson.wifilimit.domain.Connection
+import br.com.edson.wifilimit.domain.GatewayDiscovery
 import br.com.edson.wifilimit.domain.MeasurementPolicy
 import java.net.Inet4Address
 
@@ -57,7 +58,9 @@ object NetworkReader {
             }
             val properties = cm.getLinkProperties(active)
             val ip = properties?.linkAddresses?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress
-            val gateway = properties?.routes?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.hostAddress
+            val defaultIpv4 = properties?.routes.orEmpty().filter { it.isDefaultRoute && it.gateway is Inet4Address }
+                .mapNotNull { it.gateway?.hostAddress }
+            val gateway = GatewayDiscovery.uniquePrivateIpv4(defaultIpv4)
             // Don't trust a sample if the default network changed while reading it.
             if (active != cm.activeNetwork) return base
             base.copy(

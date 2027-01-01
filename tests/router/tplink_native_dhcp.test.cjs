@@ -118,3 +118,19 @@ test('second documented TP-Link gateway is accepted only within one pinned origi
   assert.equal(execute(p.root,[82]).numero,83);p.data.body=element('Lista de Clientes DHCP');assert.equal(execute(p.root,[83]).tipo,'tplink_lista');
   p.data.location={...p.data.location,origin:'http://192.168.1.1'};assert.equal(execute(p.root,[83]).tipo,'aguarde');
 });
+
+test('private gateway discovery does not require either factory-default IP',()=>{
+  for(const origin of ['http://192.168.100.1','http://10.54.80.253','http://172.16.42.1']){
+    const p=panel();p.root.location={...p.root.location,origin};
+    for(const selector of ['frame[name=topFrame],iframe[name=topFrame]','#frame1[name=bottomLeftFrame]','#frame2[name=mainFrame]']){
+      const d=p.root.querySelectorAll(selector)[0].contentDocument;d.location={...d.location,origin};
+    }
+    assert.equal(execute(p.root,[0]).tipo,'passo');assert.equal(execute(p.root,[81]).numero,82);
+    assert.equal(execute(p.root,[82]).numero,83);p.data.body=element('Lista de Clientes DHCP');assert.equal(execute(p.root,[83]).tipo,'tplink_lista');
+  }
+});
+test('public, malformed and alternate-port origins are not accepted by TP-Link adapter',()=>{
+  for(const origin of ['http://8.8.8.8','http://192.168.1.1.evil.invalid','http://192.168.1.1:8080','http://010.0.0.1','https://192.168.0.1','http://172.32.0.1']){
+    const p=panel();p.root.location={...p.root.location,origin};assert.equal(execute(p.root,[0]),null);
+  }
+});
