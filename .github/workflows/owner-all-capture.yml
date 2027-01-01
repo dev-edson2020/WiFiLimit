@@ -1,0 +1,131 @@
+name: WiFi Limit · Captura completa privada de QA
+on:
+  push:
+    branches: [qa/owner-all-capture]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar emulador Android 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-icons-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-icons --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-icons -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ./gradlew --no-daemon :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true -PwifiCommercialCandidate=true -PwifiSafeSession=true -PwifiQaScreenCapture=false -PwifiCommercialOrigin=https://127.0.0.1 -PwifiGoogleClientId=offline.apps.googleusercontent.com
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 780x1688
+          adb shell wm density 320
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Verify normal protection and QA capture across authenticated destinations
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          component=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=br.com.edson.wifilimit.staging)$/\1/p')
+          test -n "$component"
+          timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.FamilyJourneyTest#ownerDestination" "$component" | tee /tmp/normal.txt
+          grep -Fq 'OK (1 test)' /tmp/normal.txt
+          ./gradlew --no-daemon :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true \
+            -PwifiCommercialCandidate=true -PwifiSafeSession=true -PwifiQaScreenCapture=true -PwifiQaAllScreenCapture=true \
+            -PwifiCommercialOrigin=https://127.0.0.1 -PwifiGoogleClientId=offline.apps.googleusercontent.com
+          adb shell pm clear br.com.edson.wifilimit.staging
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.FamilyJourneyTest#ownerDestination" "$component" | tee /tmp/full.txt
+          grep -Fq 'OK (1 test)' /tmp/full.txt
+          timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.RouterLoginViewTest" "$component" | tee /tmp/login.txt
+          grep -Fq 'OK (1 test)' /tmp/login.txt
+  unsigned-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validar configuração autorizada
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          data=json.loads(Path('qa/physical-candidate.json').read_text())
+          assert set(data)=={'enabled','purpose','origin','webClientId','packageId'},'Unexpected config shape'
+          assert data['enabled'] is True and data['purpose']=='closed-physical-test'
+          assert data['packageId']=='br.com.edson.wifilimit'
+          assert data['origin']=='https://wifilimit-auth-test-api.vercel.app'
+          assert data['webClientId']=='718676310166-oslp12gkpva0ufr3tq4inu8h8vqideqj.apps.googleusercontent.com'
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('WFL_TEST_ORIGIN='+data['origin']+'\nWFL_TEST_AUDIENCE='+data['webClientId']+'\n')
+          PY
+      - name: Compilar candidato fechado, sem assinar
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:testCommercialUnitTest :app:lintCommercial :app:assembleCommercial \
+            -PwifiCommercialCandidate=true -PwifiSafeSession=true -PwifiQaScreenCapture=true -PwifiQaAllScreenCapture=true \
+            "-PwifiCommercialOrigin=$WFL_TEST_ORIGIN" "-PwifiGoogleClientId=$WFL_TEST_AUDIENCE"
+      - name: Verificar candidato não instalável
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/commercial/app-commercial-unsigned.apk
+          python3 scripts/verify_debug_manifest.py --commercial --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/candidate-badging.txt"
+          grep -Fq "versionCode='29' versionName='0.10.5-captura-completa-qa'" "$RUNNER_TEMP/candidate-badging.txt"
+          if "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"; then
+            echo 'Unexpected signature'; exit 1
+          fi
+          export WFL_UNSIGNED_APK="$apk"
+          python3 - <<'PY'
+          import os,glob,hashlib,json,zipfile,xml.etree.ElementTree as E
+          from pathlib import Path
+          tests=[E.parse(fn).getroot() for fn in glob.glob('app/build/test-results/testCommercialUnitTest/TEST-*.xml')]
+          counts={k:sum(int(x.get(k,0)) for x in tests) for k in ('tests','failures','errors','skipped')}
+          print(counts);assert counts['tests']>=148 and not any(counts[k] for k in ('failures','errors','skipped'))
+          p=Path(os.environ['WFL_UNSIGNED_APK'])
+          with zipfile.ZipFile(p) as archive:
+              assert not any(n.startswith('META-INF/') and n.upper().endswith(('.RSA','.DSA','.EC','.SF')) for n in archive.namelist())
+              dex=b''.join(archive.read(n) for n in archive.namelist() if n.startswith('classes') and n.endswith('.dex'))
+              for bad in [b'br-quiet-band-blj5q9n0-wifilimitstaging',b'Acesso de teste',b'Credencial tempor',b'Espelhar para testes']:
+                  assert bad not in dex
+              for required in [os.environ['WFL_TEST_ORIGIN'].encode(),os.environ['WFL_TEST_AUDIENCE'].encode(),b'/v1/auth/renew-safe',b'/v1/auth/account-delete']:
+                  assert required in dex
+          with p.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          out=Path(os.environ['RUNNER_TEMP'])/'unsigned-candidate';out.mkdir()
+          import shutil
+          shutil.copyfile(p,out/'WiFiLimit-unsigned.apk')
+          (out/'verified.json').write_text(json.dumps({'commit':os.environ['GITHUB_SHA'],'package':'br.com.edson.wifilimit','sha256':digest,'signed':False,'testPurpose':'closed-owner-full-capture-test','versionCode':29,'qaScreenCapture':True,'qaAllScreenCapture':True,'unitTests':counts},indent=2)+'\n')
+          print('Verified unsigned payload SHA-256:',digest)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wifilimit-all-capture-unsigned
+          path: ${{ runner.temp }}/unsigned-candidate/
+          if-no-files-found: error
+          retention-days: 1

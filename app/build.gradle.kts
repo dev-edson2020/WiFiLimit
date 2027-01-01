@@ -12,6 +12,13 @@ val commercialClient=providers.gradleProperty("wifiGoogleClientId").orNull.orEmp
 val safeCommercialSession=providers.gradleProperty("wifiSafeSession").orNull=="true"
 val commercialCandidate=providers.gradleProperty("wifiCommercialCandidate").orNull=="true"
 val qaScreenCapture=providers.gradleProperty("wifiQaScreenCapture").orNull=="true"
+// Explicit owner-only diagnostic candidate. Never enable for the public product.
+val qaAllScreenCapture=providers.gradleProperty("wifiQaAllScreenCapture").orNull=="true"
+require(!qaAllScreenCapture || qaScreenCapture && commercialCandidate && safeCommercialSession &&
+    (commercialOrigin == "https://wifilimit-auth-test-api.vercel.app" ||
+        commercialOrigin == "https://127.0.0.1" && providers.gradleProperty("labInstrumentation").orNull == "true")) {
+    "All-screen capture is restricted to owner QA on the closed test service"
+}
 require(!qaScreenCapture || commercialCandidate && safeCommercialSession) {
     "QA screen capture is restricted to the verified closed candidate"
 }
@@ -29,9 +36,10 @@ android {
         applicationId = "br.com.edson.wifilimit"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (qaScreenCapture) 27 else if (commercialCandidate) 28 else 26
-        versionName = if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
+        versionCode = if (qaAllScreenCapture) 29 else if (qaScreenCapture) 27 else if (commercialCandidate) 28 else 26
+        versionName = if (qaAllScreenCapture) "0.10.5-captura-completa-qa" else if (qaScreenCapture) "0.10.5-captura-teste" else "0.10.5-alpha01"
         buildConfigField("boolean", "QA_SCREEN_CAPTURE", qaScreenCapture.toString())
+        buildConfigField("boolean", "QA_ALL_SCREEN_CAPTURE", qaAllScreenCapture.toString())
         buildConfigField("boolean", "FAMILY_STAGING", "false")
         buildConfigField("boolean", "FAMILY_REMOTE_ENABLED", "false")
         buildConfigField("String", "FAMILY_LAB_ORIGIN", "\"\"")

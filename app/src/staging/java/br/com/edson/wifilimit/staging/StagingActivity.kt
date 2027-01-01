@@ -114,9 +114,14 @@ class StagingActivity : ComponentActivity() {
         }
     }
     private val commercialGate by lazy { CommercialParentAccess(this) }
+    private fun protectScreenForRelease() {
+        if (BuildConfig.QA_ALL_SCREEN_CAPTURE) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // test tokens/invitations
+        protectScreenForRelease() // test tokens/invitations
         QuotaRuntime.initialize(this)
         // An optional dedicated commercial build never reuses closed lab identities.
         check(BuildConfig.FAMILY_STAGING || (commercialOrigin!=null && safeLifecycle!=null))
@@ -269,7 +274,7 @@ class StagingActivity : ComponentActivity() {
                 }
                 // Protect the window on its owner thread before exposing the QR to Compose.
                 withContext(Dispatchers.Main.immediate) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    protectScreenForRelease()
                     ticket = issued
                     notice = "Convite gerado. Válido por cinco minutos."
                 }
@@ -333,7 +338,7 @@ class StagingActivity : ComponentActivity() {
         fun requestChildStart(id: UUID) {
             if (recoveryPins.configured()) launchChildStart(id)
             else {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                protectScreenForRelease()
                 recoveryLink=id
                 recoveryPrompt=PinPrompt(PinPromptMode.CREATE,"PIN de recuperação neste aparelho")
             }
@@ -343,7 +348,7 @@ class StagingActivity : ComponentActivity() {
                 // Older test sessions without a PIN must not strand the user.
                 startService(Intent(this@StagingActivity,WifiUsageService::class.java).setAction(WifiUsageService.ACTION_STOP))
             } else {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                protectScreenForRelease()
                 recoveryLink=null
                 recoveryPrompt=PinPrompt(PinPromptMode.VERIFY,"Confirme o PIN do responsável para liberar o Wi-Fi.")
             }
@@ -463,8 +468,8 @@ class StagingActivity : ComponentActivity() {
                     page in setOf(FamilyPage.PEOPLE, FamilyPage.LIMITS, FamilyPage.DETAIL, FamilyPage.SCHEDULE, FamilyPage.PROFILE) &&
                     LabIdentity.commercialSession?.let(commercialGate::authorized) == true))
         SideEffect {
-            if (canMirror || qaCapture) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (canMirror || qaCapture || BuildConfig.QA_ALL_SCREEN_CAPTURE) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else protectScreenForRelease()
         }
         fun openRouter() {
             gateway = NetworkReader.read(this@StagingActivity).routerAddress
@@ -479,7 +484,7 @@ class StagingActivity : ComponentActivity() {
             detailId = null
             rootPage = destination
             page = destination
-            if (!mirrorTest || commercialOrigin!=null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (!mirrorTest || commercialOrigin!=null) protectScreenForRelease()
             entryMode = EntryMode.FAMILY
         }
         val tab = when {
@@ -509,6 +514,9 @@ class StagingActivity : ComponentActivity() {
                     V1Header(if (links.isEmpty() && !monitor.running && !monitor.pending) "Vincular aparelho" else "Meu tempo", dark, toggleTheme)
                 else -> V1Header("Família", dark, toggleTheme)
             }
+            if (BuildConfig.QA_ALL_SCREEN_CAPTURE)
+                Text("Captura de telas · versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium)
             if (BuildConfig.FAMILY_STAGING && role == null && entryMode == EntryMode.FAMILY)
                 Text("Versão de teste", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
@@ -564,7 +572,7 @@ class StagingActivity : ComponentActivity() {
                             mirrorTest=enabled
                             if (enabled && commercialOrigin==null && role==null && entryMode==EntryMode.CHOOSE)
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            else protectScreenForRelease()
                         },Modifier.testTag("mirror_test_toggle").semantics {
                             contentDescription = "Espelhar para testes"
                         })
@@ -676,11 +684,11 @@ class StagingActivity : ComponentActivity() {
                             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Text("Credencial temporária",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
                                 OutlinedTextField(token,{ value ->
-                                    if(value.isNotEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                    if(value.isNotEmpty()) protectScreenForRelease()
                                     token=value
                                 },
                                     Modifier.fillMaxWidth().testTag("family_login_token").onFocusChanged {
-                                        if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                        if(it.isFocused) protectScreenForRelease()
                                         tokenFocused=it.isFocused
                                     },
                                     placeholder={Text("Digite a credencial")},enabled=!busy,
@@ -754,7 +762,7 @@ class StagingActivity : ComponentActivity() {
                             add = { rename = null; profileDialog = true },
                             canAdd = canEdit && children.size < 10,
                             invite = {
-                                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                protectScreenForRelease()
                                 profileId = null
                                 page = FamilyPage.INVITE
                             },
@@ -979,7 +987,7 @@ class StagingActivity : ComponentActivity() {
                                         style=MaterialTheme.typography.bodySmall)
                                     Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                         shape = RoundedCornerShape(14.dp), enabled=!busy && !scanningInvite, onClick={
-                                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                            protectScreenForRelease()
                                             scanningInvite=true
                                             val options=GmsBarcodeScannerOptions.Builder()
                                                 .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
@@ -989,7 +997,7 @@ class StagingActivity : ComponentActivity() {
                                                         val raw=barcode.rawValue
                                                         if(role==FamilyRole.DEVICE && entryMode==EntryMode.FAMILY &&
                                                             !claimPending && raw!=null && PairingInput.parse(raw)!=null) {
-                                                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                                            protectScreenForRelease()
                                                             code=raw
                                                             notice="Convite lido. Confirme para continuar."
                                                         } else if(role==FamilyRole.DEVICE) notice="QR Code inválido."
@@ -1007,7 +1015,7 @@ class StagingActivity : ComponentActivity() {
                                         val clip=getSystemService(ClipboardManager::class.java)?.primaryClip
                                         val pasted=clip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.text?.toString()
                                         if(pasted!=null && PairingInput.parse(pasted)!=null) {
-                                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                            protectScreenForRelease()
                                             code=pasted
                                         } else notice="Nenhum convite válido copiado."
                                     }) { Text("Colar convite") }
@@ -1015,7 +1023,7 @@ class StagingActivity : ComponentActivity() {
                                         if(input.matches(Regex("[0-9]{0,6}"))) code=input
                                     }, Modifier.fillMaxWidth().onFocusChanged {
                                         codeFocused=it.isFocused
-                                        if(it.isFocused) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                                        if(it.isFocused) protectScreenForRelease()
                                     }, enabled=!busy, label={ Text("Código de 6 dígitos, se disponível") },
                                         singleLine=true, visualTransformation=PasswordVisualTransformation())
                                     Row(verticalAlignment = Alignment.CenterVertically) {

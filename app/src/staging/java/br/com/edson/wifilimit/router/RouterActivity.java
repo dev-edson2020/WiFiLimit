@@ -121,6 +121,10 @@ public final class RouterActivity extends ComponentActivity {
         shape.setCornerRadius(dp(16));
         return shape;
     }
+    private void protectScreenForRelease() {
+        if (BuildConfig.QA_ALL_SCREEN_CAPTURE) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
     @Override public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
         // Dedicated non-exported router process has its own WebView cookie jar on API 28+.
@@ -131,7 +135,7 @@ public final class RouterActivity extends ComponentActivity {
         dark = getIntent().getBooleanExtra("dark",true);
         mirrorTest=BuildConfig.FAMILY_STAGING && getIntent().getBooleanExtra("mirror_test",false);
         if (!dark) { INK=0xff182b43; TEAL=0xff286cb6; MUTED=0xff596a7e; BG=0xfff8f9fc; PANEL=0xffedf1f5; }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        protectScreenForRelease();
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -216,7 +220,7 @@ public final class RouterActivity extends ComponentActivity {
         stage.addView(loginLoading,new FrameLayout.LayoutParams(-1,-1));
         loginView=new RouterLoginView(this,dark);
         loginView.setVisibility(View.GONE);
-        loginView.setCaptureLock(()->getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE));
+        loginView.setCaptureLock(()->protectScreenForRelease());
         loginView.enter.setOnClickListener(v -> askToSaveLogin());
         loginView.forget.setOnClickListener(v -> confirmForgetLogin());
         stage.addView(loginView,new FrameLayout.LayoutParams(-1,-1));
@@ -414,7 +418,7 @@ public final class RouterActivity extends ComponentActivity {
             JSONObject request=new JSONObject().put("mode",auto?"submit":"native").put("auto",auto)
                 .put("usuario",credentials.getString("usuario")).put("senha",credentials.getString("senha"));
             loginAttemptAt=SystemClock.elapsedRealtime();
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            protectScreenForRelease();
             autoTried=true;
             loginView.showMessage("",false);
             loginView.setBusy(true);
@@ -499,7 +503,7 @@ public final class RouterActivity extends ComponentActivity {
     private void renderScreen() {
         boolean form = session.screen == Session.Screen.LOGIN && !manualPanel;
         boolean visibleForm=form && loginPainted;
-        if (session.secure() || manualPanel) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (session.secure() || manualPanel) protectScreenForRelease();
         if (web != null) {
             web.setVisibility((visibleForm && !nativeLogin) || manualPanel ? View.VISIBLE : View.INVISIBLE);
             web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -538,9 +542,9 @@ public final class RouterActivity extends ComponentActivity {
         // The raw vendor panel and every authentication screen remain protected.
         boolean qaNative = BuildConfig.QA_SCREEN_CAPTURE && current && !manualPanel &&
                 session.screen == Session.Screen.CARDS && loginAttemptAt == 0;
-        if ((!session.secure() && !manualPanel && !cards.hasClients()) || emptyPreview || qaNative)
+        if ((!session.secure() && !manualPanel && !cards.hasClients()) || emptyPreview || qaNative || BuildConfig.QA_ALL_SCREEN_CAPTURE)
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else protectScreenForRelease();
     }
 
     private void toggleManualPanel() {
