@@ -72,9 +72,10 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var aclListener: Runnable? = null
     private var aclReport by mutableStateOf("")
     fun setAclListener(action: Runnable) { aclListener = action }
-    fun setAclReport(state: String, matches: Int) {
+    @JvmOverloads
+    fun setAclReport(state: String, matches: Int, visibleRules: Int = -1) {
         aclReport = when (state) {
-            "off" -> "Controle global desativado. Nenhuma alteração feita."
+            "off" -> if (visibleRules >= 0) "Controle desativado · $visibleRules regras visíveis" else "Controle global desativado. Nenhuma alteração feita."
             "deny" -> "Política padrão incompatível."
             "allow" -> "Regras visíveis associadas ao DHCP: $matches. Tráfego não verificado."
             "unknown" -> "Consulta incompleta. Nenhuma alteração feita."

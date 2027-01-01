@@ -76,7 +76,7 @@ function inspectAcl({enabled=true,duplicate=false,deny=false,empty=false,truncat
   d['#act_en']=[{type:'radio',checked:!deny}];
   d['#act_dis']=[{type:'radio',checked:deny}];
   const global=read(84);
-  if(!enabled||deny) {assert.ok(!p.clicked.includes('#menu_fwlan'));return global;}
+  if(enabled&&deny) {assert.ok(!p.clicked.includes('#menu_fwlan'));return global;}
   assert.equal(global.numero,85);
   const host=checkRow(['fixture','02-00-00-00-00-01','Editar'],'lanid1');
   const hostHeader=checkRow(['Descrição','Info sobre Endereço','Editar'],'selAll');
@@ -101,8 +101,10 @@ test('duplicate or truncated host names never offer control',()=>{
   assert.equal(inspectAcl({duplicate:true}).acl,'unknown');
   assert.equal(inspectAcl({truncated:true}).acl,'unknown');
 });
-test('ACL off or default deny is reported without opening the host editor',()=>{
-  assert.equal(inspectAcl({enabled:false}).acl,'off');
+test('ACL off reads existing saved rules without enabling, while default-deny stays read-only',()=>{
+  const off=inspectAcl({enabled:false});assert.equal(off.acl,'off');assert.equal(off.visibleRules,1);assert.equal(off.defaultAllow,true);
+  const empty=inspectAcl({enabled:false,empty:true});assert.equal(empty.acl,'off');assert.equal(empty.visibleRules,0);
+  const denied=inspectAcl({enabled:false,deny:true});assert.equal(denied.acl,'off');assert.equal(denied.defaultAllow,false);
   assert.equal(inspectAcl({deny:true}).acl,'deny');
 });
 test('empty host and rule inventories are recognized only with exact headers',()=>{
@@ -156,10 +158,15 @@ function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missin
     assert.equal(r.numero,84);
   }
   d['#enableFw']=[{type:'checkbox',checked:false}];d['#act_en']=[{type:'radio',checked:true}];d['#act_dis']=[{type:'radio',checked:false}];
+  // This fixture does not expose the host menu. Inventory evidence remains partial.
   const result=read(84);
-  assert.equal(result.acl,'off');assert.equal(result.parcial,true);
-  assert.ok(!JSON.stringify(result).includes('02:00:00'));
-  return result.clientes;
+  assert.equal(result.tipo,'aguarde'); 
+  const navState=p.root[Symbol.for('wfl.wr840n.inspection')]; 
+  navState.start=0;
+  const finished=read(84);
+  assert.equal(finished.acl,'unknown');assert.equal(finished.parcial,true);
+  assert.ok(!JSON.stringify(finished).includes('02:00:00'));
+  return finished.clientes;
 }
 test('wireless association includes matching leases and unknown stations without inventing an IP',()=>{
   const clients=inspectWireless();assert.equal(clients.length,3);

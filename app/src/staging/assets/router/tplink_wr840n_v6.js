@@ -75,7 +75,7 @@
   const advance=numero=>({tipo:'passo',numero});
   const aclMenus={'#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'};
   const openMenu=id=>aclMenus[id] && nav(id,aclMenus[id]);
-  const report=(acl,matches=0)=>({...state.base,acl,matches});
+  const report=(acl,matches=0,visibleRules=-1,defaultAllow=false)=>({...state.base,acl,matches,visibleRules,defaultAllow});
   // Physical and official BR pages separate the checkbox/header table
   // from the body table. Never mistake the first client row for a header.
   const aclCells=(r,prefix,isHeader)=>{
@@ -92,7 +92,7 @@
     const enabled=unique(data,'#enableFw'), allow=unique(data,'#act_en'), deny=unique(data,'#act_dis');
     if (enabled?.type!=='checkbox' || allow?.type!=='radio' || deny?.type!=='radio' ||
         allow.checked===deny.checked) return null;
-    return !enabled.checked?'off':deny.checked?'deny':'allow';
+    return {state:!enabled.checked?'off':deny.checked?'deny':'allow',defaultAllow:allow.checked};
   };
   // Wireless association is positive evidence only. A DHCP lease alone is not
   // proof of current presence, and a missing WLAN entry says nothing about Ethernet.
@@ -136,8 +136,11 @@
     if (step===84) {
       const policy=aclPolicy();
       if(!policy) return wait();
-      if(policy!=='allow') return report(policy);
+      if(policy.state==='deny') return report('deny');
+      // Disabled does not mean empty. Read the visible saved host and rule
+      // inventories even when the global switch is off. Never submit anything.
       if (!unique(menu,'#menu_fwlan')) return wait();
+      state.policy=policy;
       state.start=Date.now();
       return openMenu('#menu_fwlan') ? advance(85) : report('unknown');
     }
@@ -166,8 +169,12 @@
       state.start=Date.now();
       return openMenu('#menu_fwrule') ? advance(86) : report('unknown');
     }
-    if(aclPolicy()!=='allow') return report('unknown');
-    return report('allow',[...targets].filter(addr=>state.leases.has(addr)).length);
+    const current=aclPolicy();
+    if(!state.policy || !current || current.state!==state.policy.state ||
+        current.defaultAllow!==state.policy.defaultAllow) return report('unknown');
+    // Counts refer to visible rows only. They are NOT proof that pagination,
+    // rule shape, all hosts, or actual network enforcement were validated.
+    return report(current.state,[...targets].filter(addr=>state.leases.has(addr)).length,rows.length,current.defaultAllow);
   }
   if (step!==81 && step!==82 && step!==83) {
     if (!unique(menu,'#menu_status')) return {tipo:'aguarde'};

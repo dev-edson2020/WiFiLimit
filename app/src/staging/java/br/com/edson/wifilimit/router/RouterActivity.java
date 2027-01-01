@@ -1009,7 +1009,7 @@ public final class RouterActivity extends ComponentActivity {
                         cards.configureReadOnlyRouter(true);
                         show(new JSONArray());
                         cards.setClients(clients,true);
-                        cards.setAclReport(result.optString("acl"),result.optInt("matches",-1));
+                        cards.setAclReport(result.optString("acl"),result.optInt("matches",-1),result.optInt("visibleRules",-1));
                         status.setText("Dispositivos encontrados · somente leitura");
                         renderScreen();
                         return;
