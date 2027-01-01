@@ -1,4 +1,4 @@
-(function ler(etapa, editar, pendente, aplicarTema, loginAction, scan) {
+(function ler(etapa, editar, pendente, aplicarTema, loginAction, scan, epoch, controllerIp) {
     // Android pins the active Wi-Fi gateway and separately enforces its HTTP policy.
     // Keep this adapter independent of a preset address, rejecting public/ambiguous origins.
     const originMatch=/^http:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(location.origin);
@@ -395,6 +395,14 @@
             unique.set(item.mac,item);
         }
         const clients=Array.from(unique.values());
+        // A connected controller must be present exactly once in the WLAN inventory.
+        // If its independently observed IPv4 is absent or ambiguous, the router
+        // list is not complete enough to grant new-device creation references.
+        if (controllerIp !== undefined) {
+            const matches=clients.filter(c=>controllerIp && c.ip===controllerIp);
+            result.controllerSeen=matches.length===1 && matches[0].rede==='Wi-Fi';
+            if (!result.controllerSeen) snapshot.partial=true;
+        }
         if (snapshot.partial || details.some(d=>!d) ||
             painel.querySelectorAll('[id^="sub_ChildId0:"]').length!==details.length) {
             delete window[Symbol.for('controlepais.picks')];

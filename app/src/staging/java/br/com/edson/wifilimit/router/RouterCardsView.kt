@@ -71,6 +71,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         }
     }
     private var incomplete by mutableStateOf(false)
+    private var controllerMissing by mutableStateOf(false)
+    fun setControllerMissing(value: Boolean) { controllerMissing = value }
     private var readOnlyRouter by mutableStateOf(false)
     private var aclListener: Runnable? = null
     private var aclReport by mutableStateOf("")
@@ -109,6 +111,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     fun setScanListener(action: Runnable) { scanListener = action }
     fun hasClients() = !clients.isNullOrEmpty()
     fun setClients(data: JSONArray?, partial: Boolean = false) {
+        controllerMissing = false
         aclReport = ""
         setupAdvice = ""
         filterOff = false
@@ -142,6 +145,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         }
         clients = null
         incomplete = false
+        controllerMissing = false
         expired = false
         rows = converted
     }
@@ -296,7 +300,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                                 dismissButton = { TextButton(onClick = { review = false }) { Text("Cancelar") } })
                         }
                     }
-                    else if (incomplete) Text(if (hasClients()) "Consulta parcial. Atualize para associar as regras." else "Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
+                    else if (incomplete) Text(if (controllerMissing) "Este celular não foi confirmado na lista do roteador. Atualize para associar as regras." else if (hasClients()) "Consulta parcial. Atualize para associar as regras." else "Lista indisponível. Atualize os aparelhos.", color = colors.onSurfaceVariant)
                     clients?.let { list ->
                         Text(if (readOnlyRouter) "Dispositivos encontrados" else "Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)
                         list.forEach { client ->

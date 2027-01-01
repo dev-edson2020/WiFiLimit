@@ -24,6 +24,12 @@ public final class RouterAdaptersTest {
         check(TpLinkPreflight.ownsWait(tp,"acl:next",85));
         check(!TpLinkPreflight.ownsWait(zte,"acl:next",85));
         check(!TpLinkPreflight.ownsWait(tp,null,85));
+        check(RouterAdapters.zteOwnsInventoryWait(zte,"new-scan",14,4600L));
+        check(RouterAdapters.zteOwnsInventoryWait(zte,"new-scan",16,7500L));
+        check(!RouterAdapters.zteOwnsInventoryWait(zte,"new-scan",14,7501L));
+        check(!RouterAdapters.zteOwnsInventoryWait(zte,"new-scan",3,1000L));
+        check(!RouterAdapters.zteOwnsInventoryWait(zte,null,14,1000L));
+        check(!RouterAdapters.zteOwnsInventoryWait(tp,"new-scan",14,4600L));
         String isolated="https://wlan.invalid/";
         var none=RouterAdapters.WlanTransport.NONE;
         check(RouterAdapters.wlanTransport(null,true,isolated,true,false,false)==RouterAdapters.WlanTransport.OFFLINE_FIXTURE);

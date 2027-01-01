@@ -522,7 +522,7 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
 });
 
 // Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
-function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined,lateMs=0) {
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined,lateMs=0,controllerIp=undefined) {
   const f=editorPage(rules,url), d=f.doc, clicks=[];
   const rulesPanel=d.getElementById('ParentCtrl_container');
   const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
@@ -562,7 +562,7 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
   for(let i=0;i<((missing||lateMs)?100:21);i++){
     time+=120;
     if(delayed&&!restored&&time>=lateMs){wlan.innerHTML=delayed;restored=true;}
-    result=f.read(step,null,null,null,null,'scan');
+    result=f.read(step,null,null,null,null,'scan',0,controllerIp);
     if(result.tipo==='passo') step=result.numero;
     else if(result.tipo!=='aguarde') break;
   }
@@ -770,4 +770,19 @@ test('ZTE autenticado tem o mesmo leitor em endereços privados distintos e não
 test('criação simulada só usa o firmware exato em gateway alternativo, sem mudar regras anteriores',()=>{
   assert.deepEqual(creation('',{},'http://192.168.0.1/'),['confirmed',1,1,1]);
   assert.deepEqual(creation('firmware',{},'http://192.168.0.1/'),['unconfirmed',0,0,0]);
+});
+
+
+test('controller IPv4 absent or duplicated forbids new-device references',()=>{
+  for(const {result} of [statusScan('',undefined,undefined,undefined,false,'',undefined,0,''),
+        statusScan('',undefined,undefined,undefined,false,'',undefined,0,'192.0.2.99'),
+        statusScan(c=>c(19,'02:00:00:00:00:07','192.0.2.2'),undefined,undefined,undefined,false,'',undefined,0,'192.0.2.2')]) {
+    assert.equal(result.controllerSeen,false);
+    assert.equal(result.parcial,true);
+    assert.ok(result.clientes.every(c=>c.regra===-2&&!c.pick));
+  }
+  const {result}=statusScan('',undefined,undefined,undefined,false,'',undefined,0,'192.0.2.2');
+  assert.equal(result.controllerSeen,true);
+  assert.equal(result.parcial,undefined);
+  assert.ok(result.clientes[1].pick);
 });

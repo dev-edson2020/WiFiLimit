@@ -61,6 +61,10 @@ final class RouterAdapters {
             return true;
         }
     }
+    static boolean zteOwnsInventoryWait(Profile profile,String scan,int step,long stalled) {
+        return profile!=null && "ZTE".equals(profile.manufacturer) && scan!=null &&
+            !scan.startsWith("acl:") && step>=10 && step<=16 && stalled<=7500L;
+    }
     static Profile resolve(String type,String hardware,String firmware) {
         Profile match=null;
         for(Profile p:readers) if(p.listType.equals(type) && p.hardware.equals(hardware) && p.firmware.equals(firmware)){

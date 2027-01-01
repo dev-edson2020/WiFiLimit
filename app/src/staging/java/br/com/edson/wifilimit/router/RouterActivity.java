@@ -35,7 +35,7 @@ public final class RouterActivity extends ComponentActivity {
     private String reader, creator, previous;
     private int step, epoch, samples;
     private long deadline, progressAt;
-    private int readRetries;
+    private int readRetries, scanRetries;
     private boolean documentRetried, verifyAfterNavigation;
     private boolean returningWithSession;
     private static final long RETURN_TIMEOUT = 12_000L;
@@ -881,6 +881,7 @@ public final class RouterActivity extends ComponentActivity {
     private void startRead(boolean scan, boolean acl) {
         cancelRead();
         readRetries = 0;
+        scanRetries = 0;
         progressAt = SystemClock.elapsedRealtime();
         session.begin();
         renderScreen();
@@ -1029,7 +1030,7 @@ public final class RouterActivity extends ComponentActivity {
             return;
         }
         String ref = reviewRule==null ? "null" : JSONObject.quote(reviewRule.optString("ref"));
-        String scanArg = scanId == null ? "" : ",null,null," + JSONObject.quote(scanId)+","+token;
+        String scanArg = scanId == null ? "" : ",null,null," + JSONObject.quote(scanId)+","+token+","+JSONObject.quote(controllerHint());
         long ticket=reads.begin(token,step,scanId);
         web.evaluateJavascript(reader+"("+step+",null,"+ref+scanArg+")", raw -> {
             if (!reads.take(ticket,epoch,step,scanId) || token!=epoch || !active || web==null) return;
@@ -1097,6 +1098,14 @@ public final class RouterActivity extends ComponentActivity {
                         qaRouterDiagnostic("inspection","TP_FRAME_TIMEOUT");
                         fail("Consulta incompleta. Atualize os aparelhos.");
                     } else handler.postDelayed(()->poll(token),120);
+                    return;
+                }
+                // The ZTE scan owns its 7.5 s per-stage wait. Do not let the
+                // generic 3.5 s rule refresh interrupt WLAN/LAN table loading.
+                if ("aguarde".equals(type) && RouterAdapters.zteOwnsInventoryWait(observedAdapter,scanId,step,
+                        SystemClock.elapsedRealtime()-progressAt)) {
+                    samples=0; previous=null;
+                    handler.postDelayed(()->poll(token),120);
                     return;
                 }
                 if (scanId != null && ("semClientes".equals(type) ||
@@ -1184,10 +1193,28 @@ public final class RouterActivity extends ComponentActivity {
                             if (reviewRule == null) {
                                 boolean requested = scanId != null;
                                 JSONArray clients = result.optJSONArray("clientes");
+                                boolean partial = clients == null || result.optBoolean("parcial");
+                                boolean controllerMissing = result.has("controllerSeen") && !result.optBoolean("controllerSeen");
+                                if (requested && "ZTE".equals(profile.manufacturer)) {
+                                    if (BuildConfig.QA_ALL_SCREEN_CAPTURE) android.util.Log.i("WiFiLimitRouterQA",
+                                        "ZTE scan="+scanRetries+" clients="+(clients==null?0:clients.length())+
+                                        " partial="+partial+" controllerMissing="+controllerMissing);
+                                    // One bounded, fresh traversal for a partial ZTE result. Never
+                                    // repeat any write and never reuse previous opaque picks.
+                                    if (partial && scanRetries++==0 && wifi()) {
+                                        scanId=java.util.UUID.randomUUID().toString();
+                                        step=10; samples=0; previous=null;
+                                        deadline=SystemClock.elapsedRealtime()+30000;
+                                        progressAt=SystemClock.elapsedRealtime();
+                                        status.setText("Verificando aparelhos novamente…");
+                                        handler.postDelayed(()->poll(token),120);
+                                        return;
+                                    }
+                                }
                                 show(rows);
                                 if (requested) {
-                                    boolean partial = clients == null || result.optBoolean("parcial");
                                     cards.setClients(clients,partial);
+                                    cards.setControllerMissing(controllerMissing);
                                     status.setText(partial ? "Consulta de aparelhos incompleta" : "Consulta local concluída");
                                     renderScreen();
                                 }
