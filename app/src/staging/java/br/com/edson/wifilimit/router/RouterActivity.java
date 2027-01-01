@@ -496,7 +496,7 @@ public final class RouterActivity extends ComponentActivity {
                 JSONObject result = new JSONObject(raw);
                 nativeLogin="login_nativo".equals(result.optString("tipo"));
                 tpLinkReadOnly="TL-WR840N".equals(result.optString("modelo"));
-                cards.setReadOnlyRouter(tpLinkReadOnly);
+                cards.configureReadOnlyRouter(tpLinkReadOnly);
             }
             catch (JSONException | NullPointerException ignored) {}
             if (!nativeLogin) {showVendorFallback();return;}
@@ -625,7 +625,7 @@ public final class RouterActivity extends ComponentActivity {
         loginView.clear();
         pinnedNetwork=null;
         tpLinkReadOnly=false;
-        cards.setReadOnlyRouter(false);
+        cards.configureReadOnlyRouter(false);
         manualPanel=false;
         clearPendingLogin();
         reviewRule=null;
@@ -957,7 +957,7 @@ public final class RouterActivity extends ComponentActivity {
                     if (samples>=3) {
                         JSONArray clients=result.getJSONArray("clientes");
                         tpLinkReadOnly=true;
-                        cards.setReadOnlyRouter(true);
+                        cards.configureReadOnlyRouter(true);
                         show(new JSONArray());
                         cards.setClients(clients,true);
                         status.setText("Dispositivos encontrados · somente leitura");
