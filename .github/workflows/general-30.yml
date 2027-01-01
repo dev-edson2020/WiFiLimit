@@ -1,0 +1,260 @@
+name: WiFi Limit · QA geral 0.10.6
+on:
+  push:
+    branches: [qa/general-30]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar emulador Android 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-icons-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-icons --package "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-icons -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 780x1688
+          adb shell wm density 320
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Testar cartões e exportar capturas sem dados reais
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          component=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=br.com.edson.wifilimit.staging)$/\1/p')
+          test -n "$component"
+          mkdir -p repair
+          failed=0
+          for phase in choose light dark; do
+            adb shell am force-stop br.com.edson.wifilimit.staging
+            echo "Appearance cold start: $phase"
+            timeout 180 adb shell am instrument -w -e appearance "$phase" -e class br.com.edson.wifilimit.ui.AppearanceTest "$component" | tee /tmp/appearance.txt || failed=1
+            grep -Fq 'OK (1 test)' /tmp/appearance.txt || failed=1
+          done
+          for test in SupportJourneyTest#navigationProposal FamilyJourneyTest#changePin SupportJourneyTest#clientPreview SupportJourneyTest#launcherAndSettings SupportJourneyTest#scheduleDraftNeverSubmits SupportJourneyTest#isolatedStates RouterLoginViewTest FamilyJourneyTest#firstLinkProfile FamilyJourneyTest#parentJourney FamilyJourneyTest#childJourney RemoteLabTest#oneUseInviteQrContainsOnlyThePairingSecret FamilyAccessPreviewTest RouterCardsTest FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady; do
+            timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.$test" "$component" | tee /tmp/test.txt || failed=1
+            grep -Fq 'OK (1 test)' /tmp/test.txt || failed=1
+          done
+          for screen in first-link-empty first-link-chosen nav-preview partial-lan bonus bonus-pending client-review pin-parent pin-success clients-duplicate clients-partial clients client-draft schedule-readback family-schedule account-parent schedule speed speed-result pro pro-active family-entry router-login account pin permissions privacy help family-access home wifi router-icons settings limits blocked available extra family add profile edit pair-parent pair-child child-available child-blocked; do
+            for theme in dark light; do
+              name="$screen-$theme.png"
+              adb exec-out run-as br.com.edson.wifilimit.staging cat "files/$name" > "repair/$name"
+            done
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          pics=list(Path('repair').glob('*.png'))
+          assert len(pics)==90
+          for p in pics:
+              data=p.read_bytes()
+              assert data[:8]==b'\x89PNG\r\n\x1a\n'
+              print(p,struct.unpack('>II',data[16:24]))
+          PY
+          adb shell wm size 640x1440
+          timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.SupportJourneyTest#scheduleDraftNeverSubmits" "$component" | tee /tmp/narrow.txt
+          grep -Fq 'OK (1 test)' /tmp/narrow.txt
+          for theme in dark light; do
+            adb exec-out run-as br.com.edson.wifilimit.staging cat "files/schedule-$theme.png" > "repair/compact-$theme.png"
+          done
+          adb shell wm size 780x1688
+          ./gradlew --no-daemon :app:assembleStaging :app:assembleStagingAndroidTest -PlabInstrumentation=true \
+            -PwifiCommercialCandidate=true -PwifiSafeSession=true -PwifiQaScreenCapture=false \
+            -PwifiCommercialOrigin=https://127.0.0.1 -PwifiGoogleClientId=offline.apps.googleusercontent.com
+          adb shell pm clear br.com.edson.wifilimit.staging
+          adb install -r app/build/outputs/apk/staging/app-staging.apk
+          adb install -r app/build/outputs/apk/androidTest/staging/app-staging-androidTest.apk
+          timeout 180 adb shell am instrument -w -e class "br.com.edson.wifilimit.ui.FamilyJourneyTest#ownerDestination" "$component" | tee /tmp/gate.txt
+          grep -Fq 'OK (1 test)' /tmp/gate.txt
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: geral-visual
+          path: repair/
+          retention-days: 3
+          if-no-files-found: error
+      - name: Diagnóstico
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/emulator.log" || true
+  router:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fixtures locais sem roteador físico
+        run: |
+          mkdir -p /tmp/wifi-router-test
+          javac -d /tmp/wifi-router-test app/src/staging/java/br/com/edson/wifilimit/router/{Session,RouterScope,RouterSessionLease}.java tests/router/{SessionTest,RouterScopeTest,RouterSessionLeaseTest}.java
+          java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.SessionTest
+          java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.RouterScopeTest
+          java -cp /tmp/wifi-router-test br.com.edson.wifilimit.router.RouterSessionLeaseTest
+          cd tests/router
+          npm ci --ignore-scripts --no-audit
+          npm test
+          node --test tplink_wr840n_v6_reader.test.cjs tplink_wr840n_v6_login.test.cjs
+  backend-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Executar testes com banco descartavel
+        working-directory: backend/family
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          node --test qa/pro-trial.test.mjs qa/web-deletion-contract.test.mjs
+      - name: Medição de velocidade em HTTPS local
+        run: node --test backend/speed/endpoint.test.mjs
+      - name: Validar fixtures dos roteadores
+        working-directory: tests/router
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+  remote-vpn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Iniciar API e banco descartáveis
+        working-directory: backend/family
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          nohup node qa/android-loopback-fixture.mjs > "$RUNNER_TEMP/family-fixture.log" 2>&1 &
+          timeout 60 bash -c 'until curl -fsS http://127.0.0.1:8766/health >/dev/null 2>&1; do sleep 1; done'
+      - name: Preparar emulador e servidor HTTP local descartável
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/probe-fixture"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
+          printf 'test fixture\n' > "$RUNNER_TEMP/probe-fixture/probe.txt"
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/probe-fixture" > "$RUNNER_TEMP/probe-http.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell svc wifi enable
+          adb shell svc data enable
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 600000
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Verificar pareamento, bloqueio remoto, confirmação e revogação
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:testStagingUnitTest :app:connectedStagingAndroidTest -PlabInstrumentation=true '-Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.RemoteLabTest#actualServiceReceivesReportsAndReleasesRemotely,br.com.edson.wifilimit.ui.RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext,br.com.edson.wifilimit.ui.RemoteLabTest#encryptedRenewalJournalSurvivesReopenAndRejectsStaleOrCorruptState,br.com.edson.wifilimit.ui.RemoteLabTest#encryptedLifecycleMigratesLegacyAndRemembersPendingLogout,br.com.edson.wifilimit.ui.RemoteLabTest#renewalRecoversCommittedRotationAfterSocketLoss,br.com.edson.wifilimit.ui.RemoteLabTest#deletedAccountReleasesActualVpnAfterLostDeviceRenewal,br.com.edson.wifilimit.ui.RemoteLabTest#accountDeletionRecoveryFromEncryptedJournalAfterSocketLoss'
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
+          totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals['tests'] >= 7 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          PY
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/emulator.log" || true
+          cat "$RUNNER_TEMP/probe-http.log" || true
+          cat "$RUNNER_TEMP/family-fixture.log" || true
+          find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -exec cat {} \; || true
+  local-mobile-vpn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preparar emulador e servidor HTTP local descartável
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wifilimit-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/probe-fixture"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-35;default;x86_64" emulator platform-tools
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name wifilimit-ci --package "system-images;android-35;default;x86_64"
+          printf 'test fixture\n' > "$RUNNER_TEMP/probe-fixture/probe.txt"
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/probe-fixture" > "$RUNNER_TEMP/probe-http.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wifilimit-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell svc wifi enable
+          adb shell svc data enable
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 600000
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Verificar cota automática, troca celular, retorno ao Wi-Fi e tempo extra
+        shell: bash
+        run: |
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.edson.wifilimit.ui.VpnMobileTransitionTest
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          reports=[E.parse(f).getroot() for f in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml',recursive=True)]
+          totals={key:sum(int(r.get(key,0)) for r in reports) for key in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals['tests'] >= 1 and totals['failures']==totals['errors']==totals['skipped']==0, 'A prova de rede precisa ser realizada, sem skip'
+          PY
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/emulator.log" || true
+          cat "$RUNNER_TEMP/probe-http.log" || true
+          find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -exec cat {} \; || true
