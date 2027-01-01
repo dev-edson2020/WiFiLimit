@@ -1,0 +1,92 @@
+(function tpLinkRead(step, edit, pending, theme, loginAction, scan) {
+  'use strict';
+  if (location.origin !== 'http://192.168.1.1') return null;
+  const model = 'TL-WR840N';
+  const hardware = 'TL-WR840N v6 00000006';
+  const firmware = '0.9.1 3.16 v004c.0 Build 171225 Rel.78450n';
+  const normalized = s => String(s || '').replace(/\s+/g,' ').trim();
+  const unique = (doc,selector) => { const nodes=doc.querySelectorAll(selector); return nodes.length===1 ? nodes[0] : null; };
+  const visible = (doc,e) => !!e && e.getClientRects().length>0 && doc.defaultView.getComputedStyle(e).visibility==='visible';
+  const sameDoc=(frame,path)=> {
+    try {
+      const d=frame && frame.contentDocument;
+      return d && d.location.origin===location.origin && d.location.pathname===path && !d.location.search ? d : null;
+    } catch (_) { return null; }
+  };
+  const isModel = d => { const e=unique(d,'#mnum'); return e && /^(Número do Modelo|Model No\.?|Model Number)\s*:?\s*TL-WR840N$/i.test(normalized(e.textContent)); };
+  const rootModel=isModel(document);
+  if (rootModel) {
+    if (edit || pending) return {tipo:'incompativel'};
+    if (!loginAction) return {tipo:'login'};
+    const bad={tipo:'login_inseguro'};
+    const u=unique(document,'input#userName[type=text]'), p=unique(document,'input#pcPassword[type=password]');
+    const btn=unique(document,'label#loginBtn'), label=unique(document,'span#loginBtnText');
+    const title=unique(document,'#mname');
+    const challenge='[id*="captcha" i],[name*="captcha" i],[class*="captcha" i],[id*="challenge" i],[name*="otp" i],[id*="otp" i],[autocomplete="one-time-code"],[alt*="captcha" i]';
+    if (location.pathname!=='/' || location.search || location.hash || !title ||
+        !/^(Roteador Wireless N 300Mbps|300Mbps Wireless N Router)$/i.test(normalized(title.textContent)) ||
+        ![u,p,btn,label].every(e=>visible(document,e)) || u.disabled || u.readOnly || p.disabled || p.readOnly ||
+        label.parentElement!==btn || !/^(Login|Log In)$/i.test(normalized(label.textContent)) ||
+        !(btn.hasAttribute('onclick')||label.hasAttribute('onclick')) ||
+        Array.from(document.querySelectorAll(challenge)).some(e=>visible(document,e))) return bad;
+    const inputs=Array.from(document.querySelectorAll('input:not([type=hidden]),select,textarea')).filter(e=>visible(document,e));
+    if (inputs.length!==2 || !inputs.includes(u)||!inputs.includes(p)) return bad;
+    const frames=Array.from(document.querySelectorAll('frame,iframe')).filter(e=>visible(document,e));
+    if (frames.length>1 || frames.some(f=>{const d=sameDoc(f,'/qr.htm'); return !d || !d.body || d.querySelector('input,select,textarea,button,iframe,frame,'+challenge);})) return bad;
+    if (loginAction.mode==='probe') return {tipo:'login_nativo',modelo:model};
+    if (loginAction.mode!=='native' || loginAction.auto || typeof loginAction.usuario!=='string' || typeof loginAction.senha!=='string' || !loginAction.usuario || !loginAction.senha) return bad;
+    for(const [el,value] of [[u,loginAction.usuario],[p,loginAction.senha]]) {
+      el.value=value;
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    // Only the original, user-authorized action; no alternate endpoint.
+    label.click();
+    return {tipo:'login_enviado',modelo:model};
+  }
+  const topFrame = unique(document,'frame[name=topFrame],iframe[name=topFrame]');
+  const menuFrame = unique(document,'#frame1[name=bottomLeftFrame]');
+  const dataFrame = unique(document,'#frame2[name=mainFrame]');
+  if (!topFrame && !menuFrame && !dataFrame) return null;
+  const top=sameDoc(topFrame,'/frame/top.htm'), menu=sameDoc(menuFrame,'/MenuRpm.htm'), data=sameDoc(dataFrame,'/mainFrame.htm');
+  if (!top || !menu || !data || !data.body) return {tipo:'aguarde'};
+  if (!isModel(top) || edit || pending || loginAction) return {tipo:'incompativel'};
+  const nav=(id,href)=> {const e=unique(menu,id);if(!e || e.tagName!=='A' || e.getAttribute('href')!==href) return false;e.click();return true;};
+  const content=normalized(data.body.innerText || data.body.textContent);
+  if (step!==81 && step!==82 && step!==83) {
+    return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : {tipo:'incompativel'};
+  }
+  if (step===81) {
+    const verified=content.includes('Versão de Firmware: '+firmware) &&
+      content.includes('Versão de Hardware: '+hardware) && content.includes('Modo de Operação: Roteador');
+    if (!verified) return /Versão de Firmware:|Versão de Hardware:/.test(content) ? {tipo:'incompativel'} : {tipo:'aguarde'};
+    return nav('#menu_dhcp','#__dhcp.htm') ? {tipo:'passo',numero:82} : {tipo:'incompativel'};
+  }
+  if (step===82) {
+    const link=unique(menu,'#menu_dhcpclient');
+    if (!link) return {tipo:'aguarde'};
+    return nav('#menu_dhcpclient','#__dhcpClient.htm') ? {tipo:'passo',numero:83} : {tipo:'incompativel'};
+  }
+  const table=unique(data,'#hostTbl');
+  if(!table || !content.includes('Lista de Clientes DHCP')) return {tipo:'aguarde'};
+  const header=['ID','Nome de Cliente','Endereço MAC','IP Atribuído','Tempo Conectado'];
+  const cells=r=>Array.from(r.cells).map(c=>normalized(c.innerText||c.textContent));
+  const headers=Array.from(data.querySelectorAll('tr')).filter(r=>JSON.stringify(cells(r))===JSON.stringify(header));
+  if(headers.length!==1 || table.rows.length>512) return {tipo:'incompativel'};
+  const result=[], seen=new Set(), duplicated=new Set();
+  for(const row of Array.from(table.rows)) {
+    const v=cells(row);
+    if(JSON.stringify(v)===JSON.stringify(header)) continue;
+    if(v.length!==5 || !/^\d+$/.test(v[0])) return {tipo:'incompativel'};
+    const mac=v[2].toUpperCase().replace(/-/g,':');
+    const ip=v[3];
+    if(!/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(mac) || mac==='00:00:00:00:00:00' || (parseInt(mac.slice(0,2),16)&1) ||
+      !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) || ip.split('.').some(n=>Number(n)>255)) continue;
+    if(seen.has(mac)){duplicated.add(mac);continue;}
+    seen.add(mac);
+    const nome=v[1] && v[1].length<=128 && !/[\x00-\x1f\x7f]/.test(v[1]) ? v[1] : 'Desconhecido';
+    result.push({nome,rede:'DHCP · presença não confirmada',ip,regra:-2,mac});
+  }
+  const clients=result.filter(x=>!duplicated.has(x.mac)).map(({mac,...x})=>x);
+  return {tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,clientes:clients,parcial:true};
+})
