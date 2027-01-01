@@ -134,3 +134,43 @@ test('public, malformed and alternate-port origins are not accepted by TP-Link a
     const p=panel();p.root.location={...p.root.location,origin};assert.equal(execute(p.root,[0]),null);
   }
 });
+
+function inspectWireless({badHeader=false,duplicate=false,wrongLink=false,missing=false,plain=false}={}) {
+  const p=panel(), links={}, d=p.dataMap;
+  const hrefs={'#menu_dhcp':'#__dhcp.htm','#menu_dhcpclient':'#__dhcpClient.htm','#menu_wl':'#__wlBasic.htm','#menu_wlstat':'#__wlStats.htm','#menu_fw':'#__fwRules.htm'};
+  for(const [id,href] of Object.entries(hrefs)) links[id]=[{tagName:'A',getAttribute:()=>wrongLink&&id==='#menu_wlstat'?'#__other.htm':href,click:()=>p.clicked.push(id)}];
+  p.menu.querySelectorAll=id=>links[id]||[];
+  const run=vm.runInNewContext(script,{document:p.root,location:p.root.location,setTimeout(){}});
+  const read=n=>run(n,null,null,null,null,plain?'wireless-fixture':'acl:wireless-fixture');
+  assert.equal(read(81).numero,82);assert.equal(read(82).numero,83);
+  p.data.body=element('Lista de Clientes DHCP');assert.equal(read(83).numero,87);
+  const nav=read(87);
+  if(wrongLink) {assert.equal(nav.numero,84);assert.ok(!p.clicked.includes('#menu_wlstat'));}
+  else {
+    assert.equal(nav.numero,88);
+    p.data.body=element('Estatísticas Wireless');
+    const hdr=['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID'];
+    const associated=row(['1','02:00:00:00:00:01','Associado','15','8','Simulated']);
+    d['#staTbl']=[{rows:[row(badHeader?hdr.slice().reverse():hdr),...missing?[]:[associated,...duplicate?[associated]:[]],row(['3','02:00:00:00:00:03','Associado','1','1','Simulated'])]}];
+    const r=read(88);if(plain){assert.equal(r.tipo,'tplink_lista');assert.ok(!p.clicked.includes('#menu_fw'));return r.clientes;}
+    assert.equal(r.numero,84);
+  }
+  d['#enableFw']=[{type:'checkbox',checked:false}];d['#act_en']=[{type:'radio',checked:true}];d['#act_dis']=[{type:'radio',checked:false}];
+  const result=read(84);
+  assert.equal(result.acl,'off');assert.equal(result.parcial,true);
+  assert.ok(!JSON.stringify(result).includes('02:00:00'));
+  return result.clientes;
+}
+test('official wireless association provides positive presence evidence only when MAC matches',()=>{
+  const clients=inspectWireless();assert.equal(clients.length,2);
+  assert.deepEqual(Array.from(clients,c=>c.rede),['Wi-Fi · associado','DHCP · presença não confirmada']);
+  assert.ok(clients.every(c=>c.regra===-2));
+});
+test('empty, malformed, duplicate or unexpected wireless evidence never implies offline or online',()=>{
+  for(const opt of [{badHeader:true},{duplicate:true},{wrongLink:true},{missing:true}])
+    assert.ok(inspectWireless(opt).every(c=>c.rede==='DHCP · presença não confirmada'));
+});
+
+test('ordinary device refresh reads wireless presence without visiting access control',()=>{
+  const clients=inspectWireless({plain:true});assert.deepEqual(Array.from(clients,c=>c.rede),['Wi-Fi · associado','DHCP · presença não confirmada']);
+});

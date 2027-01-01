@@ -61,7 +61,8 @@
   const nav=(id,href)=> {const e=unique(menu,id);if(!e || e.tagName!=='A' || e.getAttribute('href')!==href) return false;e.click();return true;};
   const content=normalized(data.body.innerText || data.body.textContent);
   // Explicit inspection only. No form controls are submitted or changed.
-  const inspect = typeof scan==='string' && scan.startsWith('acl:');
+  const withScan = typeof scan==='string' && scan.length>0;
+  const inspect = withScan && scan.startsWith('acl:');
   const key=Symbol.for('wfl.wr840n.inspection');
   const state=document[key];
   const advance=numero=>({tipo:'passo',numero});
@@ -86,6 +87,35 @@
         allow.checked===deny.checked) return null;
     return !enabled.checked?'off':deny.checked?'deny':'allow';
   };
+  // Wireless association is positive evidence only. A DHCP lease alone is not
+  // proof of current presence, and a missing WLAN entry says nothing about Ethernet.
+  const openAcl=()=>{state.start=Date.now();return !inspect ? state.base : openMenu('#menu_fw') ? advance(84) : report('unknown');};
+  if (withScan && (step===87 || step===88)) {
+    if (!state || state.id!==scan || !state.base || Date.now()>state.until) return {tipo:'incompativel'};
+    const wait=()=>Date.now()-state.start<2000 ? {tipo:'aguarde'} : openAcl();
+    if(step===87) {
+      if(!unique(menu,'#menu_wlstat')) return wait();
+      state.start=Date.now();
+      return nav('#menu_wlstat','#__wlStats.htm') ? advance(88) : openAcl();
+    }
+    const table=unique(data,'#staTbl');
+    if(!table || !table.rows || !content.includes('Estatísticas Wireless')) return wait();
+    const labels=['ID','Endereço MAC','Status Atual:','Pacotes Recebidos','Pacotes Enviados','SSID'];
+    const cells=r=>Array.from(r.cells,c=>normalized(c.innerText||c.textContent));
+    const rows=Array.from(table.rows);
+    if(rows.length===0 || rows.length>512 || JSON.stringify(cells(rows[0]))!==JSON.stringify(labels)) return openAcl();
+    const associated=new Set(), seen=new Set();
+    for(const row of rows.slice(1)) {
+      const v=cells(row), mac=(v[1]||'').toUpperCase().replace(/-/g,':');
+      if(v.length!==6 || !/^\d+$/.test(v[0]) || !/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(mac) ||
+          mac==='00:00:00:00:00:00' || (parseInt(mac.slice(0,2),16)&1) || seen.has(mac)) return openAcl();
+      seen.add(mac);
+      if(v[2]==='Associado') associated.add(mac);
+    }
+    state.base={...state.base,clientes:state.base.clientes.map((client,i)=>associated.has(state.leaseOrder[i])
+      ? {...client,rede:'Wi-Fi · associado'} : client)};
+    return openAcl();
+  }
   if (inspect && step>=84 && step<=86) {
     if (!state || state.id!==scan || !state.base || Date.now()>state.until) return {tipo:'incompativel'};
     const wait=()=>Date.now()-state.start<2500 ? {tipo:'aguarde'} : report('unknown');
@@ -132,7 +162,7 @@
     const verified=content.includes('Versão de Firmware: '+firmware) &&
       content.includes('Versão de Hardware: '+hardware) && content.includes('Modo de Operação: Roteador');
     if (!verified) return /Versão de Firmware:|Versão de Hardware:/.test(content) ? {tipo:'incompativel'} : {tipo:'aguarde'};
-    if (inspect) {
+    if (withScan) {
       const record={id:scan,until:Date.now()+15000};
       document[key]=record;
       setTimeout(()=>{if(document[key]===record) delete document[key];},15000);
@@ -166,10 +196,11 @@
   }
   const clients=result.filter(x=>!duplicated.has(x.mac)).map(({mac,...x})=>x);
   const base={tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,clientes:clients,parcial:true};
-  if (!inspect) return base;
+  if (!withScan) return base;
   if (!state || state.id!==scan || Date.now()>state.until) return {tipo:'incompativel'};
   state.base=base;
-  state.leases=new Set(result.filter(x=>!duplicated.has(x.mac)).map(x=>x.mac));
+  state.leaseOrder=result.filter(x=>!duplicated.has(x.mac)).map(x=>x.mac);
+  state.leases=new Set(state.leaseOrder);
   state.start=Date.now();
-  return openMenu('#menu_fw') ? advance(84) : report('unknown');
+  return nav('#menu_wl','#__wlBasic.htm') ? advance(87) : openAcl();
 })

@@ -68,3 +68,7 @@ A camada de transporte é distinta: a política Android ainda permite HTTP local
 A descoberta de um IP personalizado não certifica controle de acesso nesse roteador: apresentar o IP descoberto e modo Família quando ainda não houver transporte/adaptador confirmado. O ZTE legado mantém sua restrição de escrita existente até validar outros endereços; não mudar uma política física automaticamente.
 
 Provas: teste Java com sete exemplos de IPs privados, rotas ambíguas, endereços públicos e mudança de sessão; 37 testes TP-Link (origens alternativas, nomes truncados, ACL off e proteção de transações). Android completo pendente da CI. O único TP-Link fisicamente confirmado para leitura permanece o TL-WR840N de Edson no IP 192.168.1.1.
+
+### Presença Wi-Fi no TP-Link WR840N BR V6
+
+A consulta explícita de aparelhos tenta ler as Estatísticas Wireless (`menu_wlstat`, `staTbl`) depois do inventário DHCP, usando somente a sessão local já autenticada. A associação positiva, com MAC único coincidente com a lista DHCP, pode ser exibida como `Wi-Fi · associado`. Se a tabela não estiver disponível, estiver incompleta ou ambígua, o aplicativo mantém `DHCP · presença não confirmada`; a ausência da tabela Wireless não significa que um aparelho cabeado esteja offline. MACs não são devolvidos à interface nem registrados nesta consulta. Este caminho é somente leitura e ainda depende de validação no firmware físico.
