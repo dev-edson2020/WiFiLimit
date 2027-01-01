@@ -57,38 +57,64 @@ test('login probe never reads or fills credential fields',()=>{const l=login();a
 test('explicit native submission only uses original button and fake test credentials',()=>{const l=login();const x=execute(l.root,[0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture-test'}]);assert.equal(x.tipo,'login_enviado');assert.equal(l.u.value,'fixture');assert.equal(l.pw.value,'fixture-test');assert.deepEqual(l.clicks,['original'])});
 test('automatic submission or extra visible fields fail before any credentials are entered',()=>{const l=login();assert.equal(execute(l.root,[0,null,null,0,{mode:'submit',auto:true,usuario:'fixture',senha:'fixture-test'}]).tipo,'login_inseguro');l.map['input:not([type=hidden]),select,textarea'].push(element());assert.equal(execute(l.root,[0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture-test'}]).tipo,'login_inseguro');assert.equal(l.clicks.length,0);assert.equal(l.u.value,'')});
 
-function inspectAcl({enabled=true,duplicate=false,deny=false}={}) {
+function checkRow(values,id){return {cells:[element('',{querySelector:()=>({id})}),...values.map(v=>element(v))]}}
+function inspectAcl({enabled=true,duplicate=false,deny=false,empty=false,truncated=false,badLink=false}={}) {
   const p=panel(), links={}, d=p.dataMap;
   p.menu.querySelectorAll=id=>links[id]||[];
-  for(const id of ['#menu_dhcp','#menu_dhcpclient','#menu_fw','#menu_fwlan','#menu_fwrule'])
-    links[id]=[{tagName:'A',getAttribute:()=>id==='#menu_dhcp'?'#__dhcp.htm':id==='#menu_dhcpclient'?'#__dhcpClient.htm':'#fixture',click:()=>p.clicked.push(id)}];
+  const hrefs={'#menu_dhcp':'#__dhcp.htm','#menu_dhcpclient':'#__dhcpClient.htm','#menu_fw':'#__fwRules.htm','#menu_fwlan':'#__fwLan.htm','#menu_fwrule':'#__fwRules.htm'};
+  for(const id of Object.keys(hrefs))
+    links[id]=[{tagName:'A',getAttribute:()=>badLink&&id==='#menu_fw'?'#__other.htm':hrefs[id],click:()=>p.clicked.push(id)}];
   const run=vm.runInNewContext(script,{document:p.root,location:p.root.location,setTimeout(){}});
   const read=n=>run(n,null,null,null,null,'acl:fixture');
   assert.equal(read(81).numero,82);
   assert.equal(read(82).numero,83);
   p.data.body=element('Lista de Clientes DHCP');
-  assert.equal(read(83).numero,84);
-  assert.equal(read(84).numero,85);
-  const host=row(['fixture','02-00-00-00-00-01','']);
-  d['#lantbl']=[{rows:[row(['Descrição','Info sobre Endereço','Editar']),host,...duplicate?[host]:[]]}];
-  const result=read(85);
-  if(duplicate) return result;
-  assert.equal(result.numero,86);
-  d['#fwtbl']=[{rows:[row(['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar']),row(['rule','fixture','any','any','deny','off',''])]}];
+  const open=read(83);
+  if(badLink) {assert.equal(open.acl,'unknown');assert.ok(!p.clicked.includes('#menu_fw'));return open;}
+  assert.equal(open.numero,84);
   d['#enableFw']=[{type:'checkbox',checked:enabled}];
   d['#act_en']=[{type:'radio',checked:!deny}];
   d['#act_dis']=[{type:'radio',checked:deny}];
+  const global=read(84);
+  if(!enabled||deny) {assert.ok(!p.clicked.includes('#menu_fwlan'));return global;}
+  assert.equal(global.numero,85);
+  const host=checkRow(['fixture','02-00-00-00-00-01','Editar'],'lanid1');
+  const hostHeader=checkRow(['Descrição','Info sobre Endereço','Editar'],'selAll');
+  d['#lantbl']=[{rows:empty?[]:[host,...duplicate?[host]:[]]}];
+  d.tr=[hostHeader,...d['#lantbl'][0].rows];
+  const result=read(85);
+  if(duplicate) return result;
+  assert.equal(result.numero,86);
+  const ruleHeader=checkRow(['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'],'selAll');
+  d['#fwtbl']=[{rows:empty?[]:[checkRow(['rule',truncated?'fix...':'fixture','Qualquer Host','Qualquer Horário','Negar','Desabilitado','Editar'],'fwid1')]}];
+  d.tr=[ruleHeader,...d['#fwtbl'][0].rows];
   assert.deepEqual(p.clicked.slice(-3),['#menu_fw','#menu_fwlan','#menu_fwrule']);
   return read(86);
 }
-test('ACL inspection joins exact host and lease without leaking MAC or claiming presence',()=>{
+test('ACL inspection reads separate header and checkbox body like official BR firmware',()=>{
   const r=inspectAcl();
   assert.equal(r.matches,1);assert.equal(r.acl,'allow');
   assert.ok(!JSON.stringify(r).includes('02:00:00'));
   assert.ok(r.clientes.every(c=>c.regra===-2));
 });
-test('duplicate hosts and incompatible global settings never offer control',()=>{
+test('duplicate or truncated host names never offer control',()=>{
   assert.equal(inspectAcl({duplicate:true}).acl,'unknown');
+  assert.equal(inspectAcl({truncated:true}).acl,'unknown');
+});
+test('ACL off or default deny is reported without opening the host editor',()=>{
   assert.equal(inspectAcl({enabled:false}).acl,'off');
   assert.equal(inspectAcl({deny:true}).acl,'deny');
+});
+test('empty host and rule inventories are recognized only with exact headers',()=>{
+  const r=inspectAcl({empty:true});assert.equal(r.acl,'allow');assert.equal(r.matches,0);
+});
+test('unexpected menu link is never followed',()=>assert.equal(inspectAcl({badLink:true}).acl,'unknown'));
+test('second documented TP-Link gateway is accepted only within one pinned origin',()=>{
+  const p=panel();p.root.location={...p.root.location,origin:'http://192.168.0.1'};
+  for(const frameSelectors of ['frame[name=topFrame],iframe[name=topFrame]','#frame1[name=bottomLeftFrame]','#frame2[name=mainFrame]']){
+    const d=p.root.querySelectorAll(frameSelectors)[0].contentDocument;d.location={...d.location,origin:'http://192.168.0.1'};
+  }
+  assert.equal(execute(p.root,[0]).tipo,'passo');assert.equal(execute(p.root,[81]).numero,82);
+  assert.equal(execute(p.root,[82]).numero,83);p.data.body=element('Lista de Clientes DHCP');assert.equal(execute(p.root,[83]).tipo,'tplink_lista');
+  p.data.location={...p.data.location,origin:'http://192.168.1.1'};assert.equal(execute(p.root,[83]).tipo,'aguarde');
 });
