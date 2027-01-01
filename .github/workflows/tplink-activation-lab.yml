@@ -1,0 +1,15 @@
+name: WiFi Limit · Laboratório ativação seletiva
+on:
+  push:
+    branches: [qa/tplink-activation-lab]
+permissions:
+  contents: read
+jobs:
+  activate-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test tests/router/tplink_acl_setup.test.cjs tests/router/tplink_acl_contract.test.cjs tests/router/tplink_native_dhcp.test.cjs

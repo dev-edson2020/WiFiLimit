@@ -23,3 +23,40 @@ test('visible-zero, existing rule, wrong defaults, missed pages, controller, and
  }
  const r=intent();r.approvedGlobalActivation=false;assert.deepEqual(planSetup(snapshot(),r).steps,[]);
 });
+
+const {runSetupLab}=require('../../app/src/staging/assets/router/tplink_acl_setup');
+function driver(opts={}){
+ const state=snapshot(),calls=[];const copy=()=>structuredClone(state);
+ const requireOwn=()=>assert.equal(state.acl.rules.length,1);
+ const d={labOnly:true,calls,read:async()=>copy(),dispatch:async op=>{
+   calls.push(op.kind); assert.equal(op.route,state.route);assert.equal(op.session,state.session);
+   switch(op.kind){
+    case 'create-host':state.hosts.push({name:op.name,mac:op.mac,kind:op.kind==='create-host'?'single-mac':op.kind}); break;
+    case 'create-rule-disabled':state.acl.rules.push({...op,enabled:false});break;
+    case 'enable-owned-while-global-off':requireOwn();assert.equal(state.acl.enabled,false);state.acl.rules[0].enabled=true;break;
+    case 'enable-global-default-allow':requireOwn();assert.equal(state.acl.rules[0].enabled,true);state.acl.enabled=true;break;
+    case 'disable-owned':requireOwn();state.acl.rules[0].enabled=false;break;
+    case 'restore-global-off':requireOwn();assert.equal(state.acl.rules[0].enabled,false);state.acl.enabled=false;break;
+    default:throw Error('unknown');
+   }
+   if(opts.lose===op.kind)throw Error('lost response');
+ },probeTraffic:async({phase})=>{
+   const denied=state.acl.enabled&&state.acl.rules.some(r=>r.enabled&&r.hostMac===target);
+   return {targetDenied:denied,targetAllowed:!denied,controllerAllowed:true,otherAllowed:!opts.collateral};
+ }};
+ return {d,state,calls};
+}
+test('lab transaction proves target deny and restoration while controller and other stay available',async()=>{
+ const {d,state,calls}=driver();const r=await runSetupLab(d,intent());
+ assert.equal(r.ok,true);assert.equal(r.restoration,'restored');assert.equal(state.acl.enabled,false);assert.equal(state.acl.rules[0].enabled,false);
+ assert.deepEqual(calls,['create-host','create-rule-disabled','enable-owned-while-global-off','enable-global-default-allow','disable-owned','restore-global-off']);
+});
+test('a lost activation response is not repeated and owned rule gets released',async()=>{
+ const {d,state,calls}=driver({lose:'enable-global-default-allow'});const r=await runSetupLab(d,intent());
+ assert.equal(r.ok,false);assert.equal(r.uncertain,true);assert.equal(state.acl.enabled,false);assert.equal(state.acl.rules[0].enabled,false);
+ assert.equal(calls.filter(c=>c==='enable-global-default-allow').length,1);
+});
+test('collateral loss fails the lab and restores configuration',async()=>{
+ const {d,state}=driver({collateral:true});const r=await runSetupLab(d,intent());assert.equal(r.ok,false);assert.equal(r.reason,'traffic-unproven');assert.equal(state.acl.enabled,false);
+});
+test('non-lab driver is not executed',async()=>{const {d,calls}=driver();d.labOnly=false;assert.equal((await runSetupLab(d,intent())).ok,false);assert.deepEqual(calls,[])});
