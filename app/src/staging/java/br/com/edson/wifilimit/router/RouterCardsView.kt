@@ -69,10 +69,23 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     }
     private var incomplete by mutableStateOf(false)
     private var readOnlyRouter by mutableStateOf(false)
+    private var aclListener: Runnable? = null
+    private var aclReport by mutableStateOf("")
+    fun setAclListener(action: Runnable) { aclListener = action }
+    fun setAclReport(state: String, matches: Int) {
+        aclReport = when (state) {
+            "off" -> "Controle global desativado. Nenhuma alteração feita."
+            "deny" -> "Política padrão incompatível."
+            "allow" -> "Regras visíveis associadas ao DHCP: $matches. Tráfego não verificado."
+            "unknown" -> "Consulta incompleta. Nenhuma alteração feita."
+            else -> ""
+        }
+    }
     fun configureReadOnlyRouter(enabled: Boolean) { readOnlyRouter = enabled }
     fun setScanListener(action: Runnable) { scanListener = action }
     fun hasClients() = !clients.isNullOrEmpty()
     fun setClients(data: JSONArray?, partial: Boolean = false) {
+        aclReport = ""
         removeCallbacks(expireClients)
         expired = false
         clients = data?.let { array ->
@@ -219,7 +232,19 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Text(if (hasClients()) "Atualizar aparelhos" else "Consultar aparelhos")
                     }
                     if (expired) Text("Consulta expirada. Consulte os aparelhos novamente.", color = colors.onSurfaceVariant)
-                    if (readOnlyRouter) Text("Consulta DHCP. Controle ainda não validado.", color = colors.onSurfaceVariant)
+                    if (readOnlyRouter) {
+                        Text("Consulta DHCP. Controle ainda não validado.", color = colors.onSurfaceVariant)
+                        if (!expired && aclReport.isNotEmpty()) Text(aclReport)
+                        if (aclListener != null) {
+                            var review by remember { mutableStateOf(false) }
+                            TextButton(onClick = { review = true }) { Text("Verificar controle de acesso") }
+                            if (review) AlertDialog(onDismissRequest = { review = false },
+                                title = { Text("Consultar controle de acesso?") },
+                                text = { Text("O app vai consultar hosts e regras sem alterar o roteador. O bloqueio ainda não está disponível.") },
+                                confirmButton = { TextButton(onClick = { review = false; aclListener?.run() }) { Text("Consultar") } },
+                                dismissButton = { TextButton(onClick = { review = false }) { Text("Cancelar") } })
+                        }
+                    }
                     else if (incomplete) Text(if (hasClients()) "Consulta parcial. Atualize para associar as regras." else "Lista indisponível. Confira os clientes no painel do roteador.", color = colors.onSurfaceVariant)
                     clients?.let { list ->
                         Text(if (readOnlyRouter) "Dispositivos encontrados" else "Aparelhos na última consulta", color = colors.onSurface, fontWeight = FontWeight.Bold)

@@ -56,3 +56,39 @@ function login(){
 test('login probe never reads or fills credential fields',()=>{const l=login();assert.equal(execute(l.root,[0,null,null,0,{mode:'probe'}]).tipo,'login_nativo');assert.equal(l.u.value,'');assert.equal(l.pw.value,'');assert.equal(l.clicks.length,0)});
 test('explicit native submission only uses original button and fake test credentials',()=>{const l=login();const x=execute(l.root,[0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture-test'}]);assert.equal(x.tipo,'login_enviado');assert.equal(l.u.value,'fixture');assert.equal(l.pw.value,'fixture-test');assert.deepEqual(l.clicks,['original'])});
 test('automatic submission or extra visible fields fail before any credentials are entered',()=>{const l=login();assert.equal(execute(l.root,[0,null,null,0,{mode:'submit',auto:true,usuario:'fixture',senha:'fixture-test'}]).tipo,'login_inseguro');l.map['input:not([type=hidden]),select,textarea'].push(element());assert.equal(execute(l.root,[0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture-test'}]).tipo,'login_inseguro');assert.equal(l.clicks.length,0);assert.equal(l.u.value,'')});
+
+function inspectAcl({enabled=true,duplicate=false,deny=false}={}) {
+  const p=panel(), links={}, d=p.dataMap;
+  p.menu.querySelectorAll=id=>links[id]||[];
+  for(const id of ['#menu_dhcp','#menu_dhcpclient','#menu_fw','#menu_fwlan','#menu_fwrule'])
+    links[id]=[{tagName:'A',getAttribute:()=>id==='#menu_dhcp'?'#__dhcp.htm':id==='#menu_dhcpclient'?'#__dhcpClient.htm':'#fixture',click:()=>p.clicked.push(id)}];
+  const run=vm.runInNewContext(script,{document:p.root,location:p.root.location,setTimeout(){}});
+  const read=n=>run(n,null,null,null,null,'acl:fixture');
+  assert.equal(read(81).numero,82);
+  assert.equal(read(82).numero,83);
+  p.data.body=element('Lista de Clientes DHCP');
+  assert.equal(read(83).numero,84);
+  assert.equal(read(84).numero,85);
+  const host=row(['fixture','02-00-00-00-00-01','']);
+  d['#lantbl']=[{rows:[row(['Descrição','Info sobre Endereço','Editar']),host,...duplicate?[host]:[]]}];
+  const result=read(85);
+  if(duplicate) return result;
+  assert.equal(result.numero,86);
+  d['#fwtbl']=[{rows:[row(['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar']),row(['rule','fixture','any','any','deny','off',''])]}];
+  d['#enableFw']=[{type:'checkbox',checked:enabled}];
+  d['#act_en']=[{type:'radio',checked:!deny}];
+  d['#act_dis']=[{type:'radio',checked:deny}];
+  assert.deepEqual(p.clicked.slice(-3),['#menu_fw','#menu_fwlan','#menu_fwrule']);
+  return read(86);
+}
+test('ACL inspection joins exact host and lease without leaking MAC or claiming presence',()=>{
+  const r=inspectAcl();
+  assert.equal(r.matches,1);assert.equal(r.acl,'allow');
+  assert.ok(!JSON.stringify(r).includes('02:00:00'));
+  assert.ok(r.clientes.every(c=>c.regra===-2));
+});
+test('duplicate hosts and incompatible global settings never offer control',()=>{
+  assert.equal(inspectAcl({duplicate:true}).acl,'unknown');
+  assert.equal(inspectAcl({enabled:false}).acl,'off');
+  assert.equal(inspectAcl({deny:true}).acl,'deny');
+});

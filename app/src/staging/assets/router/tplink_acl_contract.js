@@ -91,12 +91,56 @@ async function transact(transport,request) {
     try {s=await transport.read();} catch (_) {return outcome(false,'write-result-unknown');}
     const next=plan(s,request);
     if(!next.ok) return outcome(false,next.reason);
-    if(next.steps[0].kind==='readback-final') return outcome(true,'rule-state-only');
-    if(uncertain || seen.has(next.steps[0].kind)) return outcome(false,'write-result-unknown');
-    // Only a confirmed disabled rule can advance to enable; no name-only edits.
     if(step.kind==='create-disabled' && next.steps[0].kind!=='enable-owned')
       return outcome(false,'disabled-rule-not-verified');
+    if(step.kind==='disable-owned' && !s.acl.rules.some(r=>r.name===p.name && r.enabled===false))
+      return outcome(false,'disabled-rule-not-verified');
+    if(next.steps[0].kind==='readback-final') return outcome(true,'rule-state-only');
+    if(uncertain || seen.has(next.steps[0].kind)) return outcome(false,'write-result-unknown');
+
   }
   return outcome(false,'write-not-confirmed');
 }
-if (typeof module!=='undefined') module.exports={plan,readback,transact,mac,ownName,model,firmware};
+// Narrow capability adapter. No production writer is supplied. A future driver
+// must compare the route lease at dispatch and prove ownership independently.
+function selectiveTransport(driver,request) {
+  const intent=Object.freeze({...request});
+  let baseline, pending, aborted=false;
+  const read=async()=>{
+    if(aborted) throw Error("preflight-failed");
+    const s=await driver.snapshot();
+    if (!s || !s.route || s.route!==intent.route || s.session!==intent.session ||
+        !Array.isArray(s.hosts) || !Array.isArray(s.acl?.rules)) throw Error('route-or-inventory');
+    const addresses=new Set(), names=new Set();
+    for(const host of s.hosts) {
+      const address=mac(host.mac);
+      if (!address || !host.name || names.has(host.name) || addresses.has(address)) throw Error('host-conflict');
+      names.add(host.name); addresses.add(address);
+    }
+    const target=mac(intent.target);
+    if(!target || !addresses.has(target)) throw Error('missing-host');
+    const name=ownName(target);
+    const own=s.acl.rules.find(r=>r.name===name);
+    if(own && (own.ownershipConfirmed!==true || !s.hosts.some(h=>h.name===own.hostRef && mac(h.mac)===target))) throw Error('unverified-owner');
+    const inventory=JSON.stringify([s.hosts,s.acl.rules.filter(r=>r.name!==name),s.controller]);
+    if(baseline!==undefined && baseline!==inventory) throw Error('inventory-changed');
+    baseline=inventory;
+    if(pending && (!own || own.enabled!==(pending==='enable-owned'))) throw Error('unexpected-readback');
+    pending=null;
+    return s;
+  };
+  const write=kind=>async step=>{
+    let s;
+    try { s=await read(); } catch(e) { aborted=true; throw e; }
+    aborted=true;
+    const next=plan(s,intent);
+    if(!next.ok || step.kind!==kind || next.steps[0].kind!==kind ||
+        next.target!==step.target || step.session!==intent.session) throw Error('stale-intent');
+    const host=s.hosts.find(h=>mac(h.mac)===next.target);
+    aborted=false;
+    pending=kind;
+    return driver.dispatch(Object.freeze({...next.steps[0],host:host.name,route:s.route,session:s.session}));
+  };
+  return {read,createDisabled:write('create-disabled'),enableOwned:write('enable-owned'),disableOwned:write('disable-owned')};
+}
+if (typeof module!=='undefined') module.exports={selectiveTransport,plan,readback,transact,mac,ownName,model,firmware};

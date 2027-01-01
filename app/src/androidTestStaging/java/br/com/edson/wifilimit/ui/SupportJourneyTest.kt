@@ -140,6 +140,32 @@ class SupportJourneyTest {
         }
     }
 
+    @Test fun tplinkReview() {
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            tap("Meu Wi-Fi")
+            ui.onNodeWithTag("router_entry_card").assertExists()
+            var reads = 0
+            scenario.onActivity { activity ->
+                val cards = RouterCardsView(activity,true)
+                activity.setContentView(ScrollView(activity).apply { addView(cards) })
+                cards.configureReadOnlyRouter(true)
+                cards.setRows(JSONArray())
+                cards.setScanListener {}
+                cards.setClients(JSONArray().put(JSONObject().put("nome","Teste").put("rede","DHCP")),true)
+                cards.setAclListener { reads++; cards.setAclReport("off",0) }
+                cards.setInteractivity(true,null,false)
+            }
+            tap("Verificar controle de acesso")
+            tap("Cancelar")
+            assertEquals(0,reads)
+            tap("Verificar controle de acesso")
+            tap("Consultar")
+            ui.onNodeWithText("Controle global desativado.", substring=true).assertExists()
+            ui.onNodeWithText("Adicionar").assertDoesNotExist()
+            assertEquals(1,reads)
+        }
+    }
+
     @Test fun navigationProposal() {
         val prefs = target.getSharedPreferences("staging_appearance", Context.MODE_PRIVATE)
         try {

@@ -34,3 +34,43 @@ test('lost enable response is read back and never repeated',async()=>{const s=sn
 test('session change after creation prevents enable',async()=>{const s=snapshot(),t=mockTransport(s,{changeSession:true});assert.equal((await transact(t,request())).ok,false);assert.deepEqual(t.calls,['create-disabled']);assert.equal(s.acl.rules[0].enabled,false)});
 test('release with lost response confirms only exact disable',async()=>{const s=snapshot();s.acl.rules=[rule(true)];const t=mockTransport(s,{loseDisable:true});assert.equal((await transact(t,request(false))).ok,true);assert.deepEqual(t.calls,['disable-owned']);assert.equal(s.acl.rules[0].enabled,false)});
 test('global ACL disabled results in no write',async()=>{const s=snapshot();s.acl.enabled=false;const t=mockTransport(s);assert.equal((await transact(t,request())).ok,false);assert.deepEqual(t.calls,[])});
+
+const {selectiveTransport}=require('../../app/src/staging/assets/router/tplink_acl_contract.js');
+async function exercise(change,block=true) {
+  const intent={...request(block),route:'wifi-A'};
+  const s={...snapshot(),route:intent.route,hosts:[{name:'host',mac:phone}]};
+  const owned=enabled=>({...rule(enabled),hostRef:"host",ownershipConfirmed:true});
+  if(!block)s.acl.rules.push(owned(true));
+  const calls=[];
+  let reads=0;
+  const adapter=selectiveTransport({
+    snapshot(){change?.(s,++reads);return structuredClone(s)},
+    dispatch(op){
+      assert.equal(op.route,s.route);assert.equal(op.session,s.session);assert.equal(op.host,'host');
+      calls.push(op.kind);
+      s.acl.rules=[owned(op.kind==='enable-owned')];
+      change?.(s,op.kind);
+    }
+  },intent);
+  return {result:await transact(adapter,intent),calls};
+}
+test('adapter independently preflights each write and requires exact disabled readback',async()=>{
+  const a=await exercise();assert.equal(a.result.ok,true);assert.deepEqual(a.calls,['create-disabled','enable-owned']);
+  assert.deepEqual((await exercise(null,false)).calls,['disable-owned']);
+  for(const mutate of [s=>s.route='wifi-B',s=>s.firmware='different',s=>s.acl.enabled=false,s=>s.hosts.push({...s.hosts[0]}),s=>s.controller=phone]){
+    const x=await exercise((s,n)=>{if(n===2)mutate(s)});
+    assert.deepEqual(x.calls,[]);assert.equal(x.result.ok,false);
+  }
+});
+test('adapter stops on lost create, unexpected enable, foreign rule drift or route switch',async()=>{
+  for(const mutate of [s=>{throw Error('lost')},s=>s.acl.rules[0].enabled=true,s=>s.acl.rules.push({name:'foreign',hostMac:other,hostKind:'single-mac'}),s=>s.route='wifi-B']){
+    const x=await exercise((s,n)=>{if(n==='create-disabled')mutate(s)});
+    assert.deepEqual(x.calls,['create-disabled']);assert.equal(x.result.ok,false);
+  }
+});
+test('release requires ownership and retained disabled rule',async()=>{
+  const x=await exercise((s,n)=>{if(n===1)s.acl.rules[0].ownershipConfirmed=false},false);
+  assert.deepEqual(x.calls,[]);
+  const y=await exercise((s,n)=>{if(n==='disable-owned')s.acl.rules=[]},false);
+  assert.equal(y.result.ok,false);
+});

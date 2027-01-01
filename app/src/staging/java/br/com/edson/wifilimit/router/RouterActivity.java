@@ -213,6 +213,10 @@ public final class RouterActivity extends ComponentActivity {
             if (active && !exiting && !manualPanel && reviewRule == null && web != null &&
                     session.screen == Session.Screen.CARDS && wifi()) startRead(true);
         });
+        cards.setAclListener(() -> {
+            if (tpLinkReadOnly && active && !exiting && !manualPanel && reviewRule == null &&
+                    web != null && session.screen == Session.Screen.CARDS && wifi()) startRead(true,true);
+        });
         cards.setToggleListener((rule,desired) -> onRuleToggle(rule,desired));
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -792,7 +796,9 @@ public final class RouterActivity extends ComponentActivity {
 
     private void startRead() { startRead(false); }
 
-    private void startRead(boolean scan) {
+    private void startRead(boolean scan) { startRead(scan,false); }
+
+    private void startRead(boolean scan, boolean acl) {
         cancelRead();
         readRetries = 0;
         progressAt = SystemClock.elapsedRealtime();
@@ -816,7 +822,7 @@ public final class RouterActivity extends ComponentActivity {
             return;
         }
         if (scan) {
-            scanId = java.util.UUID.randomUUID().toString();
+            scanId = (acl ? "acl:" : "") + java.util.UUID.randomUUID().toString();
             step = 10;
             status.setText("Consultando aparelhos no roteador…");
         } else if (session.freshRead) step = -3;
@@ -960,6 +966,7 @@ public final class RouterActivity extends ComponentActivity {
                         cards.configureReadOnlyRouter(true);
                         show(new JSONArray());
                         cards.setClients(clients,true);
+                        cards.setAclReport(result.optString("acl"),result.optInt("matches",-1));
                         status.setText("Dispositivos encontrados · somente leitura");
                         renderScreen();
                         return;

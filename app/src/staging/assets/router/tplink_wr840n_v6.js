@@ -53,6 +53,55 @@
   if ((!isModel(top) && !/Número do Modelo TL-WR840N(?:\s|$)/.test(normalized(top.body?.innerText || top.body?.textContent))) || edit || pending || loginAction) return {tipo:'incompativel'};
   const nav=(id,href)=> {const e=unique(menu,id);if(!e || e.tagName!=='A' || e.getAttribute('href')!==href) return false;e.click();return true;};
   const content=normalized(data.body.innerText || data.body.textContent);
+  // Explicit inspection only. No form controls are submitted or changed.
+  const inspect = typeof scan==='string' && scan.startsWith('acl:');
+  const key=Symbol.for('wfl.wr840n.inspection');
+  const state=document[key];
+  const advance=numero=>({tipo:'passo',numero});
+  const openMenu=id=>{
+    const link=unique(menu,id);
+    if (!link || link.tagName!=='A' || !/^#[^#\s]*$/.test(link.getAttribute('href')||'')) return false;
+    link.click();
+    return true;
+  };
+  const report=(acl,matches=0)=>({...state.base,acl,matches});
+  if (inspect && step>=84 && step<=86) {
+    if (!state || state.id!==scan || !state.base || Date.now()>state.until) return {tipo:'incompativel'};
+    const wait=()=>Date.now()-state.start<2000 ? {tipo:'aguarde'} : report('unknown');
+    if (step===84) {
+      if (!unique(menu,'#menu_fwlan')) return wait();
+      state.start=Date.now();
+      return openMenu('#menu_fwlan') ? advance(85) : report('unknown');
+    }
+    const hosts=step===85;
+    const tbl=unique(data,hosts?'#lantbl':'#fwtbl');
+    if (!tbl || !tbl.rows || !tbl.rows.length) return wait();
+    if (tbl.rows.length>256) return report('unknown');
+    const labels=hosts ? ['Descrição','Info sobre Endereço','Editar'] :
+      ['Descrição','Host LAN','Alvo','Horário','Regra','Status','Editar'];
+    const rows=Array.from(tbl.rows,r=>Array.from(r.cells,c=>normalized(c.innerText||c.textContent)));
+    if (JSON.stringify(rows[0])!==JSON.stringify(labels)) return report('unknown');
+    rows.shift();
+    const names=new Set(), targets=new Set();
+    for(const row of rows) {
+      if (row.length!==labels.length || !row[0] || names.has(row[0])) return report('unknown');
+      names.add(row[0]);
+      const addr=hosts ? row[1].toUpperCase().replace(/-/g,':') : state.hosts.get(row[1]);
+      if (!addr || !/^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(addr) ||
+          addr==='00:00:00:00:00:00' || (parseInt(addr,16)&1) || targets.has(addr)) return report('unknown');
+      targets.add(addr);
+    }
+    if (hosts) {
+      state.hosts=new Map(Array.from(names,(name,i)=>[name,rows[i][1].toUpperCase().replace(/-/g,':')]));
+      state.start=Date.now();
+      return openMenu('#menu_fwrule') ? advance(86) : report('unknown');
+    }
+    const enabled=unique(data,'#enableFw'), allow=unique(data,'#act_en'), deny=unique(data,'#act_dis');
+    if (enabled?.type!=='checkbox' || allow?.type!=='radio' || deny?.type!=='radio' ||
+        allow.checked===deny.checked) return report('unknown');
+    return report(!enabled.checked?'off':deny.checked?'deny':'allow',
+      [...targets].filter(addr=>state.leases.has(addr)).length);
+  }
   if (step!==81 && step!==82 && step!==83) {
     return nav('#menu_status','#__status.htm') ? {tipo:'passo',numero:81} : {tipo:'incompativel'};
   }
@@ -60,6 +109,11 @@
     const verified=content.includes('Versão de Firmware: '+firmware) &&
       content.includes('Versão de Hardware: '+hardware) && content.includes('Modo de Operação: Roteador');
     if (!verified) return /Versão de Firmware:|Versão de Hardware:/.test(content) ? {tipo:'incompativel'} : {tipo:'aguarde'};
+    if (inspect) {
+      const record={id:scan,until:Date.now()+15000};
+      document[key]=record;
+      setTimeout(()=>{if(document[key]===record) delete document[key];},15000);
+    }
     return nav('#menu_dhcp','#__dhcp.htm') ? {tipo:'passo',numero:82} : {tipo:'incompativel'};
   }
   if (step===82) {
@@ -88,5 +142,11 @@
     result.push({nome,rede:'DHCP · presença não confirmada',ip,regra:-2,mac});
   }
   const clients=result.filter(x=>!duplicated.has(x.mac)).map(({mac,...x})=>x);
-  return {tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,clientes:clients,parcial:true};
+  const base={tipo:'tplink_lista',identidadeConfirmada:true,modelo:model,clientes:clients,parcial:true};
+  if (!inspect) return base;
+  if (!state || state.id!==scan || Date.now()>state.until) return {tipo:'incompativel'};
+  state.base=base;
+  state.leases=new Set(result.filter(x=>!duplicated.has(x.mac)).map(x=>x.mac));
+  state.start=Date.now();
+  return openMenu('#menu_fw') ? advance(84) : report('unknown');
 })
