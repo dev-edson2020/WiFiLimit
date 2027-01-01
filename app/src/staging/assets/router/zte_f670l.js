@@ -303,9 +303,9 @@
         };
         if (etapa===10) {
             if (!unica(document,'#localnet') && !unica(document,'[aria-label="Abrir Menu"],[title="Abrir Menu"]')) return wait;
-            const state = {id:scan,until:Date.now()+20000,rows:[]};
+            const state = {id:scan,until:Date.now()+30000,rows:[]};
             window[scanKey]=state;
-            setTimeout(()=>{ if(window[scanKey]===state) delete window[scanKey]; },20000);
+            setTimeout(()=>{ if(window[scanKey]===state) delete window[scanKey]; },30000);
             return unica(document,'#localnet') ? open('#localnet',12) :
                 open('[aria-label="Abrir Menu"],[title="Abrir Menu"]',11);
         }
@@ -321,7 +321,10 @@
             snapshot.section=section;
             snapshot.started=Date.now();
         }
-        if (Date.now()-snapshot.started>=2600) {
+        // Physical F670L can populate the WLAN table after the initial 2.6 s
+        // window. Give both sections time to settle, without claiming an empty
+        // table is complete or relaxing the three identical-sample check.
+        if (Date.now()-snapshot.started>=6000) {
             snapshot.partial=true;
             snapshot.last=null;
             if (wifi) return next(15);
@@ -356,8 +359,11 @@
             const valid=ip && ip.split('.').length===4 &&
                 ip.split('.').every(o=>/^(0|[1-9]\d{0,2})$/.test(o) && +o<=255) &&
                 +ip.split('.')[0]>0 && +ip.split('.')[0]<224 && +ip.split('.')[0]!==127;
-            const name=[alias,host].find(v=>v && !/^(-+|N\/A|unknown|null)$/i.test(v)) || 'Aparelho';
-            batch.push({mac,nome:name.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,64),
+            // SSID1/SSID5 and LAN2 are interface labels, not device names.
+            const clean=v=>String(v||'').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,64);
+            const meaningful=v=>v && !/^(-+|N\/A|unknown|null|aparelho|device|desconhecido|(?:SSID|WLAN|LAN)[\s_-]*\d+)$/i.test(v);
+            const name=[clean(host),clean(alias)].find(meaningful) || 'Desconhecido';
+            batch.push({mac,nome:name,
                 ip:valid ? ip : '',rede:wifi ? 'Wi-Fi' : 'LAN'});
         }
         const sample=JSON.stringify(batch);
@@ -401,13 +407,16 @@
         // Only opaque, short-lived selection references leave the document.
         const picks=Symbol.for('controlepais.picks');
         if (!snapshot.choices) {
-            const choices={until:Date.now()+60000,map:new Map(),base:details.map((d,i)=>({
+            // A real user needs time to enter the name and choose a schedule.
+            // The opaque pick stays local, and create rechecks all existing
+            // rules plus the target in the official selector before any save.
+            const choices={until:Date.now()+180000,map:new Map(),base:details.map((d,i)=>({
                 n:d.titulo.id.split(':').pop(),mac:d.vinculo,name:result.regras[i].nome,
                 off:result.regras[i].estado==='desligado'
             }))};
             snapshot.choices=choices;
             window[picks]=choices;
-            setTimeout(()=>{if(window[picks]===choices) delete window[picks];},61000);
+            setTimeout(()=>{if(window[picks]===choices) delete window[picks];},181000);
         }
         const choices=snapshot.choices;
         result.clientes=clients.map(({mac,nome,ip,rede})=>{
@@ -415,7 +424,10 @@
             const conflict=ip && clients.some(c=>c.mac!==mac && c.ip===ip);
             const ambiguous=conflict || matches.length>1 || clients.some(c=>c.mac!==mac && c.nome===nome && (!ip || !c.ip));
             const regra=ambiguous ? -2 : matches.length ? matches[0] : -1;
-            const client={nome,ip:conflict?'':ip,rede,regra};
+            // A rule name is user-chosen and is only borrowed after a unique
+            // verified MAC association; never infer it from SSID or IP.
+            const displayName=regra>=0 ? result.regras[regra].nome : nome;
+            const client={nome:displayName,ip:conflict?'':ip,rede,regra};
             if (regra===-1) {
                 let ref=Array.from(choices.map.keys()).find(k=>choices.map.get(k)===mac);
                 if (!ref) {

@@ -147,6 +147,39 @@ class SupportJourneyTest {
         }
     }
 
+    @Test fun expiredClientDraftRemainsVisibleWithoutWriting() {
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            var creates = 0
+            var scans = 0
+            lateinit var cards: RouterCardsView
+            scenario.onActivity { activity ->
+                cards = RouterCardsView(activity, true)
+                activity.setContentView(ScrollView(activity).apply { addView(cards) })
+                cards.setRows(JSONArray())
+                cards.setClients(JSONArray().put(JSONObject().put("nome","Desconhecido").put("rede","Wi-Fi")
+                    .put("ip","192.0.2.20").put("regra",-1).put("pick","fixture-pick")))
+                cards.setCreateListener { _,_,_,_,_ -> creates++ }
+                cards.setScanListener { scans++ }
+                cards.setInteractivity(true, null, false)
+            }
+            tap("Adicionar")
+            tap("Seg")
+            ui.onNodeWithTag("rule_name").performTextReplacement("TesteQA")
+            ui.onNodeWithTag("rule_name").performImeAction()
+            ui.onNodeWithText("Revisar regra").assertIsEnabled()
+            scenario.onActivity { cards.expireClientSnapshot() }
+            ui.waitForIdle()
+            ui.onNodeWithTag("rule_name").assertTextContains("TesteQA")
+            ui.onNodeWithText("Consulta expirada. Nenhuma regra foi criada.").assertExists()
+            ui.onNodeWithText("Revisar regra").assertIsNotEnabled()
+            assertEquals(0, creates)
+            ui.onNodeWithText("Voltar e atualizar").performScrollTo().performClick()
+            ui.waitForIdle()
+            assertEquals(1, scans)
+            assertEquals(0, creates)
+        }
+    }
+
     @Test fun tplinkReview() {
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
             tap("Meu Wi-Fi")

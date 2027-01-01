@@ -1100,7 +1100,8 @@ public final class RouterActivity extends ComponentActivity {
                     return;
                 }
                 if (scanId != null && ("semClientes".equals(type) ||
-                        (step >= 10 && "aguarde".equals(type) && SystemClock.elapsedRealtime()-progressAt>3200L))) {
+                        (step >= 10 && "aguarde".equals(type) && SystemClock.elapsedRealtime()-progressAt>
+                            (step<=16 ? 7500L : 3200L)))) {
                     step = -3;
                     progressAt = SystemClock.elapsedRealtime();
                     handler.postDelayed(() -> poll(token),120);
@@ -1292,7 +1293,11 @@ public final class RouterActivity extends ComponentActivity {
         if (sent) {
             reviewRule = null;
             show(rows);
-            Toast.makeText(this,"ligado".equals(after) ? "Regra ativada" : "Regra desativada",Toast.LENGTH_SHORT).show();
+            String period=target.optString("periodo");
+            String label="desligado".equals(after) ? "Desbloqueado" :
+                "integral".equals(period) ? "Bloqueado" :
+                "agendado".equals(period) ? "Agendado" : "Horário não confirmado";
+            Toast.makeText(this,label,Toast.LENGTH_SHORT).show();
             return;
         }
         status.setText("Conferindo a regra…");

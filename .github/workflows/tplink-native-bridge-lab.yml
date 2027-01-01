@@ -1,4 +1,4 @@
-name: WiFi Limit · Validação seletiva e alternativa Família
+name: WiFi Limit · QA roteador doméstico
 on:
   push:
     branches: [qa/codex-native-review]
@@ -69,7 +69,7 @@ jobs:
           test -n "$component"
           mkdir -p preview-first-link
           failed=0
-          for test in br.com.edson.wifilimit.router.TpLinkNativeBridgeTest#wlanFilterReviewOffline SupportJourneyTest#tplinkReview SupportJourneyTest#unsupportedRouterNative FamilyJourneyTest#firstLinkProfile; do
+          for test in SupportJourneyTest#expiredClientDraftRemainsVisibleWithoutWriting SupportJourneyTest#clientPreview SupportJourneyTest#scheduleDraftNeverSubmits RouterCardsTest#compactAlignedTogglesInBothThemes SupportJourneyTest#tplinkReview; do
             case "$test" in br.com.*) fqcn="$test";; *) fqcn="br.com.edson.wifilimit.ui.$test";; esac
             timeout 200 adb shell am instrument -w -e class "$fqcn" "$component" | tee /tmp/result.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1

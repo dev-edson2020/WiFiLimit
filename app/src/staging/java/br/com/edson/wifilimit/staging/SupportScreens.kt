@@ -227,6 +227,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     name: String, policy: DevicePolicy? = null, editable: Boolean = false,
     onDismissRouter: (() -> Unit)? = null, clientDraft: Boolean = false, existingNames: List<String> = emptyList(),
     onCreate: ((String, WeeklySchedule) -> Unit)? = null,
+    clientDraftAvailable: Boolean = true, onRefreshExpiredDraft: (() -> Unit)? = null,
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
     val initial = policy?.schedule ?: if (clientDraft) WeeklySchedule(daysMask = 0,
@@ -327,7 +328,11 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     if (clientDraft) {
         val wholeDay = start == 0 && end == 1439
         if (wholeDay) Hint("Dia todo ainda não está disponível.")
-        val valid = ruleName.isNotBlank() && nameError.isEmpty() && days != 0 && start < end && !wholeDay && onCreate != null
+        if (!clientDraftAvailable) {
+            Hint("Consulta expirada. Nenhuma regra foi criada.", true)
+            TextButton(onClick = { onRefreshExpiredDraft?.invoke() }, enabled = onRefreshExpiredDraft != null) { Text("Voltar e atualizar") }
+        }
+        val valid = clientDraftAvailable && ruleName.isNotBlank() && nameError.isEmpty() && days != 0 && start < end && !wholeDay && onCreate != null
         FamilyButton("Revisar regra", valid) { confirm = true }
         if (confirm && valid) {
             val selected = listOf("Seg","Ter","Qua","Qui","Sex","Sáb","Dom")

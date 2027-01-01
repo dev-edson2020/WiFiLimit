@@ -63,7 +63,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     private var scanListener: Runnable? = null
     private var clients by mutableStateOf<List<Client>?>(null)
     private var expired by mutableStateOf(false)
-    private val expireClients = Runnable {
+    private val expireClients = Runnable { expireClientSnapshot() }
+    fun expireClientSnapshot() {
         if (hasClients()) {
             clients = null
             expired = true
@@ -121,7 +122,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             }
         }
         incomplete = partial || clients.isNullOrEmpty()
-        if (hasClients()) postDelayed(expireClients, 60_000L)
+        // Read-only lists retain the short lifetime. The ZTE draft's opaque
+        // selection is now valid for 3 min and is revalidated before writing.
+        if (hasClients()) postDelayed(expireClients, if (!readOnlyRouter && clients?.any { it.pick.isNotBlank() } == true) 180_000L else 60_000L)
     }
     fun setToggleListener(value: OnToggle) { listener = value }
     fun clearRows() { setClients(null); incomplete = false; rows = emptyList(); pendingRef = null }
@@ -154,7 +157,13 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
             val pure = LocalPureNeon.current
             val togglePalette = DesignV1.toggle(dark)
             var draft by remember(rows, current, pendingRef, clients) { mutableStateOf<RuleCard?>(null) }
-            var newClient by remember(clients, current) { mutableStateOf<Client?>(null) }
+            var newClient by remember { mutableStateOf<Client?>(null) }
+            // The list can expire while a form is open. Keep the draft
+            // visible, but do not let an expired selection submit. A genuine
+            // refresh/disconnect or pending write clears the draft.
+            LaunchedEffect(current, pendingRef) {
+                if (!current || pendingRef != null) newClient = null
+            }
             val create = newClient
             if (create != null || draft != null) {
                 val title = create?.name ?: draft?.name.orEmpty()
@@ -167,6 +176,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             V1Header(if (create == null) "Agendamento" else "Adicionar aparelho", dark)
                             if (create == null) SchedulePage(title, onDismissRouter = { draft = null })
                             else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
+                                clientDraftAvailable = current && clients?.contains(create) == true && pendingRef == null,
+                                onRefreshExpiredDraft = { newClient = null; scanListener?.run() },
                                 onCreate = { name, plan ->
                                     if (current && clients?.contains(create) == true && pendingRef == null) {
                                         newClient = null
@@ -195,7 +206,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             row.state == "desligado" -> "Desbloqueado"
                             row.state == "ligado" && row.period == "integral" -> "Bloqueado"
                             row.state == "ligado" && row.period == "agendado" -> "Agendado"
-                            row.state == "ligado" -> "Regra ativa"
+                            row.state == "ligado" -> "Horário não confirmado"
                             else -> "Estado não confirmado"
                         }
                         val tint = when {

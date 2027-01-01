@@ -522,7 +522,7 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
 });
 
 // Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
-function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined) {
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined,lateMs=0) {
   const f=editorPage(rules,url), d=f.doc, clicks=[];
   const rulesPanel=d.getElementById('ParentCtrl_container');
   const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
@@ -553,10 +553,15 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
   d.getElementById('parentCtrl').hidden=true;
   if(missing) d.getElementById(missing+'_container').replaceChildren();
   let time=0;
-  if(missing) d.defaultView.Date.now=()=>time;
+  const wlan=d.getElementById('Wlan_ClientStat_container');
+  const delayed=lateMs?wlan.innerHTML:null;
+  if(delayed)wlan.replaceChildren();
+  let restored=false;
+  if(missing||lateMs) d.defaultView.Date.now=()=>time;
   let step=10,result;
-  for(let i=0;i<(missing?55:21);i++){
+  for(let i=0;i<((missing||lateMs)?100:21);i++){
     time+=120;
+    if(delayed&&!restored&&time>=lateMs){wlan.innerHTML=delayed;restored=true;}
     result=f.read(step,null,null,null,null,'scan');
     if(result.tipo==='passo') step=result.numero;
     else if(result.tipo!=='aguarde') break;
@@ -570,6 +575,7 @@ test('consulta WLAN e LAN, associa apenas por MAC e omite IP ausente',()=>{
   const {result,clicks}=statusScan();
   assert.deepEqual(clicks,['localnet','localNetStatus','Wlan_ClientStatBar','LANDevsBar','internet','parentCtrl']);
   assert.deepEqual(Array.from(result.clientes,c=>c.regra),[0,-1,-1,-1]);
+  assert.equal(result.clientes[0].nome,'Regra antiga');
   assert.equal(result.clientes[3].ip,'');
   assert.equal(result.clientes[1].ip,'192.0.2.2');
   assert.ok(!JSON.stringify(result).includes('02:00:00'));
@@ -704,8 +710,31 @@ test('missing LAN or WLAN retains only verified clients without write capabiliti
 });
 test('unknown name with a valid MAC and IP requires no inferred identity',()=>{
   const {result}=statusScan(c=>c(19,'02:00:00:00:00:07','192.0.2.17').replace('Host 19','unknown'));
-  assert.equal(result.clientes[3].nome,'Aparelho');
+  assert.equal(result.clientes[3].nome,'Desconhecido');
   assert.equal(result.clientes[3].ip,'192.0.2.17');
+});
+test('SSID and LAN port labels are not device names, fallback to a meaningful alias',()=>{
+  const {result}=statusScan(c=>
+    c(19,'02:00:00:00:00:07','192.0.2.17').replace('Host 19','SSID5').replace('AliasName:19"></span>','AliasName:19">Notebook Sala</span>')+
+    c(20,'02:00:00:00:00:08','192.0.2.18').replace('Host 20','LAN2').replace('AliasName:20"></span>','AliasName:20">SSID1</span>'));
+  assert.equal(result.clientes[3].nome,'Notebook Sala');
+  assert.equal(result.clientes[4].nome,'Desconhecido');
+  assert.equal(result.clientes[4].ip,'192.0.2.18');
+});
+test('a delayed WLAN table is included rather than discarded at 2.6 seconds',()=>{
+  const {result}=statusScan('',undefined,undefined,undefined,false,'',undefined,4600);
+  assert.equal(result.parcial,undefined);
+  assert.deepEqual(Array.from(result.clientes,c=>c.regra),[0,-1,-1,-1]);
+});
+test('opaque new-device pick has bounded drafting time and exact-rule revalidation',()=>{
+  const {result,f}=statusScan('',undefined,undefined,undefined,true);
+  const w=f.doc.defaultView;
+  const choices=w[Symbol.for('controlepais.picks')];
+  const remaining=choices.until-w.Date.now();
+  assert.ok(remaining>179000&&remaining<=180000);
+  assert.ok(choices.map.has(result.clientes[1].pick));
+  assert.ok(!JSON.stringify(result).includes('02:00:00'));
+  w.close();
 });
 
 
