@@ -522,7 +522,7 @@ test('regra sem IPv4 e cliente desconhecido com nome igual não provam identidad
 });
 
 // Sanitized F670L status tables. The vendor can collapse WLAN when LAN opens.
-function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined,lateMs=0,controllerIp=undefined) {
+function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:00:04',firmware='V9.0.11P3N10',keep=false,missing='',url=undefined,lateMs=0,controllerIp=undefined,redrawMs=0) {
   const f=editorPage(rules,url), d=f.doc, clicks=[];
   const rulesPanel=d.getElementById('ParentCtrl_container');
   const field=(id,v)=>'<span id="'+id+'">'+v+'</span>';
@@ -542,7 +542,10 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
   d.addEventListener('click',e=>{
     const id=e.target.id; clicks.push(id);
     if(id==='localnet') rulesPanel.hidden=true;
-    if(id==='Wlan_ClientStatBar') d.getElementById('Wlan_ClientStat_container').hidden=false;
+    if(id==='Wlan_ClientStatBar') {
+      e.target.setAttribute('aria-expanded','true');
+      d.getElementById('Wlan_ClientStat_container').hidden=false;
+    }
     if(id==='LANDevsBar') {
       d.getElementById('Wlan_ClientStat_container').hidden=true;
       d.getElementById('LANDevs_container').hidden=false;
@@ -555,13 +558,26 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
   let time=0;
   const wlan=d.getElementById('Wlan_ClientStat_container');
   const delayed=lateMs?wlan.innerHTML:null;
+  const original=redrawMs?wlan.innerHTML:null;
   if(delayed)wlan.replaceChildren();
-  let restored=false;
-  if(missing||lateMs) d.defaultView.Date.now=()=>time;
+  if(original)wlan.lastElementChild.remove();
+  let restored=false,replaced=false;
+  d.defaultView.Date.now=()=>time;
   let step=10,result;
-  for(let i=0;i<((missing||lateMs)?100:21);i++){
+  for(let i=0;i<140;i++){
     time+=120;
     if(delayed&&!restored&&time>=lateMs){wlan.innerHTML=delayed;restored=true;}
+    if(original&&!replaced&&step===14&&time>=redrawMs){
+      const oldBar=d.getElementById('Wlan_ClientStatBar');
+      const newBar=oldBar.cloneNode(true);
+      newBar.removeAttribute('aria-expanded');
+      oldBar.replaceWith(newBar);
+      const fresh=wlan.cloneNode(false);
+      fresh.hidden=true;
+      fresh.innerHTML=original;
+      wlan.replaceWith(fresh);
+      replaced=true;
+    }
     result=f.read(step,null,null,null,null,'scan',0,controllerIp);
     if(result.tipo==='passo') step=result.numero;
     else if(result.tipo!=='aguarde') break;
@@ -573,7 +589,7 @@ function statusScan(extra='',rules=form(7,'Regra antiga','01'),lan='02:00:00:00:
 }
 test('consulta WLAN e LAN, associa apenas por MAC e omite IP ausente',()=>{
   const {result,clicks}=statusScan();
-  assert.deepEqual(clicks,['localnet','localNetStatus','Wlan_ClientStatBar','LANDevsBar','internet','parentCtrl']);
+  assert.deepEqual(clicks,['localnet','Wlan_ClientStatBar','LANDevsBar','internet','parentCtrl']);
   assert.deepEqual(Array.from(result.clientes,c=>c.regra),[0,-1,-1,-1]);
   assert.equal(result.clientes[0].nome,'Regra antiga');
   assert.equal(result.clientes[3].ip,'');
@@ -785,4 +801,14 @@ test('controller IPv4 absent or duplicated forbids new-device references',()=>{
   assert.equal(result.controllerSeen,true);
   assert.equal(result.parcial,undefined);
   assert.ok(result.clientes[1].pick);
+});
+
+
+test('late status redraw closes WLAN: reopen the new bar and read the fresh inventory',()=>{
+  const {result,clicks}=statusScan('',undefined,undefined,undefined,false,'',undefined,0,'192.0.2.3',840);
+  assert.equal(result.parcial,undefined);
+  assert.equal(result.controllerSeen,true);
+  assert.equal(result.clientes.length,4);
+  assert.equal(clicks.filter(id=>id==='Wlan_ClientStatBar').length,2);
+  assert.ok(!clicks.includes('localNetStatus'));
 });

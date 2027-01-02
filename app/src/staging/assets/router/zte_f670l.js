@@ -311,7 +311,16 @@
         }
         if (!activeScan) return stop();
         if (etapa===11) return open('#localnet',12);
-        if (etapa===12) return open('#localNetStatus',13);
+        if (etapa===12) {
+            // On the real F670L, opening Rede local already selects Estado.
+            // Clicking Estado again leaves the old expanded DOM visible briefly,
+            // then replaces it with collapsed sections. Do not cause that reload.
+            if (!painel && unica(document,'#Wlan_ClientStatBar') && unica(document,'#LANDevsBar'))
+                return next(13);
+            if (!snapshot.localStatusWaitAt) snapshot.localStatusWaitAt=Date.now();
+            if (Date.now()-snapshot.localStatusWaitAt<1200) return wait;
+            return open('#localNetStatus',13);
+        }
         const wifi = etapa<=14;
         const section = wifi ? 'Wlan_ClientStat' : 'LANDevs';
         const box = unica(document,'#'+section+'_container');
@@ -320,6 +329,10 @@
         if (snapshot.section!==section) {
             snapshot.section=section;
             snapshot.started=Date.now();
+            snapshot.last=null;
+            snapshot.sampleBox=null;
+            snapshot.openBar=null;
+            snapshot.openAttempts=0;
         }
         // Physical F670L can populate the WLAN table after the initial 2.6 s
         // window. Give both sections time to settle, without claiming an empty
@@ -331,17 +344,40 @@
             snapshot.done=true;
             return next(0);
         }
+        const bar=unica(document,'#'+section+'Bar');
+        // Reopen only a collapsed section, and recover if the router replaces
+        // the DOM after a late AJAX response. Never toggle an expanded bar.
+        const ensureOpen=()=>{
+            if (!bar || painel || box || bar.getAttribute('aria-expanded')==='true') return;
+            if (snapshot.openBar!==bar) {
+                snapshot.openBar=bar;
+                snapshot.openAttempts=0;
+            }
+            if (snapshot.openAttempts<2 &&
+                (!snapshot.openAttempts || Date.now()-snapshot.lastOpen>=1000)) {
+                snapshot.openAttempts++;
+                snapshot.lastOpen=Date.now();
+                bar.click();
+            }
+        };
         if (etapa===13 || etapa===15) {
-            if (box) return next(etapa+1);
-            const bar=unica(document,'#'+section+'Bar');
-            if (!bar) return wait;
-            bar.click();
+            if (!bar && !box) return wait;
+            ensureOpen();
             return next(etapa+1);
         }
-        if (!box || painel) return wait;
+        if (!box || painel) {
+            snapshot.last=null;
+            snapshot.sampleBox=null;
+            ensureOpen();
+            return wait;
+        }
         const prefix = 'template_'+section+'_';
         const rows = lista(box,'div[id^="'+prefix+'"]');
-        if (!rows.length || rows.length>128) return wait;
+        if (!rows.length || rows.length>128) {
+            snapshot.last=null;
+            snapshot.sampleBox=null;
+            return wait;
+        }
         const batch=[];
         for (const row of rows) {
             const index=row.id.slice(prefix.length);
@@ -367,8 +403,16 @@
                 ip:valid ? ip : '',rede:wifi ? 'Wi-Fi' : 'LAN'});
         }
         const sample=JSON.stringify(batch);
-        if (snapshot.last!==sample) { snapshot.last=sample; snapshot.count=1; return wait; }
-        if (++snapshot.count<3) return wait;
+        if (snapshot.last!==sample || snapshot.sampleBox!==box) {
+            snapshot.last=sample;
+            snapshot.sampleBox=box;
+            snapshot.sampleSince=Date.now();
+            snapshot.count=1;
+            return wait;
+        }
+        // Three rapid polls can still sample the old table during real AJAX
+        // replacement. Require the same actual container and rows to persist.
+        if (++snapshot.count<3 || Date.now()-snapshot.sampleSince<750) return wait;
         snapshot.rows.push(...batch);
         snapshot.last=null;
         if (wifi) return next(15);
