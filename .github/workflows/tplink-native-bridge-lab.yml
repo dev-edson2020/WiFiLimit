@@ -8,7 +8,7 @@ jobs:
   preview:
     if: "${{ !contains(github.event.head_commit.message, '[candidate]') && !contains(github.event.head_commit.message, '[calendar]') }}"
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -69,7 +69,15 @@ jobs:
           test -n "$component"
           mkdir -p preview-first-link
           failed=0
-          for test in SupportJourneyTest#expiredClientDraftRemainsVisibleWithoutWriting SupportJourneyTest#clientPreview SupportJourneyTest#scheduleDraftNeverSubmits RouterCardsTest#compactAlignedTogglesInBothThemes SupportJourneyTest#tplinkReview; do
+          tests=(SupportJourneyTest#expiredClientDraftRemainsVisibleWithoutWriting SupportJourneyTest#clientPreview SupportJourneyTest#scheduleDraftNeverSubmits RouterCardsTest#compactAlignedTogglesInBothThemes SupportJourneyTest#tplinkReview)
+          if [[ "${{ contains(github.event.head_commit.message, '[full-qa]') }}" == "true" ]]; then
+            tests+=(RouterLoginViewTest#nativeLoginHasOneEntryActionAndNoVendorBranding RouterFallbackTest#unknownLoginAtNewGatewayNeverReceivesCredentials RemoteLabTest#routerFixtureExercisesRealWebViewAndScopedCleartext RemoteLabTest#routerVaultIsEncryptedAndScopedToRecognizedNetwork RemoteLabTest#routerActivityOpensWithoutContactingUnsupportedGateway SupportJourneyTest#unsupportedRouterNative SupportJourneyTest#launcherAndSettings SupportJourneyTest#navigationProposal SupportJourneyTest#isolatedStates SupportJourneyTest#privacyDeletionConfirmationBothThemes AppearanceTest#restoreAppearance FamilyJourneyTest#firstLinkProfile FamilyJourneyTest#changePin FamilyJourneyTest#parentJourney FamilyJourneyTest#childJourney FamilyAccessTest#consistentPrimaryActionAndConsentInBothThemes FamilyAccessTest#compactFamilyRowsAndPendingPauseInBothThemes FamilyAccessPreviewTest#captureEmptyFamilyAccessInBothThemes RemoteLabTest#entryOffersBothModesWithoutPretendingRouterControlIsReady RemoteLabTest#oneUseInviteQrContainsOnlyThePairingSecret)
+          fi
+          for test in "${tests[@]}"; do
+            # Dedicated test emulator only; clean app state, including test PIN,
+            # so the next case cannot inherit a previous simulated session.
+            adb shell pm clear br.com.edson.wifilimit.staging | grep -Fx Success
+            echo "QA_CASE $test"
             case "$test" in br.com.*) fqcn="$test";; *) fqcn="br.com.edson.wifilimit.ui.$test";; esac
             timeout 200 adb shell am instrument -w -e class "$fqcn" "$component" | tee /tmp/result.txt || failed=1
             grep -Fq 'OK (1 test)' /tmp/result.txt || failed=1
