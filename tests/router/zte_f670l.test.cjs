@@ -511,7 +511,11 @@ test('classifica horário sem fingir bloqueio atual ou revelar horários brutos'
   assert.equal(plan(8,0,8,'invalid').periodoCodigo,'FORMATO');
   assert.equal(integral.periodoCodigo,'INTEGRAL');
   const noDays=editorPage(form(1,'Aparelho','01',true));
-  noDays.doc.getElementById('EndHour:1').selectedIndex=1;
+  const noDaysEnd=noDays.doc.getElementById('EndHour:1');
+  noDaysEnd.replaceChildren();
+  const noDaysOption=noDays.doc.createElement('option');
+  noDaysOption.textContent='02';
+  noDaysEnd.append(noDaysOption);
   for(const day of ['Time_Day_Su','Time_Day_M','Time_Day_T','Time_Day_We','Time_Day_Th','Time_Day_Fri','Time_Day_Sa']) {
     noDays.doc.getElementById(day+':1').checked=false;
   }
