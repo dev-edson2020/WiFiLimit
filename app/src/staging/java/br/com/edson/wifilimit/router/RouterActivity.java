@@ -531,7 +531,7 @@ public final class RouterActivity extends ComponentActivity {
     // Only adapter-controlled, fixed codes; do not log raw WebView content.
     private void qaRouterDiagnostic(String stage, String reason) {
         if (BuildConfig.QA_ALL_SCREEN_CAPTURE) {
-            String safe=reason!=null && reason.matches("TP_[A-Z_]{1,32}") ? reason : "UNCLASSIFIED";
+            String safe=reason!=null && reason.matches("(?:TP_|ZTE_CREATE_)[A-Z_]{1,32}") ? reason : "UNCLASSIFIED";
             android.util.Log.i("WiFiLimitRouterQA",stage+" "+safe+" step="+step);
         }
     }
@@ -1251,17 +1251,21 @@ public final class RouterActivity extends ComponentActivity {
         session.begin();
         renderScreen();
         status.setText("Conferindo aparelho e regras…");
-        handler.postDelayed(() -> finishCreation(token,false),19000);
+        handler.postDelayed(() -> { if(token==epoch) { qaRouterDiagnostic("create","ZTE_CREATE_TIMEOUT"); finishCreation(token,false); } },19000);
         advanceCreation(token,JSONObject.quote(java.util.UUID.randomUUID().toString()),request.toString());
     }
 
     private void advanceCreation(int token, String nonce, String initial) {
         if (token!=epoch || !active || exiting || manualPanel || web==null) return;
-        if (!wifi() || web.getProgress()!=100) { finishCreation(token,false); return; }
+        if (!wifi() || web.getProgress()!=100) { qaRouterDiagnostic("create","ZTE_CREATE_WEB_BUSY"); finishCreation(token,false); return; }
         web.evaluateJavascript(creator+"("+nonce+","+initial+")",raw -> {
             if (token!=epoch || !active || exiting || web==null) return;
             String phase;
-            try { phase = new JSONObject(raw).optString("tipo"); }
+            try {
+                JSONObject reply=new JSONObject(raw);
+                phase=reply.optString("tipo");
+                if ("unconfirmed".equals(phase)) qaRouterDiagnostic("create",reply.optString("reason"));
+            }
             catch (JSONException | NullPointerException e) { phase = ""; }
             if ("sent".equals(phase)) status.setText("Conferindo a gravação no roteador…");
             if ("wait".equals(phase) || "sent".equals(phase)) {

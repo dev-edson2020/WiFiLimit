@@ -822,3 +822,14 @@ test('reports only an authenticated local router wall clock with the observed fo
   assert.equal(f.read(0).routerClock,undefined);
   f.doc.defaultView.close();
 });
+
+
+test('creation refusal includes only a stable diagnostic code',()=>{
+  const {f}=statusScan('',undefined,undefined,undefined,true);
+  const create=f.doc.defaultView.eval(createJs);
+  const refused=create('qa',{ref:'not-a-valid-pick',name:'QA',mask:1,start:1200,end:1210});
+  assert.equal(refused.tipo,'unconfirmed');
+  assert.equal(refused.reason,'ZTE_CREATE_REQUEST');
+  assert.ok(!JSON.stringify(refused).includes('not-a-valid-pick'));
+  f.doc.defaultView.close();
+});

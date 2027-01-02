@@ -10,7 +10,8 @@
     const panel=byId(document,'ParentCtrl_container');
     const txKey=Symbol.for('controlepais.create');
     const picks=Symbol.for('controlepais.picks');
-    const check = ok => { if (!ok) throw Error('invalid'); };
+    let diagnostic='ZTE_CREATE_GUARD';
+    const check = (ok,reason=diagnostic) => { if (!ok) { diagnostic=reason; throw Error('invalid'); } };
     const result=tipo=>({tipo});
     const wait=()=>result('wait');
     const click=el=>{check(visible(el) && !el.disabled); el.click();};
@@ -18,26 +19,26 @@
     const times=['StartHour','StartMin','EndHour','EndMin'];
     const normalize=name=>name.trim().normalize('NFC').toLowerCase();
     const rows=()=>{
-        check(visible(panel) && visible(byId(document,'ParentCtrlBar')));
+        check(visible(panel) && visible(byId(document,'ParentCtrlBar')),'ZTE_CREATE_PANEL');
         const rows=Array.from(panel.querySelectorAll('[id^="topLine_ParentCtrl:"]'));
-        check(rows.length===panel.querySelectorAll('[id^="sub_ChildId0:"]').length);
+        check(rows.length===panel.querySelectorAll('[id^="sub_ChildId0:"]').length,'ZTE_CREATE_ROW_COUNT');
         return rows.map(row=>{
-            check(visible(row) && /^topLine_ParentCtrl:\d+$/.test(row.id));
+            check(visible(row) && /^topLine_ParentCtrl:\d+$/.test(row.id),'ZTE_CREATE_ROW_ID');
             const n=row.id.split(':')[1];
             const group=row.closest('.form_content');
-            check(group && group.querySelectorAll('[id^="topLine_ParentCtrl:"]').length===1);
+            check(group && group.querySelectorAll('[id^="topLine_ParentCtrl:"]').length===1,'ZTE_CREATE_ROW_GROUP');
             const field=k=>{
                 const node=byId(panel,k+':'+n);
-                check(node && group.contains(node));
+                check(node && group.contains(node),'ZTE_CREATE_FIELD');
                 return node;
             };
             const radio=[field('Enable0:ParentCtrl'),field('Enable1:ParentCtrl')];
-            check(radio.every(r=>r.type==='radio' && row.contains(r)) && radio[0].checked!==radio[1].checked);
+            check(radio.every(r=>r.type==='radio' && row.contains(r)) && radio[0].checked!==radio[1].checked,'ZTE_CREATE_RADIO');
             const parts=Array.from({length:6},(_,i)=>field('sub_ChildId'+i).value);
             const flags=['EveryDay',...days].map(field);
-            check(flags.every(box=>box.type==='checkbox'));
+            check(flags.every(box=>box.type==='checkbox'),'ZTE_CREATE_DAYS');
             const options=[...times,'FilterMode'].map(field);
-            check(options.every(o=>o.tagName==='SELECT' && o.selectedOptions.length===1));
+            check(options.every(o=>o.tagName==='SELECT' && o.selectedOptions.length===1),'ZTE_CREATE_OPTIONS');
             const title=field('instName_ParentCtrl').textContent.trim();
             const name=field('Name:ParentCtrl').value;
             const signature=JSON.stringify([n,title,name,radio[1].checked,parts,flags.map(f=>f.checked),
@@ -50,9 +51,9 @@
     const originals=(t,list)=>t.base.every(b=>list.some(r=>r.signature===b.signature));
     const added=t=>{
         const list=rows();
-        check(originals(t,list));
+        check(originals(t,list),'ZTE_CREATE_ORIGINAL_CHANGED');
         const diff=list.filter(r=>!t.base.some(b=>b.n===r.n));
-        check(diff.length===1 && list.length===t.base.length+1);
+        check(diff.length===1 && list.length===t.base.length+1,'ZTE_CREATE_DRAFT_COUNT');
         return diff[0];
     };
     const disabled=r=>{
@@ -92,30 +93,36 @@
         if (request) {
             const choices=window[picks];
             delete window[picks];
-            check(choices && Date.now()<choices.until && (!t || Date.now()>t.until));
+            check(choices && Date.now()<choices.until && (!t || Date.now()>t.until),'ZTE_CREATE_PICK_EXPIRED');
+            diagnostic='ZTE_CREATE_REQUEST';
             const {ref,name,mask,start,end}=request;
             const mac=choices.map.get(ref);
             check(mac && typeof name==='string' && /^[A-Za-z0-9 _-]{1,10}$/.test(name) && name.trim()===name &&
                 [mask,start,end].every(Number.isInteger) && mask>0 && mask<=127 &&
                 start>=0 && start<end && end<1440 && !(start===0 && end===1439));
+            diagnostic='ZTE_CREATE_BASE_MISMATCH';
             const list=rows();
             check(list.length===choices.base.length && list.every(r=>valid(r) && r.mac!==mac &&
                 normalize(r.name)!==normalize(name) && choices.base.some(b=>b.n===r.n && b.mac===r.mac &&
                     b.name===r.name && b.off===r.off)));
-            check(new Set(list.map(r=>r.mac)).size===list.length);
+            check(new Set(list.map(r=>r.mac)).size===list.length,'ZTE_CREATE_DUPLICATE_MAC');
             const clock=[Math.floor(start/60),start%60,Math.floor(end/60),end%60].map(v=>String(v).padStart(2,'0'));
             t={id,mac,name,mask,clock,phase:'draft',until:Date.now()+18000,
                 base:list.map(({n,signature})=>({n,signature}))};
             window[txKey]=t;
             setTimeout(()=>{if(window[txKey]===t) delete window[txKey];},19000);
+            diagnostic='ZTE_CREATE_ADD_CONTROL';
             click(byId(document,'addInstBar_ParentCtrl'));
             return wait();
         }
-        check(t && t.id===id && Date.now()<t.until);
+        check(t && t.id===id && Date.now()<t.until,'ZTE_CREATE_TX_EXPIRED');
+        diagnostic='ZTE_CREATE_'+t.phase.toUpperCase();
         if (t.phase==='draft') {
             if (rows().length===t.base.length) return wait();
             const r=added(t);
-            check(disabled(r) && !r.name && !r.field('EveryDay').checked && !days.some(k=>r.field(k).checked));
+            check(disabled(r),'ZTE_CREATE_DRAFT_ENABLED');
+            check(!r.name,'ZTE_CREATE_DRAFT_NAME');
+            check(!r.field('EveryDay').checked && !days.some(k=>r.field(k).checked),'ZTE_CREATE_DRAFT_DAYS');
             t.n=r.n;
             t.group=r.group;
             t.phase='select';
@@ -139,7 +146,7 @@
                 check(/^[a-f\d]{2}([:-])[a-f\d]{2}(?:\1[a-f\d]{2}){4}$/i.test(raw));
                 return raw.replace(/[:-]/g,'').toLowerCase()===t.mac;
             });
-            check(matches.length===1);
+            check(matches.length===1,'ZTE_CREATE_SELECTOR_MATCH');
             const p=matches[0], j=p.id.split('_').pop();
             const radio=byId(p,'_LuQUID_AccessDeviceRadio'+tail+':'+j);
             check(radio?.type==='radio' && !radio.checked);
@@ -209,6 +216,6 @@
         return result('confirmed');
     } catch (_) {
         if (window[txKey]?.id===id) delete window[txKey];
-        return result('unconfirmed');
+        return {tipo:'unconfirmed',reason:diagnostic};
     }
 })
