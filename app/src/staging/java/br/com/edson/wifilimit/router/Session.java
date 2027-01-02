@@ -6,6 +6,7 @@ final class Session {
     boolean authenticated, expired, freshRead;
     private int forms;
     private boolean pausedForm;
+    private boolean initialInventoryAttempted;
 
     void begin() {
         pausedForm = false;
@@ -37,6 +38,7 @@ final class Session {
         if (++forms < 3) return false;
         if (authenticated) expired = true;
         authenticated = freshRead = false;
+        initialInventoryAttempted = false;
         screen = Screen.LOGIN;
         return true;
     }
@@ -49,9 +51,17 @@ final class Session {
     void exit() {
         pausedForm = false;
         authenticated = freshRead = expired = false;
+        initialInventoryAttempted = false;
         screen = Screen.EXIT;
     }
     void offline() { screen = Screen.OFFLINE; }
+    /** Once per verified ZTE session, start a read-only inventory automatically.
+     * Explicit scans consume the same opportunity; partial/error results do not loop. */
+    boolean requestInitialInventory(boolean compatible, boolean alreadyRequested) {
+        if (!authenticated || screen != Screen.CARDS || !compatible || initialInventoryAttempted) return false;
+        initialInventoryAttempted=true;
+        return !alreadyRequested;
+    }
     boolean showSnapshot() {
         return authenticated && (screen==Screen.CARDS || screen==Screen.LOADING ||
                 screen==Screen.OFFLINE || screen==Screen.ERROR);

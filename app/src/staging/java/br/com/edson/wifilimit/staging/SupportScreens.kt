@@ -232,7 +232,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
     val initial = policy?.schedule ?: if (clientDraft) WeeklySchedule(daysMask = 0,
-        startMinute = 1330, endMinute = 1340) else WeeklySchedule(daysMask = 0)
+        startMinute = 18 * 60, endMinute = 20 * 60) else WeeklySchedule(daysMask = 0)
     var ruleName by remember { mutableStateOf("") }
     val nameError = when {
         ruleName.length > 10 -> "Use no máximo 10 caracteres."

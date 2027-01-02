@@ -565,16 +565,6 @@ class StagingActivity : ComponentActivity() {
         }
         if (signingOut) AlertDialog(onDismissRequest = {}, confirmButton = {},
             text = { Text("Encerrando sessão…") })
-        val tab = when {
-            role == FamilyRole.DEVICE || support != null || recoveryPrompt != null ||
-                profileDialog || manageFamilyDialog || editLink != null || ticket != null -> -1
-            choosing -> if (settings) 4 else 0
-            entryMode == EntryMode.ROUTER -> 1
-            role != FamilyRole.PARENT -> -1
-            page == FamilyPage.LIMITS -> 2
-            page == FamilyPage.PEOPLE -> 3
-            else -> -1
-        }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val loginViewport=(maxHeight-128.dp).coerceAtLeast(0.dp)
@@ -1210,27 +1200,6 @@ class StagingActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }
-            }
-        }
-        if (tab >= 0) {
-            NavigationBar(Modifier.testTag("owner_tabs"), windowInsets = WindowInsets(0,0,0,0)) {
-                val labels = listOf("Início","Meu Wi-Fi","Limites","Família","Ajustes")
-                val icons = listOf(R.drawable.ic_nav_home,R.drawable.ic_nav_network,
-                    R.drawable.ic_nav_limits,R.drawable.v2_family,R.drawable.ic_nav_settings)
-                labels.forEachIndexed { index, label ->
-                    NavigationBarItem(selected = tab == index,
-                        modifier = Modifier.testTag("owner_tab_$index").semantics { contentDescription = label },
-                        onClick = {
-                            if (index != tab) when (index) {
-                                1 -> openRouter()
-                                2 -> openPage(FamilyPage.LIMITS)
-                                3 -> openPage(FamilyPage.PEOPLE)
-                                else -> { entryMode = EntryMode.CHOOSE; settings = index == 4 }
-                            }
-                        },
-                        icon = { Icon(painterResource(icons[index]),null,Modifier.size(24.dp)) },
-                        label = { Text(label,Modifier.clearAndSetSemantics {},fontSize=11.sp,maxLines=1) })
-                }
             }
         }
         }

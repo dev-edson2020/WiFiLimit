@@ -33,6 +33,10 @@ public class SessionTest {
         check(!s.resumeForm(),"retomar formulário consome a transição");
         s.cards();
         check(s.authenticated && !s.secure(), "cards liberados");
+        check(!s.requestInitialInventory(false,false), "modelo desconhecido não inicia inventário");
+        check(s.requestInitialInventory(true,false), "primeira sessão ZTE inicia inventário");
+        check(!s.requestInitialInventory(true,false) && !s.requestInitialInventory(true,true),
+              "inventário automático é único, inclusive quando incompleto");
         s.begin();
         check(s.freshRead && s.authenticated && s.secure(), "atualizar preserva sessao");
         s.form(true,false);
@@ -60,6 +64,11 @@ public class SessionTest {
         check(!s.showSnapshot() && !s.showRefresh(),"login não revela a lista anterior");
         s.cards();
         check(!s.expired && !s.secure(),"nova autenticacao");
+        check(!s.requestInitialInventory(true,true) && !s.requestInitialInventory(true,false),
+              "consulta explícita da nova sessão evita reconsulta automática");
+        s.exit();
+        s.cards();
+        check(s.requestInitialInventory(true,false), "rede ou sessão nova permite inventário inicial");
         s.exit();
         check(s.secure() && !s.authenticated,"sair protegido");
         check(Session.displayName("192.0.2.1").startsWith("Nome oculto") &&

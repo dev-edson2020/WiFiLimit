@@ -206,7 +206,10 @@ public final class RouterActivity extends ComponentActivity {
 
         attachIcon(refreshButton,R.drawable.v1_icon_refresh,TEAL,18);
         refreshButton.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
-        refreshButton.setOnClickListener(v -> refresh());
+        refreshButton.setOnClickListener(v -> {
+            if (canScanZte()) startRead(true);
+            else refresh();
+        });
         tools.addView(refreshButton);
         tools.setPadding(0,dp(5),0,dp(14));
         root.addView(tools);
@@ -874,6 +877,12 @@ public final class RouterActivity extends ComponentActivity {
         startRead();
     }
 
+    private boolean canScanZte() {
+        return observedAdapter != null && "ZTE".equals(observedAdapter.manufacturer) &&
+            !tpLinkReadOnly && active && !exiting && !manualPanel && reviewRule==null &&
+            web!=null && wifi() && session.authenticated;
+    }
+
     private void startRead() { startRead(false); }
 
     private void startRead(boolean scan) { startRead(scan,false); }
@@ -1237,6 +1246,9 @@ public final class RouterActivity extends ComponentActivity {
                                     verifyAfterNavigation = false;
                                     Toast.makeText(this,"Lista atualizada. Confira o estado da regra.",Toast.LENGTH_LONG).show();
                                 }
+                                // The main screen is the list of all devices, not just pre-existing rules.
+                                // One automatic read-only scan for each newly authenticated ZTE session.
+                                if (session.requestInitialInventory(canScanZte(), requested)) startRead(true);
                             } else checkOperation(rows,token);
                         }
                         return;
@@ -1302,7 +1314,8 @@ public final class RouterActivity extends ComponentActivity {
             "Gravação enviada. Confira a lista antes de repetir." :
             "Criação não confirmada. Atualize antes de repetir.",Toast.LENGTH_LONG).show();
         creationSubmitted=false;
-        refresh();
+        if (canScanZte()) startRead(true);
+        else refresh();
     }
 
     private boolean onRuleToggle(JSONObject rule, boolean desired) {
@@ -1342,6 +1355,7 @@ public final class RouterActivity extends ComponentActivity {
             reviewRule = null;
             show(rows);
             Toast.makeText(this,"Alteração não confirmada. Lista atualizada.",Toast.LENGTH_LONG).show();
+            if (canScanZte()) startRead(true);
             return;
         }
         if (sent) {
@@ -1352,6 +1366,7 @@ public final class RouterActivity extends ComponentActivity {
                 "integral".equals(period) ? "Bloqueado" :
                 "agendado".equals(period) ? "Agendado" : "Horário não confirmado";
             Toast.makeText(this,label,Toast.LENGTH_SHORT).show();
+            if (canScanZte()) startRead(true);
             return;
         }
         status.setText("Conferindo a regra…");
@@ -1408,7 +1423,9 @@ public final class RouterActivity extends ComponentActivity {
 
     private void recoverToggle() {
         reviewRule = null;
-        refresh(); // Só consulta: a operação anterior nunca é reenviada.
+        // Só consulta: a operação anterior nunca é reenviada.
+        if (canScanZte()) startRead(true);
+        else refresh();
         verifyAfterNavigation = true;
     }
 

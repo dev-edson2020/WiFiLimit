@@ -225,20 +225,26 @@ class SupportJourneyTest {
         try {
             for (dark in listOf(true,false)) {
                 prefs.edit().putBoolean("dark",dark).commit()
-                ActivityScenario.launch<Activity>(launcher).use {
-                    ui.onNodeWithTag("owner_tab_0").assertIsSelected()
+                ActivityScenario.launch<Activity>(launcher).use { scenario ->
+                    fun back() = scenario.onActivity { (it as ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                     ui.onNodeWithText("Velocidade").assertIsDisplayed()
                     save(if(dark) "nav-preview-dark" else "nav-preview-light")
-                    ui.onNodeWithTag("owner_tab_4").performClick()
+                    tap("Ajustes")
                     ui.onNodeWithText("Tema escuro").assertExists()
-                    ui.onNodeWithTag("owner_tab_1").performClick()
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
+                    back()
+                    tap("Meu Wi-Fi")
                     ui.onNodeWithText("Roteador da sua rede").assertExists()
                     ui.onNodeWithText("Painel original").assertDoesNotExist()
                     ui.onNodeWithText("Controle familiar").assertExists()
+                    ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
                     save(if(dark) "router-entry-dark" else "router-entry-light")
-                    ui.onNodeWithTag("owner_tab_0").performClick()
+                    back()
                     tap("Velocidade")
                     ui.onNodeWithTag("owner_tabs").assertDoesNotExist()
+                    back()
+                    ui.onNodeWithText("Meu Wi-Fi").assertIsDisplayed()
                 }
             }
         } finally { prefs.edit().remove("dark").commit() }
@@ -325,8 +331,8 @@ class SupportJourneyTest {
                         assertEquals("pick-3",ref)
                         assertEquals("WFLAB1230",name)
                         assertEquals(9,mask)
-                        assertEquals(1330,start)
-                        assertEquals(1340,end)
+                        assertEquals(1080,start)
+                        assertEquals(1200,end)
                         creations++
                     }
                     cards.setScanListener {
