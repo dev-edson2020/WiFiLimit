@@ -7,6 +7,7 @@ function page(url='http://192.168.1.1/') {
   const w = new JSDOM('<footer id="page_footer">F670L V9.0.11P3N10</footer>',{url,runScripts:'outside-only'}).window;
   w.Element.prototype.getClientRects = function(){return this.closest('[hidden]') ? [] : [{}]};
   Object.defineProperty(w.HTMLElement.prototype,'innerText',{get(){return this.textContent}});
+  w.document.title='F670L';
   const read = w.eval(js);
   return {doc:w.document, read, render(html){
     w.document.body.innerHTML = '<footer id="page_footer">F670L V9.0.11P3N10</footer><h1 id="ParentCtrlBar"></h1><div id="ParentCtrl_container">'+html+'</div>';
@@ -48,7 +49,7 @@ test('lista vazia e painel incompleto',()=>{
 });
 test('login sem ler valor e bloqueio de outra origem',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<input type="password">';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<input type="password">';
   Object.defineProperty(doc.querySelector('input'),'value',{get(){throw Error('acesso proibido')}});
   assert.equal(read(0).tipo,'login');
   assert.equal(page('http://192.168.1.1.example/').read(0).tipo,'bloqueado');
@@ -80,7 +81,7 @@ test('a atualização ignora cards antigos até sair e voltar pelo menu',()=>{
 });
 test('login durante atualização e transição com sinais conflitantes',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<input type="password"><button id="LogOffLnk"></button>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<input type="password"><button id="LogOffLnk"></button>';
   assert.equal(read(-3).tipo,'aguarde');
   doc.querySelector('button').remove();
   assert.equal(read(-3).tipo,'login');
@@ -277,7 +278,7 @@ test('releitura não aceita tela home enquanto lista antiga está visível',()=>
 
 test('tema Neon preserva o formulário original e não toca na senha ou no envio',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<form method="post" action="/original"><input name="usuario" type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<form method="post" action="/original"><input name="usuario" type="text"><input type="password"><button type="submit">Entrar</button></form>';
   const form=doc.querySelector('form'), senha=form.querySelector('input[type=password]');
   let submissions=0;
   form.addEventListener('submit',()=>submissions++);
@@ -299,7 +300,7 @@ test('tema Neon preserva o formulário original e não toca na senha ou no envio
 
 test('tema não estiliza tela autenticada ou outra origem',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<input type="password"><button id="LogOffLnk">Sair</button>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<input type="password"><button id="LogOffLnk">Sair</button>';
   assert.equal(read(0,null,null,true).tipo,'aguarde');
   assert.equal(doc.getElementById('controlepais-neon-login'),null);
   const outside=page('https://example.invalid/');
@@ -311,7 +312,7 @@ test('tema não estiliza tela autenticada ou outra origem',()=>{
 
 test('cartão mantém alertas e só esconde elementos decorativos',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<header>Marca</header><footer><span role="alert">Confira seu login</span></footer>'+
+  doc.body.innerHTML='<header>Marca</header><footer><span role="alert">Confira seu login</span></footer><footer id="page_footer">F670L</footer>'+
     '<div><input type="text"><input type="password"><input type="button" value="Entrar"></div>';
   assert.equal(read(0,null,null,1).tema,true);
   assert.ok(doc.querySelector('header').classList.contains('controlepais-enfeite'));
@@ -323,14 +324,14 @@ test('cartão mantém alertas e só esconde elementos decorativos',()=>{
 
 test('estrutura desconhecida continua com o acesso oficial sem alterações',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<div><input type="password"></div>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<div><input type="password"></div>';
   assert.equal(read(0,null,null,1).tema,false);
   assert.equal(doc.querySelector('.controlepais-neon-form'),null);
 });
 
 test('Entrar fica no centro do cartão mesmo quando a célula original está deslocada',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<form><input type="text"><input type="password"><button type="button">Ajuda</button><button type="submit">Entrar</button></form>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<form><input type="text"><input type="password"><button type="button">Ajuda</button><button type="submit">Entrar</button></form>';
   const form=doc.querySelector('form'), entrar=doc.querySelector('[type=submit]');
   let largura=300;
   form.getBoundingClientRect=()=>({left:10,width:largura});
@@ -350,7 +351,7 @@ test('Entrar fica no centro do cartão mesmo quando a célula original está des
 
 test('tema alinha os dois campos e remove as alterações no formulário original',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<form><table><tr><td><label for="u">Usuário</label></td><td><input id="u" type="text"></td></tr>'+
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<form><table><tr><td><label for="u">Usuário</label></td><td><input id="u" type="text"></td></tr>'+
     '<tr><td><label for="p">Senha</label></td><td><input id="p" type="password"></td></tr>'+
     '<tr><td><button type="submit">Entrar</button></td></tr></table></form>';
   const inputs=[...doc.querySelectorAll('input')];
@@ -367,7 +368,7 @@ test('tema alinha os dois campos e remove as alterações no formulário origina
 
 test('login salvo: captura explícita e envio original, sem ler campos no ciclo normal',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<form action="/original"><input name="u" type="text"><input name="p" type="password"><button type="submit">Entrar</button></form>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<form action="/original"><input name="u" type="text"><input name="p" type="password"><button type="submit">Entrar</button></form>';
   const user=doc.querySelector('[name=u]'), pass=doc.querySelector('[name=p]');
   let submits=0;
   doc.forms[0].addEventListener('submit',e=>{e.preventDefault();submits++;});
@@ -383,7 +384,7 @@ test('login salvo: captura explícita e envio original, sem ler campos no ciclo 
 });
 test('relogin automático preenche formulário original só se vazio e não repete envio',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<form action="/original"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<form action="/original"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
   let submits=0;
   doc.forms[0].addEventListener('submit',e=>{e.preventDefault();submits++;});
   const action={mode:'submit',usuario:'teste',senha:'senha-ficticia',auto:true};
@@ -400,7 +401,7 @@ test('login salvo não envia credenciais a outra origem ou formulário ambíguo'
     '<form><input type="text"><input type="password"><button type="submit">Entrar</button><button type="submit">Entrar</button></form>',
     '<form><input type="text"><input type="password"><button type="submit" disabled>Entrar</button></form>'
   ]){
-    const {doc,read}=page(); doc.body.innerHTML=html;
+    const {doc,read}=page(); doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+html;
     assert.equal(read(0,null,null,0,action).tipo,'login_inseguro');
     assert.equal(doc.querySelector('[type=password]').value,'');
   }
@@ -418,7 +419,7 @@ test('firmware diferente é rejeitado sem ações de escrita',()=>{
 });
 test('tema claro não altera o formulário nem solicita credenciais',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<form><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<form><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
   assert.equal(read(0,null,null,2).tema,true);
   assert.ok(doc.getElementById('controlepais-neon-login').textContent.includes('#f8fbff'));
   assert.equal(doc.querySelector('[type=password]').value,'');
@@ -427,7 +428,7 @@ test('tema claro não altera o formulário nem solicita credenciais',()=>{
 
 test('faixa branca e wrappers legados recebem tema sem remover alerta nem campos',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<div id="loginHeader" style="background:#fff">Marca do roteador</div>'+
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<div id="loginHeader" style="background:#fff">Marca do roteador</div>'+
     '<div id="shell" style="background:white"><div id="notice" role="alert">Confira seu login</div>'+
     '<form action="/original"><input type="text"><input type="password"><button type="submit">Entrar</button></form></div>';
   const user=doc.querySelector('input[type=text]'), secret=doc.querySelector('input[type=password]');
@@ -449,7 +450,7 @@ test('faixa branca e wrappers legados recebem tema sem remover alerta nem campos
 
 test('fachada nativa detecta sem ler credenciais e usa um único envio real',()=>{
   const {doc,read}=page();
-  doc.body.innerHTML='<img alt="ZTE"><a>English</a><a>Português</a><form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
+  doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+ '<img alt="ZTE"><a>English</a><a>Português</a><form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
   let submits=0;
   const user=doc.querySelector('input[type=text]'), pass=doc.querySelector('input[type=password]');
   Object.defineProperty(user,'value',{configurable:true,get(){throw Error('probe não pode ler usuário')}});
@@ -473,7 +474,7 @@ test('fachada nativa recusa desafios, campos extras e origem ambígua sem enviar
       base+end+'<iframe></iframe>',
       '<form action="https://example.invalid/"><input type="text"><input type="password">'+end
   ]) {
-    const {doc,read}=page();doc.body.innerHTML=html;
+    const {doc,read}=page();doc.body.innerHTML='<footer id="page_footer">F670L</footer>'+html;
     let hits=0;doc.forms[0].addEventListener('submit',e=>{e.preventDefault();hits++;});
     assert.equal(read(0,null,null,0,{mode:'probe'}).tipo,'login_inseguro');
     assert.equal(read(0,null,null,0,{mode:'native',usuario:'fixture',senha:'fixture'}).tipo,'login_inseguro');
@@ -780,7 +781,7 @@ test('opaque new-device pick has bounded drafting time and exact-rule revalidati
 test('ZTE em endereços alternativos exige identidade exata antes de aceitar credenciais',()=>{
   const formHtml='<form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>';
   const action={mode:'native',usuario:'fixture',senha:'fixture-test'};
-  for(const ip of ['192.168.0.1','10.0.0.1','192.168.3.1','192.168.15.1','172.16.42.1']) {
+  for(const ip of ['192.168.1.1','192.168.0.1','10.0.0.1','192.168.3.1','192.168.15.1','172.16.42.1']) {
     const f=page('http://'+ip+'/'),d=f.doc;
     d.body.innerHTML=formHtml;
     let hits=0;d.forms[0].addEventListener('submit',event=>{event.preventDefault();hits++});
@@ -789,7 +790,10 @@ test('ZTE em endereços alternativos exige identidade exata antes de aceitar cre
     assert.equal(d.querySelector('input[type=password]').value,'');assert.equal(hits,0);
     d.body.insertAdjacentHTML('beforeend','<footer id="page_footer">F670L V9.0.11P3N10-beta</footer>');
     assert.equal(f.read(0,null,null,0,action).tipo,'incompativel');assert.equal(hits,0);
-    d.getElementById('page_footer').textContent='F670L V9.0.11P3N10';
+    d.getElementById('page_footer').textContent='F670L';
+    d.title='Outro roteador';
+    assert.equal(f.read(0,null,null,0,action).tipo,'incompativel');assert.equal(hits,0);
+    d.title='F670L';
     assert.equal(f.read(0,null,null,0,{mode:'probe'}).tipo,'login_nativo');
     assert.equal(f.read(0,null,null,0,action).tipo,'login_enviado');assert.equal(hits,1);
     d.defaultView.close();

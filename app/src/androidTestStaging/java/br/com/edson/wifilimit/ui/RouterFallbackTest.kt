@@ -41,7 +41,7 @@ class RouterFallbackTest {
             <form action="/login" onsubmit="window.submits++;return false;">
             <input type="text"><input type="password"><button type="submit">Entrar</button>
             </form><script>window.submits=0;</script></body></html>"""
-        for ((ix,host) in listOf("10.0.0.1","192.168.3.1","192.168.15.1").withIndex()) {
+        for ((ix,host) in listOf("192.168.1.1","10.0.0.1","192.168.3.1","192.168.15.1").withIndex()) {
             val url="http://$host/"
             ActivityScenario.launch<Activity>(launcher).use { scenario ->
                 val ready=CountDownLatch(1)

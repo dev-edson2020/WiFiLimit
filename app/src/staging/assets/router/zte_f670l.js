@@ -29,6 +29,18 @@
         return models.length === 1 && models[0] === 'F670L' &&
             versions.length === 1 && versions[0] === 'V9.0.11P3N10';
     };
+    // Login footer on this model can omit firmware until authentication.
+    // Never identify a router solely by its private gateway or generic form.
+    // Require the two public model markers observed on the F670L login.
+    const verifiedLoginModel = () => {
+        if (verifiedIdentity()) return true;
+        const footers=document.querySelectorAll('[id="page_footer"]');
+        if (footers.length!==1 || !/^(?:ZTE )?F670L$/i.test(document.title.trim())) return false;
+        const tokens=footers[0].textContent.match(/[\p{L}\p{N}\p{M}._-]+/gu)||[];
+        const models=tokens.filter(t=>/^F\d{3}/i.test(t));
+        const versions=tokens.filter(t=>/^V\d+\./i.test(t));
+        return models.length===1 && models[0]==='F670L' && versions.length===0;
+    };
     const temaId = 'controlepais-neon-login';
     const limparTema = () => {
         const tema = document.getElementById(temaId);
@@ -68,11 +80,12 @@
         botao.style.setProperty('--controlepais-centralizar', (anterior+erro).toFixed(1)+'px');
     };
     if (campoSenha && !unica(document,'#LogOffLnk') && !unica(document,'#ParentCtrlBar')) {
-        // The legacy login was physically tested at this address only. A newly
-        // permitted host must positively identify the exact ZTE firmware before
-        // we offer native credential entry; otherwise offer the native fallback.
-        if(location.origin!=='http://192.168.1.1' && !verifiedIdentity()) return {tipo:'incompativel'};
+        // Public model markers may precede authentication, but every rule
+        // operation still requires verifiedIdentity() with the exact firmware.
+        if(!verifiedLoginModel()) return {tipo:'incompativel'};
         delete window[Symbol.for('controlepais.referencias')];
+        delete window[Symbol.for('controlepais.scheduleEdit')];
+        delete window[Symbol.for('controlepais.picks')];
         // Only an explicit native action may read or fill credentials. The usual
         // reader never reads their values. Accept one unambiguous original form only.
         if (loginAction) {

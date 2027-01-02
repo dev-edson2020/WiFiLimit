@@ -23,7 +23,7 @@ test('Model hints expose only the scope of documentation or emulator observation
 if(process.env.WIFI_READER && process.env.WIFI_CREATOR) {
     test('Same legacy form stays available to ZTE but refuses conflicting model on recheck',()=>{
         const {JSDOM}=require('jsdom');
-        const w=new JSDOM('<title>ZTE F670L</title><img alt="ZTE"><a>English</a><a>Português</a><form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>',
+        const w=new JSDOM('<title>ZTE F670L</title><footer id="page_footer">F670L</footer><img alt="ZTE"><a>English</a><a>Português</a><form action="/login"><input type="text"><input type="password"><button type="submit">Entrar</button></form>',
             {url:'http://192.168.1.1/',runScripts:'outside-only'}).window;
         w.Element.prototype.getClientRects=()=>[{}];
         Object.defineProperty(w.HTMLElement.prototype,'innerText',{get(){return this.textContent}});
