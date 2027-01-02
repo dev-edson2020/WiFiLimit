@@ -228,6 +228,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     onDismissRouter: (() -> Unit)? = null, clientDraft: Boolean = false, existingNames: List<String> = emptyList(),
     onCreate: ((String, WeeklySchedule) -> Unit)? = null,
     clientDraftAvailable: Boolean = true, onRefreshExpiredDraft: (() -> Unit)? = null,
+    routerClockWarning: String = "",
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
     val initial = policy?.schedule ?: if (clientDraft) WeeklySchedule(daysMask = 0,
@@ -271,6 +272,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
         return
     }
     Text(if (clientDraft) "Horário no roteador" else "Bloqueio", fontWeight = FontWeight.Bold)
+    if (clientDraft && routerClockWarning.isNotBlank()) Hint(routerClockWarning, true)
     if (!clientDraft) Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
         val choices = if (policy == null) listOf("Sempre","Por horário") else listOf("Sempre","Por horário","Desativado")
         choices.forEachIndexed { index, label ->
@@ -340,7 +342,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
             AlertDialog(onDismissRequest = { confirm = false },
                 modifier = Modifier.testTag("rule_review"),
                 title = { Text("Criar regra desativada?") },
-                text = { Text("$name · $ruleName\n$selected\n${WeeklySchedule.formatTime(start)} – ${WeeklySchedule.formatTime(end)}\n\nA criação não bloqueia o aparelho. Confira a regra antes de ativar.") },
+                text = { Text("$name · $ruleName\n$selected\n${WeeklySchedule.formatTime(start)} – ${WeeklySchedule.formatTime(end)}\n\nA criação não bloqueia o aparelho. Confira a regra antes de ativar."+if (routerClockWarning.isNotBlank()) "\n\n$routerClockWarning" else "") },
                 dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } },
                 confirmButton = { TextButton({
                     confirm = false

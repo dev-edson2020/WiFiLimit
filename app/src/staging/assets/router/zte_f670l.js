@@ -426,6 +426,9 @@
         if(result.identidadeConfirmada) {
             result.hardware='F670L';
             result.firmware='V9.0.11P3N10';
+            const time=unica(document,'#timeArea');
+            const wall=time?.textContent.trim().match(/^Hora atual:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2})?$/);
+            if (wall) result.routerClock=wall[1];
         }
         if (!activeScan || !snapshot.done || !result.identidadeConfirmada) return result;
         const unique = new Map();

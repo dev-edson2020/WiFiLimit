@@ -1212,6 +1212,7 @@ public final class RouterActivity extends ComponentActivity {
                                     }
                                 }
                                 show(rows);
+                                cards.noteRouterClock(RouterAdapters.routerClockWarning(result.optString("routerClock"),java.time.LocalDateTime.now()));
                                 if (requested) {
                                     cards.setClients(clients,partial);
                                     cards.noteControllerMissing(controllerMissing);

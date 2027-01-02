@@ -812,3 +812,13 @@ test('late status redraw closes WLAN: reopen the new bar and read the fresh inve
   assert.equal(clicks.filter(id=>id==='Wlan_ClientStatBar').length,2);
   assert.ok(!clicks.includes('localNetStatus'));
 });
+
+
+test('reports only an authenticated local router wall clock with the observed format',()=>{
+  const f=editorPage(form(7,'Test','01'));
+  f.doc.body.insertAdjacentHTML('beforeend','<div id="timeArea">Hora atual: 2027-01-01T21:58</div>');
+  assert.equal(f.read(0).routerClock,'2027-01-01T21:58');
+  f.doc.getElementById('timeArea').textContent='Hora atual: Carregando...';
+  assert.equal(f.read(0).routerClock,undefined);
+  f.doc.defaultView.close();
+});

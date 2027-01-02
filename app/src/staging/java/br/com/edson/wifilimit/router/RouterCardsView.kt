@@ -71,6 +71,8 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         }
     }
     private var incomplete by mutableStateOf(false)
+    private var clockWarning by mutableStateOf("")
+    fun noteRouterClock(value: String) { clockWarning = value }
     private var controllerMissing by mutableStateOf(false)
     fun noteControllerMissing(value: Boolean) { controllerMissing = value }
     private var readOnlyRouter by mutableStateOf(false)
@@ -130,7 +132,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         if (hasClients()) postDelayed(expireClients, if (!readOnlyRouter && clients?.any { it.pick.isNotBlank() } == true) 180_000L else 60_000L)
     }
     fun setToggleListener(value: OnToggle) { listener = value }
-    fun clearRows() { setClients(null); incomplete = false; rows = emptyList(); pendingRef = null }
+    fun clearRows() { setClients(null); incomplete = false; clockWarning = ""; rows = emptyList(); pendingRef = null }
     fun setRows(value: JSONArray) {
         val converted = (0 until value.length()).map { i ->
             val item = JSONObject(value.getJSONObject(i).toString())
@@ -146,6 +148,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
         clients = null
         incomplete = false
         controllerMissing = false
+        clockWarning = ""
         expired = false
         rows = converted
     }
@@ -181,6 +184,7 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                             if (create == null) SchedulePage(title, onDismissRouter = { draft = null })
                             else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
                                 clientDraftAvailable = current && clients?.contains(create) == true && pendingRef == null,
+                                routerClockWarning = clockWarning,
                                 onRefreshExpiredDraft = { newClient = null; scanListener?.run() },
                                 onCreate = { name, plan ->
                                     if (current && clients?.contains(create) == true && pendingRef == null) {

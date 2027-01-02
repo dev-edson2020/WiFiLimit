@@ -30,6 +30,12 @@ public final class RouterAdaptersTest {
         check(!RouterAdapters.zteOwnsInventoryWait(zte,"new-scan",3,1000L));
         check(!RouterAdapters.zteOwnsInventoryWait(zte,null,14,1000L));
         check(!RouterAdapters.zteOwnsInventoryWait(tp,"new-scan",14,4600L));
+        var wall=java.time.LocalDateTime.parse("2027-01-01T20:58:27");
+        check(RouterAdapters.routerClockWarning("2027-01-01T21:58",wall).contains("roteador 21:58 · celular 20:58"));
+        check(RouterAdapters.routerClockWarning("2027-01-01T20:59",wall).isEmpty());
+        check(RouterAdapters.routerClockWarning("2027-02-30T20:00",wall).isEmpty());
+        check(RouterAdapters.routerClockWarning("unsafe",wall).isEmpty());
+        check(!RouterAdapters.routerClockWarning("2027-01-02T00:10",java.time.LocalDateTime.parse("2027-01-01T23:10:00")).isEmpty());
         String isolated="https://wlan.invalid/";
         var none=RouterAdapters.WlanTransport.NONE;
         check(RouterAdapters.wlanTransport(null,true,isolated,true,false,false)==RouterAdapters.WlanTransport.OFFLINE_FIXTURE);

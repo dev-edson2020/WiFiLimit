@@ -61,6 +61,16 @@ final class RouterAdapters {
             return true;
         }
     }
+    static String routerClockWarning(String clock,java.time.LocalDateTime local) {
+        if(clock==null || local==null || !clock.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}")) return "";
+        try {
+            java.time.LocalDateTime wall=java.time.LocalDateTime.parse(clock);
+            long minutes=java.time.Duration.between(local.withSecond(0).withNano(0),wall).toMinutes();
+            if(Math.abs(minutes)<5) return "";
+            java.time.format.DateTimeFormatter hm=java.time.format.DateTimeFormatter.ofPattern("HH:mm",java.util.Locale.ROOT);
+            return "Na consulta: roteador "+wall.format(hm)+" · celular "+local.format(hm)+". Use a hora do roteador.";
+        } catch(java.time.DateTimeException invalid) {return "";}
+    }
     static boolean zteOwnsInventoryWait(Profile profile,String scan,int step,long stalled) {
         return profile!=null && "ZTE".equals(profile.manufacturer) && scan!=null &&
             !scan.startsWith("acl:") && step>=10 && step<=16 && stalled<=7500L;
