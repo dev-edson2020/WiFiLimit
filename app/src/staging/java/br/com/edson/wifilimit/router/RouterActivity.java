@@ -1217,6 +1217,13 @@ public final class RouterActivity extends ComponentActivity {
                                 if ("ZTE".equals(profile.manufacturer)) {
                                     if (BuildConfig.QA_ALL_SCREEN_CAPTURE) android.util.Log.i("WiFiLimitRouterQA",
                                         "ZTE clockPresent="+!routerClock.isEmpty()+" clockWarning="+!clockWarning.isEmpty());
+                                    if (BuildConfig.QA_ALL_SCREEN_CAPTURE) {
+                                        for (int i=0;i<rows.length();i++) {
+                                            String code=rows.optJSONObject(i)==null ? "" : rows.optJSONObject(i).optString("periodoCodigo");
+                                            if (code.matches("FORMATO|FAIXA|EXTREMOS_IGUAIS|TODOS_SEM_MARCAS|SEM_DIAS|INTEGRAL|AGENDADO|SEM_REFERENCIA"))
+                                                android.util.Log.i("WiFiLimitRouterQA","ZTE schedule index="+i+" code="+code);
+                                        }
+                                    }
                                     if (routerClock.isEmpty()) clockWarning="Relógio do roteador não confirmado. Confira antes de agendar.";
                                 }
                                 cards.noteRouterClock(clockWarning);

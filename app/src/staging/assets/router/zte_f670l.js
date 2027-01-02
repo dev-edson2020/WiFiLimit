@@ -605,22 +605,26 @@
                 tempos.map(t=>[t.value,t.selectedOptions[0].textContent])]);
             // Only export a coarse classification; never MAC, days/times or the
             // router's clock. A schedule is not proof of a current block.
-            let periodo = 'incerto';
+            let periodo = 'incerto', codigoPeriodo = 'FORMATO';
             const digitos = tempos.slice(0,4).map(t=>t.selectedOptions[0].textContent.trim());
             if (digitos.every(t=>/^\d{1,2}$/.test(t))) {
                 const [hi,mi,hf,mf] = digitos.map(Number);
-                const diaSelecionado = dias.slice(1).some(d=>d.checked);
+                const diasMarcados = dias.slice(1).filter(d=>d.checked).length;
                 const inicio = hi*60+mi, fim = hf*60+mf;
-                const valido = hi<=23 && mi<=59 && hf<=24 && mf<=59 &&
-                    (hf!==24 || mf===0) && inicio!==fim && diaSelecionado;
-                if (valido) {
-                    const todos = dias[0].checked && dias.slice(1).every(d=>d.checked);
+                const faixaValida = hi<=23 && mi<=59 && hf<=24 && mf<=59 && (hf!==24 || mf===0);
+                if (!faixaValida) codigoPeriodo = 'FAIXA';
+                else if (inicio===fim) codigoPeriodo = 'EXTREMOS_IGUAIS';
+                else if (!diasMarcados) codigoPeriodo = dias[0].checked ? 'TODOS_SEM_MARCAS' : 'SEM_DIAS';
+                else {
+                    const todos = dias[0].checked && diasMarcados===7;
                     // A 24:00 endpoint explicitly covers the entire day. A
                     // firmware-dependent 23:59 endpoint stays scheduled.
                     periodo = todos && inicio===0 && fim===1440 ? 'integral' : 'agendado';
+                    codigoPeriodo = periodo==='integral' ? 'INTEGRAL' : 'AGENDADO';
                 }
             }
-            return {vinculo,assinatura,aplicar,titulo,grupo,periodo};
+            // Diagnostic classifications contain neither individual days nor actual times.
+            return {vinculo,assinatura,aplicar,titulo,grupo,periodo,codigoPeriodo};
         });
         const refs = window[chave](detalhes.map((d,i)=>{
             if (!d || detalhes.some(outro=>!outro) ||
@@ -631,6 +635,7 @@
         regras.forEach((r,i)=>{
             r.ref=refs[i];
             r.periodo = refs[i] && detalhes[i] ? detalhes[i].periodo : 'incerto';
+            r.periodoCodigo = refs[i] && detalhes[i] ? detalhes[i].codigoPeriodo : 'SEM_REFERENCIA';
         });
         if (editar) {
             const falha = {tipo:'mudou'};

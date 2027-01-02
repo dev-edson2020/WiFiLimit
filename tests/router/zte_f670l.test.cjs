@@ -504,8 +504,21 @@ test('classifica horário sem fingir bloqueio atual ou revelar horários brutos'
   assert.equal(plan(22,0,7,0).periodo,'agendado');
   assert.equal(plan(0,0,24,0,false).periodo,'agendado');
   assert.equal(plan(1,1,1,1).periodo,'incerto');
+  assert.equal(plan(1,1,1,1).periodoCodigo,'EXTREMOS_IGUAIS');
   assert.equal(plan(8,0,24,1).periodo,'incerto');
+  assert.equal(plan(8,0,24,1).periodoCodigo,'FAIXA');
   assert.equal(plan(8,0,8,'invalid').periodo,'incerto');
+  assert.equal(plan(8,0,8,'invalid').periodoCodigo,'FORMATO');
+  assert.equal(integral.periodoCodigo,'INTEGRAL');
+  const noDays=editorPage(form(1,'Aparelho','01',true));
+  noDays.doc.getElementById('EndHour:1').selectedIndex=1;
+  for(const day of ['Time_Day_Su','Time_Day_M','Time_Day_T','Time_Day_We','Time_Day_Th','Time_Day_Fri','Time_Day_Sa']) {
+    noDays.doc.getElementById(day+':1').checked=false;
+  }
+  assert.equal(noDays.read(0).regras[0].periodoCodigo,'TODOS_SEM_MARCAS');
+  assert.equal(noDays.read(0).regras[0].periodo,'incerto');
+  noDays.doc.getElementById('EveryDay:1').checked=false;
+  assert.equal(noDays.read(0).regras[0].periodoCodigo,'SEM_DIAS');
   assert.ok(!Object.keys(integral).some(k=>/dia|hora|mac|start|end|vinculo/i.test(k)));
 });
 
