@@ -43,3 +43,7 @@ Com nova autorização para ensaio ponta a ponta em Android real, usar apenas um
 ## Edição de horário ZTE — laboratório fechado
 
 A edição de horário em regra existente desativada está restrita ao APK QA do proprietário até comprovação física. A interface exige dias, intervalo no mesmo dia e revisão explícita; não altera nome, identidade, modo ou estado da regra, nem cria novas regras. O adaptador vincula a referência a todos os campos originais, recusa edição de regra ativa, sessão/firmware diferente, dados concorrentes, duração integral ainda não comprovada e referências expiradas. Um envio único é seguido de releitura independente e comparação das demais regras. Não habilita a regra nem afirma corte de tráfego. A versão pública permanece sem a escrita nova até a comprovação no equipamento real.
+
+## Navegação aprovada e pacote consolidado — 01/01/2027
+
+O responsável aprovou remover o menu inferior redundante e, depois de comparar as prévias, optou por não adicionar setas de retorno aos cabeçalhos. Mantêm-se os cards iniciais, o voltar nativo do Android e as telas internas com título e identidade visual existentes. A primeira sessão ZTE consulta automaticamente a lista completa; após cada gravação ou alteração o app reconsulta sem repetir a escrita anterior. A edição de horário foi validada somente em laboratório/QA e requer homologação física; duração integral, virada de dia e corte de tráfego real não são certificados pela simulação. O candidato 51 destina-se exclusivamente ao teste fechado do proprietário; seu APK não deve ser publicado.
