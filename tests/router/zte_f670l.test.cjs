@@ -856,3 +856,67 @@ test('creation refusal includes only a stable diagnostic code',()=>{
   assert.ok(!JSON.stringify(refused).includes('not-a-valid-pick'));
   f.doc.defaultView.close();
 });
+
+function scheduleEdit(mode='',override={}) {
+  const original=form(1,'Alvo','11')+form(2,'Outra','12');
+  const {f}=statusScan('',original,undefined,undefined,true);
+  const d=f.doc,w=d.defaultView,create=w.eval(createJs);
+  const get=(key,n=1)=>d.getElementById(key+':'+n);
+  get('FilterMode').selectedOptions[0].value='NotAllowed';
+  for(const key of ['StartHour','StartMin','EndHour','EndMin']){
+    get(key).innerHTML=Array.from({length:key.endsWith('Min')?60:24},(_,i)=>
+      '<option'+(i===(key==='EndHour'?20:key==='StartHour'?18:0)?' selected':'')+'>'+String(i).padStart(2,'0')+'</option>').join('');
+  }
+  const before=f.read(0);
+  assert.equal(before.regras[0].scheduleEditable,true);
+  const request={mode:'edit',ref:before.regras[0].ref,mask:5,start:540,end:600,...override};
+  let writes=0,adds=0;
+  const otherBefore=get('Name:ParentCtrl',2).value;
+  d.getElementById('addInstBar_ParentCtrl').onclick=()=>adds++;
+  get('Btn_apply_ParentCtrl').onclick=()=>{
+    writes++;
+    if(mode==='not-persisted')get('StartHour').options[18].selected=true;
+  };
+  d.getElementById('parentCtrl').onclick=()=>{
+    if(mode==='other-mutated')get('Time_Day_M',2).checked=false;
+    if(mode==='lost')get('topLine_ParentCtrl').closest('.form_content').remove();
+  };
+  if(mode==='expired')w[Symbol.for('controlepais.scheduleEdit')].until=0;
+  if(mode==='stale')get('Name:ParentCtrl',2).value='Mudou';
+  if(mode==='active')get('Enable1:ParentCtrl').click();
+  if(mode==='firmware')d.getElementById('page_footer').textContent='F670L V9.0.11P3N11';
+  let reply=create('edit-1',request);
+  for(let i=0;i<23&&['sent','wait'].includes(reply.tipo);i++){
+    if(i===16){
+      const state=w[Symbol.for('controlepais.create')];
+      if(state)state.until=0;
+    }
+    reply=create('edit-1',null);
+  }
+  assert.equal(create('edit-1',request).tipo,'unconfirmed');
+  if(reply.tipo==='confirmed'){
+    assert.equal(get('Name:ParentCtrl').value,'Alvo');
+    assert.equal(get('Name:ParentCtrl',2).value,otherBefore);
+    assert.equal(get('Enable0:ParentCtrl').checked,true);
+    assert.equal(get('Time_Day_M').checked,true);
+    assert.equal(get('Time_Day_We').checked,true);
+    assert.equal(get('Time_Day_T').checked,false);
+    assert.equal(get('StartHour').value,'09');
+    assert.equal(get('EndHour').value,'10');
+    assert.equal(f.read(0).regras.length,2);
+  }
+  w.close(); return [reply.tipo,writes,adds];
+}
+test('edita somente horários de uma regra desativada, uma gravação e releitura',()=>{
+  assert.deepEqual(scheduleEdit(),['confirmed',1,0]);
+});
+test('edição recusa regra ativa, expirada, alterada externamente ou firmware diferente',()=>{
+  for(const mode of ['expired','stale','active','firmware'])
+    assert.deepEqual(scheduleEdit(mode),['unconfirmed',0,0],mode);
+  for(const args of [{mask:0},{start:1200,end:800},{start:0,end:1439},{ref:'other'}])
+    assert.deepEqual(scheduleEdit('',args),['unconfirmed',0,0]);
+});
+test('edição não reenvia nem confirma leitura perdida ou outra regra alterada',()=>{
+  for(const mode of ['not-persisted','other-mutated','lost'])
+    assert.deepEqual(scheduleEdit(mode),['unconfirmed',1,0],mode);
+});

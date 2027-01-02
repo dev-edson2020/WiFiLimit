@@ -1,4 +1,4 @@
-// Local-only transaction for the observed disabled, same-day F670L form.
+// Local-only transactions for the observed disabled, same-day F670L form.
 // Android starts a transaction once and subsequently supplies only its nonce.
 (function create(id, request) {
     const visible = e => e && e.getClientRects().length && getComputedStyle(e).visibility==='visible';
@@ -10,6 +10,7 @@
     const panel=byId(document,'ParentCtrl_container');
     const txKey=Symbol.for('controlepais.create');
     const picks=Symbol.for('controlepais.picks');
+    const editKey=Symbol.for('controlepais.scheduleEdit');
     let diagnostic='ZTE_CREATE_GUARD';
     const check = (ok,reason=diagnostic) => { if (!ok) { diagnostic=reason; throw Error('invalid'); } };
     const result=tipo=>({tipo});
@@ -43,7 +44,11 @@
             const name=field('Name:ParentCtrl').value;
             const signature=JSON.stringify([n,title,name,radio[1].checked,parts,flags.map(f=>f.checked),
                 options.map(o=>[o.value,o.selectedOptions[0].textContent])]);
-            return {n,group,field,title,name,signature,parts,mac:parts.join('').toLowerCase(),off:radio[0].checked};
+            const mac=parts.join('').toLowerCase();
+            // Match the reader's private signature (Sunday before Monday).
+            const readerSignature=JSON.stringify([mac,name,[flags[0],flags[7],...flags.slice(1,7)].map(f=>f.checked),
+                options.map(o=>[o.value,o.selectedOptions[0].textContent])]);
+            return {n,group,field,title,name,signature,readerSignature,parts,mac,off:radio[0].checked};
         });
     };
     const valid=r=>r.name && r.title===r.name && r.parts.every(v=>/^[a-f\d]{2}$/i.test(v)) &&
@@ -61,6 +66,17 @@
         return r.off && mode.value==='NotAllowed' &&
             mode.selectedOptions[0].textContent.trim()==='Banir Acesso à Internet';
     };
+    const edited=t=>{
+        const list=rows();
+        check(list.length===t.base.length && t.base.filter(b=>b.n!==t.n).every(b=>list.some(r=>r.signature===b.signature)),
+            'ZTE_CREATE_ORIGINAL_CHANGED');
+        const matches=list.filter(r=>r.n===t.n);
+        check(matches.length===1,'ZTE_CREATE_EDIT_TARGET');
+        const r=matches[0];
+        check(valid(r) && r.name===t.name && r.mac===t.mac && disabled(r),'ZTE_CREATE_EDIT_TARGET');
+        return r;
+    };
+    const target=t=>t.edit ? edited(t) : added(t);
     const planned=(t,r)=>r.n===t.n && disabled(r) && r.name===t.name && r.mac===t.mac &&
         r.parts.every(v=>/^[a-f\d]{2}$/i.test(v)) && !r.field('EveryDay').checked &&
         days.every((k,i)=>r.field(k).checked===!!(t.mask&(1<<i))) &&
@@ -90,8 +106,32 @@
     try {
         guard();
         let t=window[txKey];
+        if (request?.mode==='edit') {
+            const choices=window[editKey];
+            delete window[editKey];
+            delete window[picks];
+            check(choices && Date.now()<choices.until && (!t || Date.now()>t.until),'ZTE_CREATE_EDIT_EXPIRED');
+            const {ref,mask,start,end}=request;
+            check([mask,start,end].every(Number.isInteger) && mask>0 && mask<=127 &&
+                start>=0 && start<end && end<1440 && !(start===0 && end===1439),'ZTE_CREATE_REQUEST');
+            const n=choices.refs.get(ref), list=rows();
+            check(n && list.length===choices.base.length && list.every(r=>valid(r) &&
+                choices.base.some(b=>b.n===r.n && b.signature===r.readerSignature && b.off===r.off)) &&
+                new Set(list.map(r=>r.mac)).size===list.length,'ZTE_CREATE_EDIT_BASE');
+            const matches=list.filter(r=>r.n===n);
+            check(matches.length===1 && disabled(matches[0]),'ZTE_CREATE_EDIT_TARGET');
+            const r=matches[0];
+            const clock=[Math.floor(start/60),start%60,Math.floor(end/60),end%60].map(v=>String(v).padStart(2,'0'));
+            t={id,edit:true,n,group:r.group,mac:r.mac,name:r.name,mask,clock,phase:'edit-fill',
+                until:Date.now()+18000,oldSignature:r.signature,base:list.map(({n,signature})=>({n,signature}))};
+            window[txKey]=t;
+            setTimeout(()=>{if(window[txKey]===t)delete window[txKey];},50000);
+            if (!visible(r.field('Btn_apply_ParentCtrl'))) click(r.field('instName_ParentCtrl'));
+            return wait();
+        }
         if (request) {
             const choices=window[picks];
+            delete window[editKey];
             delete window[picks];
             check(choices && Date.now()<choices.until && (!t || Date.now()>t.until),'ZTE_CREATE_PICK_EXPIRED');
             diagnostic='ZTE_CREATE_REQUEST';
@@ -156,6 +196,27 @@
             click(radio);
             return wait();
         }
+        if (t.phase==='edit-fill') {
+            const r=edited(t);
+            check(r.group===t.group && r.signature===t.oldSignature,'ZTE_CREATE_EDIT_BASE');
+            const apply=r.field('Btn_apply_ParentCtrl');
+            if(!visible(apply)) return wait();
+            const every=r.field('EveryDay');
+            if (every.checked) click(every);
+            days.forEach((key,i)=>{
+                const checkbox=r.field(key);
+                if (checkbox.checked!==!!(t.mask&(1<<i))) click(checkbox);
+            });
+            times.forEach((key,i)=>{
+                const select=r.field(key);
+                const options=Array.from(select.options).filter(o=>o.textContent.trim()===t.clock[i]);
+                check(options.length===1 && !options[0].disabled && !select.disabled,'ZTE_CREATE_EDIT_TIME');
+                options[0].selected=true;
+                select.dispatchEvent(new Event('change',{bubbles:true}));
+            });
+            t.phase='apply';
+            return wait();
+        }
         if (t.phase==='fill') {
             const r=added(t);
             check(r.group===t.group && r.n===t.n && disabled(r) && !r.name);
@@ -179,7 +240,7 @@
             return wait();
         }
         if (t.phase==='apply') {
-            const r=added(t);
+            const r=target(t);
             check(r.group===t.group && planned(t,r));
             const apply=r.field('Btn_apply_ParentCtrl');
             check(apply.value==='Aplicar' && r.field('changeArea_MACFilter').contains(apply));
@@ -196,9 +257,10 @@
             if (!visible(panel)) return wait();
             let list;
             try { list=rows(); } catch (_) { return wait(); }
-            if (list.length<t.base.length+1) return wait();
-            const r=added(t);
+            if (list.length<t.base.length+(t.edit?0:1)) return wait();
+            const r=target(t);
             if (r.title!==t.name) return wait();
+            if (t.edit && r.signature===t.oldSignature && !planned(t,r)) return wait();
             check(planned(t,r));
             t.phase='away';
             click(byId(document,'localnet'));
@@ -223,8 +285,9 @@
         if (!visible(panel)) { t.samples=0; return wait(); }
         let list;
         try { list=rows(); } catch (_) { t.samples=0; return wait(); }
-        if (list.length<t.base.length+1) { t.samples=0; return wait(); }
-        const r=added(t);
+        if (list.length<t.base.length+(t.edit?0:1)) { t.samples=0; return wait(); }
+        const r=target(t);
+        if (t.edit && r.signature===t.oldSignature && !planned(t,r)) { t.samples=0; return wait(); }
         check(valid(r) && planned(t,r));
         if (t.readSignature!==r.signature) { t.readSignature=r.signature; t.samples=0; }
         if ((t.samples=(t.samples||0)+1)<3) return wait();

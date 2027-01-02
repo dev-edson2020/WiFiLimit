@@ -60,6 +60,9 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
     fun interface OnCreate { fun request(ref: String, name: String, mask: Int, start: Int, end: Int) }
     private var creator: OnCreate? = null
     fun setCreateListener(action: OnCreate) { creator = action }
+    fun interface OnEdit { fun request(ref: String, mask: Int, start: Int, end: Int) }
+    private var editor: OnEdit? = null
+    fun setEditListener(action: OnEdit) { editor = action }
     private var scanListener: Runnable? = null
     private var clients by mutableStateOf<List<Client>?>(null)
     private var expired by mutableStateOf(false)
@@ -181,8 +184,22 @@ class RouterCardsView(context: Context, private val dark: Boolean) : AbstractCom
                         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                             .padding(16.dp).testTag("schedule_page"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             V1Header(if (create == null) "Agendamento" else "Adicionar aparelho", dark)
-                            if (create == null) SchedulePage(title, onDismissRouter = { draft = null })
-                            else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
+                            if (create == null) {
+                                val selected = draft
+                                val editableSchedule = selected != null && selected.state == "desligado" &&
+                                    selected.item.optBoolean("scheduleEditable") && editor != null
+                                SchedulePage(title, onDismissRouter = { draft = null },
+                                    routerEdit = editableSchedule,
+                                    clientDraftAvailable = current && pendingRef == null && selected != null && rows.any { it.ref == selected.ref },
+                                    routerClockWarning = clockWarning,
+                                    onRefreshExpiredDraft = { draft = null; scanListener?.run() },
+                                    onEdit = if (editableSchedule && selected != null) { plan ->
+                                        if (current && pendingRef == null && rows.any { it.ref == selected.ref && it.state == "desligado" }) {
+                                            draft = null
+                                            editor?.request(selected.ref, plan.daysMask, plan.startMinute, plan.endMinute)
+                                        }
+                                    } else null)
+                            } else SchedulePage(title, clientDraft = true, existingNames = rows.map { it.name },
                                 clientDraftAvailable = current && clients?.contains(create) == true && pendingRef == null,
                                 routerClockWarning = clockWarning,
                                 onRefreshExpiredDraft = { newClient = null; scanListener?.run() },

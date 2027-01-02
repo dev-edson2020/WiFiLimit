@@ -624,7 +624,8 @@
                 }
             }
             // Diagnostic classifications contain neither individual days nor actual times.
-            return {vinculo,assinatura,aplicar,titulo,grupo,periodo,codigoPeriodo};
+            return {vinculo,assinatura,aplicar,titulo,grupo,periodo,codigoPeriodo,
+                modo:tempos[4].value};
         });
         const refs = window[chave](detalhes.map((d,i)=>{
             if (!d || detalhes.some(outro=>!outro) ||
@@ -632,11 +633,25 @@
                 regras[i].duplicada || regras[i].tipo!=='internet' || regras[i].estado==='incerto') return '';
             return d.assinatura;
         }),pendente);
+        const editKey=Symbol.for('controlepais.scheduleEdit');
+        const editAllowed=!editar && !!autenticado && verifiedIdentity() &&
+            !lista(document,'input[type=password]').length && detalhes.every(d=>!!d) &&
+            painel.querySelectorAll('[id^="sub_ChildId0:"]').length===detalhes.length &&
+            new Set(detalhes.map(d=>d.vinculo)).size===detalhes.length;
+        const editRefs=new Map();
         regras.forEach((r,i)=>{
             r.ref=refs[i];
             r.periodo = refs[i] && detalhes[i] ? detalhes[i].periodo : 'incerto';
             r.periodoCodigo = refs[i] && detalhes[i] ? detalhes[i].codigoPeriodo : 'SEM_REFERENCIA';
+            // Only a confirmed, disabled and unique existing Internet rule
+            // can receive an opaque edit reference. Never expose its MAC.
+            r.scheduleEditable = !!(editAllowed && r.ref && r.estado==='desligado' &&
+                r.tipo==='internet' && detalhes[i]?.modo==='NotAllowed');
+            if (r.scheduleEditable) editRefs.set(r.ref,detalhes[i].titulo.id.split(':').pop());
         });
+        if (editAllowed) window[editKey]={until:Date.now()+180000,refs:editRefs,
+            base:detalhes.map((d,i)=>({n:d.titulo.id.split(':').pop(),signature:d.assinatura,off:regras[i].estado==='desligado'}))};
+        else delete window[editKey];
         if (editar) {
             const falha = {tipo:'mudou'};
             if (!autenticado || !visivel(autenticado) || lista(document,'input[type=password]').length ||

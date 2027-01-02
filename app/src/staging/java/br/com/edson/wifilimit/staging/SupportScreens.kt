@@ -229,9 +229,11 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     onCreate: ((String, WeeklySchedule) -> Unit)? = null,
     clientDraftAvailable: Boolean = true, onRefreshExpiredDraft: (() -> Unit)? = null,
     routerClockWarning: String = "",
+    routerEdit: Boolean = false, onEdit: ((WeeklySchedule) -> Unit)? = null,
     publish: ((WeeklySchedule, Boolean) -> Unit)? = null
 ) {
-    val initial = policy?.schedule ?: if (clientDraft) WeeklySchedule(daysMask = 0,
+    val routerDraft = clientDraft || routerEdit
+    val initial = policy?.schedule ?: if (routerDraft) WeeklySchedule(daysMask = 0,
         startMinute = 18 * 60, endMinute = 20 * 60) else WeeklySchedule(daysMask = 0)
     var ruleName by remember { mutableStateOf("") }
     val nameError = when {
@@ -244,7 +246,7 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
     var confirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var mode by remember { mutableIntStateOf(when {
-        clientDraft || initial.enabled -> 1
+        routerDraft || initial.enabled -> 1
         policy == null || policy.manualPause -> 0
         else -> 2
     }) }
@@ -266,14 +268,15 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
             label = { Text("Nome da regra") }, singleLine = true, isError = nameError.isNotEmpty(),
             supportingText = { Text(nameError.ifEmpty { "1 a 10 caracteres" }) })
     }
+    else if (routerEdit) Hint("Escolha o novo horário. A regra permanece desativada.")
     else {
         Hint("Agendamento indisponível neste roteador.")
         TextButton(onClick = { onDismissRouter?.invoke() }) { Text("Voltar") }
         return
     }
-    Text(if (clientDraft) "Horário no roteador" else "Bloqueio", fontWeight = FontWeight.Bold)
-    if (clientDraft && routerClockWarning.isNotBlank()) Hint(routerClockWarning, true)
-    if (!clientDraft) Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
+    Text(if (routerDraft) "Horário no roteador" else "Bloqueio", fontWeight = FontWeight.Bold)
+    if (routerDraft && routerClockWarning.isNotBlank()) Hint(routerClockWarning, true)
+    if (!routerDraft) Row(Modifier.fillMaxWidth().background(c.surfaceContainer, DesignV1.shape).padding(4.dp)) {
         val choices = if (policy == null) listOf("Sempre","Por horário") else listOf("Sempre","Por horário","Desativado")
         choices.forEachIndexed { index, label ->
             val chosen = mode == index
@@ -323,31 +326,35 @@ private val tonal @Composable get() = DesignV1.tonal(LocalPureNeon.current.dark)
                 }
             }
         }
-        if (end < start) Hint(if (clientDraft) "Escolha um intervalo no mesmo dia." else "Termina no dia seguinte.", true)
+        if (end < start) Hint(if (routerDraft) "Escolha um intervalo no mesmo dia." else "Termina no dia seguinte.", true)
         if (end == start) Hint("Escolha horários diferentes.", true)
         if (days == 0) Hint("Selecione pelo menos um dia.", true)
     }
-    if (clientDraft) {
+    if (routerDraft) {
         val wholeDay = start == 0 && end == 1439
         if (wholeDay) Hint("Dia todo ainda não está disponível.")
         if (!clientDraftAvailable) {
-            Hint("Consulta expirada. Nenhuma regra foi criada.", true)
+            Hint(if (routerEdit) "Consulta expirada. Nenhum horário foi salvo." else "Consulta expirada. Nenhuma regra foi criada.", true)
             TextButton(onClick = { onRefreshExpiredDraft?.invoke() }, enabled = onRefreshExpiredDraft != null) { Text("Voltar e atualizar") }
         }
-        val valid = clientDraftAvailable && ruleName.isNotBlank() && nameError.isEmpty() && days != 0 && start < end && !wholeDay && onCreate != null
-        FamilyButton("Revisar regra", valid) { confirm = true }
+        val valid = clientDraftAvailable && days != 0 && start < end && !wholeDay &&
+            (if (routerEdit) onEdit != null else ruleName.isNotBlank() && nameError.isEmpty() && onCreate != null)
+        FamilyButton(if (routerEdit) "Revisar horário" else "Revisar regra", valid) { confirm = true }
         if (confirm && valid) {
             val selected = listOf("Seg","Ter","Qua","Qui","Sex","Sáb","Dom")
                 .filterIndexed { i, _ -> days and (1 shl i) != 0 }.joinToString(", ")
             AlertDialog(onDismissRequest = { confirm = false },
                 modifier = Modifier.testTag("rule_review"),
-                title = { Text("Criar regra desativada?") },
-                text = { Text("$name · $ruleName\n$selected\n${WeeklySchedule.formatTime(start)} – ${WeeklySchedule.formatTime(end)}\n\nA criação não bloqueia o aparelho. Confira a regra antes de ativar."+if (routerClockWarning.isNotBlank()) "\n\n$routerClockWarning" else "") },
+                title = { Text(if (routerEdit) "Salvar novo horário?" else "Criar regra desativada?") },
+                text = { Text((if (routerEdit) name else "$name · $ruleName")+"\n$selected\n${WeeklySchedule.formatTime(start)} – ${WeeklySchedule.formatTime(end)}\n\n"+
+                    (if (routerEdit) "O horário anterior será substituído. A regra permanecerá desativada." else "A criação não bloqueia o aparelho. Confira a regra antes de ativar.")+
+                    if (routerClockWarning.isNotBlank()) "\n\n$routerClockWarning" else "") },
                 dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } },
                 confirmButton = { TextButton({
                     confirm = false
-                    onCreate?.invoke(ruleName, WeeklySchedule(true, days, start, end))
-                }) { Text("Criar desativada") } })
+                    val plan = WeeklySchedule(true, days, start, end)
+                    if (routerEdit) onEdit?.invoke(plan) else onCreate?.invoke(ruleName, plan)
+                }) { Text(if (routerEdit) "Salvar horário" else "Criar desativada") } })
         }
         return
     }

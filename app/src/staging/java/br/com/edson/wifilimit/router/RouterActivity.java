@@ -44,7 +44,7 @@ public final class RouterActivity extends ComponentActivity {
     private boolean ready, retryDocument, exiting;
     private volatile boolean active;
     private JSONObject reviewRule;
-    private boolean sent, creationSubmitted;
+    private boolean sent, creationSubmitted, editingSchedule;
     private final Session session = new Session();
     private boolean loginPainted, nativeLogin, unsupportedLogin;
     private boolean tpLinkReadOnly;
@@ -231,6 +231,8 @@ public final class RouterActivity extends ComponentActivity {
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         cards = new RouterCardsView(this,dark);
         cards.setCreateListener(this::createDisabled);
+        // Closed QA only until physical edit and readback are demonstrated.
+        if (BuildConfig.QA_ALL_SCREEN_CAPTURE) cards.setEditListener(this::editDisabledSchedule);
         cards.setScanListener(() -> {
             if (active && !exiting && !manualPanel && reviewRule == null && web != null &&
                     session.screen == Session.Screen.CARDS && wifi()) startRead(true);
@@ -1272,11 +1274,26 @@ public final class RouterActivity extends ComponentActivity {
         try {
             request.put("ref",ref).put("name",name).put("mask",mask).put("start",start).put("end",end);
         } catch (JSONException invalid) { return; }
+        beginRuleSchedule(request, false);
+    }
+
+    private void editDisabledSchedule(String ref, int mask, int start, int end) {
+        if (!BuildConfig.QA_ALL_SCREEN_CAPTURE || !canScanZte() || session.screen != Session.Screen.CARDS
+                || ref == null || ref.isEmpty()) return;
+        JSONObject request = new JSONObject();
+        try {
+            request.put("mode","edit").put("ref",ref).put("mask",mask).put("start",start).put("end",end);
+        } catch (JSONException invalid) { return; }
+        beginRuleSchedule(request,true);
+    }
+
+    private void beginRuleSchedule(JSONObject request, boolean edit) {
         cancelRead();
         int token = epoch;
         session.begin();
         renderScreen();
-        status.setText("Conferindo aparelho e regras…");
+        editingSchedule=edit;
+        status.setText(edit ? "Conferindo horário e regra…" : "Conferindo aparelho e regras…");
         creationSubmitted=false;
         handler.postDelayed(() -> { if(token==epoch) { qaRouterDiagnostic("create","ZTE_CREATE_TIMEOUT"); finishCreation(token,false); } },50000);
         advanceCreation(token,JSONObject.quote(java.util.UUID.randomUUID().toString()),request.toString());
@@ -1310,10 +1327,11 @@ public final class RouterActivity extends ComponentActivity {
     private void finishCreation(int token, boolean confirmed) {
         if (token!=epoch || !active || exiting) return;
         cancelRead();
-        Toast.makeText(this,confirmed ? "Regra criada desativada." : creationSubmitted ?
+        Toast.makeText(this,confirmed ? (editingSchedule ? "Horário salvo. Regra desativada." : "Regra criada desativada.") : creationSubmitted ?
             "Gravação enviada. Confira a lista antes de repetir." :
-            "Criação não confirmada. Atualize antes de repetir.",Toast.LENGTH_LONG).show();
+            (editingSchedule ? "Horário não confirmado. Atualize antes de repetir." : "Criação não confirmada. Atualize antes de repetir."),Toast.LENGTH_LONG).show();
         creationSubmitted=false;
+        editingSchedule=false;
         if (canScanZte()) startRead(true);
         else refresh();
     }

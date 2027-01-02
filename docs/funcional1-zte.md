@@ -39,3 +39,7 @@ O adaptador confere firmware, origem, sessão, inventário, índice novo, rádio
 ### Critério antes de liberar
 
 Com nova autorização para ensaio ponta a ponta em Android real, usar apenas um aparelho controlado pelo responsável. Comparar inventário e lista de clientes com o painel. Cancelar na revisão, comprovar ausência de mudança e depois criar uma única regra desligada. Conferir no painel e após reiniciar o app. Validar o novo cartão sem duplicidade. Remoção manual apenas pelo responsável autorizado após reconfirmar nome, MAC e parâmetros. Comparar novamente todas as regras com o inventário inicial. Nenhuma autorização para ativar está implícita. Se não houver confirmação inequívoca, interromper o ensaio.
+
+## Edição de horário ZTE — laboratório fechado
+
+A edição de horário em regra existente desativada está restrita ao APK QA do proprietário até comprovação física. A interface exige dias, intervalo no mesmo dia e revisão explícita; não altera nome, identidade, modo ou estado da regra, nem cria novas regras. O adaptador vincula a referência a todos os campos originais, recusa edição de regra ativa, sessão/firmware diferente, dados concorrentes, duração integral ainda não comprovada e referências expiradas. Um envio único é seguido de releitura independente e comparação das demais regras. Não habilita a regra nem afirma corte de tráfego. A versão pública permanece sem a escrita nova até a comprovação no equipamento real.

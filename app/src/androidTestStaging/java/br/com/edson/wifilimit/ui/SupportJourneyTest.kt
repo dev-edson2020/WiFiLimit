@@ -147,6 +147,50 @@ class SupportJourneyTest {
         }
     }
 
+
+    @Test fun editDisabledScheduleRequiresReview() {
+        ActivityScenario.launch<Activity>(launcher).use { scenario ->
+            var edits = 0
+            var toggles = 0
+            scenario.onActivity { activity ->
+                val cards = RouterCardsView(activity, false)
+                activity.setContentView(ScrollView(activity).apply { addView(cards) })
+                cards.setRows(JSONArray()
+                    .put(JSONObject().put("nome","Notebook").put("tipo","internet")
+                        .put("estado","desligado").put("periodo","agendado").put("ref","edit-fixture")
+                        .put("scheduleEditable",true))
+                    .put(JSONObject().put("nome","Celular").put("tipo","internet")
+                        .put("estado","ligado").put("periodo","agendado").put("ref","active-fixture")
+                        .put("scheduleEditable",false)))
+                cards.setEditListener { ref,mask,start,end ->
+                    assertEquals("edit-fixture",ref)
+                    assertEquals(1,mask)
+                    assertEquals(1080,start)
+                    assertEquals(1200,end)
+                    edits++
+                }
+                cards.setToggleListener { _,_ -> toggles++; false }
+                cards.setInteractivity(true,null,false)
+            }
+            tap("Celular")
+            ui.onNodeWithText("Revisar horário").assertDoesNotExist()
+            tap("Voltar")
+            tap("Notebook")
+            ui.onNodeWithText("Nome da regra").assertDoesNotExist()
+            ui.onNodeWithText("Revisar horário").assertIsNotEnabled()
+            tap("Seg")
+            ui.onNodeWithText("Revisar horário").performScrollTo().performClick()
+            ui.onNodeWithText("Salvar novo horário?").assertIsDisplayed()
+            tap("Cancelar")
+            assertEquals(0,edits)
+            ui.onNodeWithText("Revisar horário").performScrollTo().performClick()
+            tap("Salvar horário")
+            ui.waitForIdle()
+            assertEquals(1,edits)
+            assertEquals(0,toggles)
+        }
+    }
+
     @Test fun expiredClientDraftRemainsVisibleWithoutWriting() {
         ActivityScenario.launch<Activity>(launcher).use { scenario ->
             var creates = 0
