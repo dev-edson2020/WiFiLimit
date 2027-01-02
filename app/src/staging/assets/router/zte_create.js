@@ -110,7 +110,9 @@
             t={id,mac,name,mask,clock,phase:'draft',until:Date.now()+18000,
                 base:list.map(({n,signature})=>({n,signature}))};
             window[txKey]=t;
-            setTimeout(()=>{if(window[txKey]===t) delete window[txKey];},19000);
+            // A single write may need a longer asynchronous readback. The
+            // pre-write deadline still limits any new submission.
+            setTimeout(()=>{if(window[txKey]===t) delete window[txKey];},50000);
             diagnostic='ZTE_CREATE_ADD_CONTROL';
             click(byId(document,'addInstBar_ParentCtrl'));
             return wait();
@@ -183,10 +185,18 @@
             check(apply.value==='Aplicar' && r.field('changeArea_MACFilter').contains(apply));
             guard();
             t.phase='saved';
+            t.until=Date.now()+30000;
             click(apply);
             return result('sent');
         }
         if (t.phase==='saved') {
+            // After Apply, the physical router can temporarily render only
+            // the original rows or replace the entire panel. This is a
+            // read-only phase: wait for a complete list, never send again.
+            if (!visible(panel)) return wait();
+            let list;
+            try { list=rows(); } catch (_) { return wait(); }
+            if (list.length<t.base.length+1) return wait();
             const r=added(t);
             if (r.title!==t.name) return wait();
             check(planned(t,r));
@@ -196,8 +206,10 @@
         }
         if (t.phase==='away') {
             if (visible(panel)) return wait();
+            const internet=byId(document,'internet');
+            if (!visible(internet)) return wait();
             t.phase='internet';
-            click(byId(document,'internet'));
+            click(internet);
             return wait();
         }
         if (t.phase==='internet') {
@@ -208,9 +220,13 @@
             return wait();
         }
         check(t.phase==='read');
-        if (!visible(panel) || rows().length<t.base.length+1) return wait();
+        if (!visible(panel)) { t.samples=0; return wait(); }
+        let list;
+        try { list=rows(); } catch (_) { t.samples=0; return wait(); }
+        if (list.length<t.base.length+1) { t.samples=0; return wait(); }
         const r=added(t);
         check(valid(r) && planned(t,r));
+        if (t.readSignature!==r.signature) { t.readSignature=r.signature; t.samples=0; }
         if ((t.samples=(t.samples||0)+1)<3) return wait();
         delete window[txKey];
         return result('confirmed');

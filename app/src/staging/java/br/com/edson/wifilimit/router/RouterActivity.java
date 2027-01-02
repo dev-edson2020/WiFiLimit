@@ -44,7 +44,7 @@ public final class RouterActivity extends ComponentActivity {
     private boolean ready, retryDocument, exiting;
     private volatile boolean active;
     private JSONObject reviewRule;
-    private boolean sent;
+    private boolean sent, creationSubmitted;
     private final Session session = new Session();
     private boolean loginPainted, nativeLogin, unsupportedLogin;
     private boolean tpLinkReadOnly;
@@ -1212,7 +1212,14 @@ public final class RouterActivity extends ComponentActivity {
                                     }
                                 }
                                 show(rows);
-                                cards.noteRouterClock(RouterAdapters.routerClockWarning(result.optString("routerClock"),java.time.LocalDateTime.now()));
+                                String routerClock=result.optString("routerClock");
+                                String clockWarning=RouterAdapters.routerClockWarning(routerClock,java.time.LocalDateTime.now());
+                                if ("ZTE".equals(profile.manufacturer)) {
+                                    if (BuildConfig.QA_ALL_SCREEN_CAPTURE) android.util.Log.i("WiFiLimitRouterQA",
+                                        "ZTE clockPresent="+!routerClock.isEmpty()+" clockWarning="+!clockWarning.isEmpty());
+                                    if (routerClock.isEmpty()) clockWarning="Relógio do roteador não confirmado. Confira antes de agendar.";
+                                }
+                                cards.noteRouterClock(clockWarning);
                                 if (requested) {
                                     cards.setClients(clients,partial);
                                     cards.noteControllerMissing(controllerMissing);
@@ -1251,13 +1258,18 @@ public final class RouterActivity extends ComponentActivity {
         session.begin();
         renderScreen();
         status.setText("Conferindo aparelho e regras…");
-        handler.postDelayed(() -> { if(token==epoch) { qaRouterDiagnostic("create","ZTE_CREATE_TIMEOUT"); finishCreation(token,false); } },19000);
+        creationSubmitted=false;
+        handler.postDelayed(() -> { if(token==epoch) { qaRouterDiagnostic("create","ZTE_CREATE_TIMEOUT"); finishCreation(token,false); } },50000);
         advanceCreation(token,JSONObject.quote(java.util.UUID.randomUUID().toString()),request.toString());
     }
 
     private void advanceCreation(int token, String nonce, String initial) {
         if (token!=epoch || !active || exiting || manualPanel || web==null) return;
-        if (!wifi() || web.getProgress()!=100) { qaRouterDiagnostic("create","ZTE_CREATE_WEB_BUSY"); finishCreation(token,false); return; }
+        if (!wifi()) { qaRouterDiagnostic("create","ZTE_CREATE_WEB_BUSY"); finishCreation(token,false); return; }
+        if (web.getProgress()!=100) {
+            handler.postDelayed(() -> advanceCreation(token,nonce,initial),200);
+            return;
+        }
         web.evaluateJavascript(creator+"("+nonce+","+initial+")",raw -> {
             if (token!=epoch || !active || exiting || web==null) return;
             String phase;
@@ -1267,7 +1279,8 @@ public final class RouterActivity extends ComponentActivity {
                 if ("unconfirmed".equals(phase)) qaRouterDiagnostic("create",reply.optString("reason"));
             }
             catch (JSONException | NullPointerException e) { phase = ""; }
-            if ("sent".equals(phase)) status.setText("Conferindo a gravação no roteador…");
+            if ("sent".equals(phase)) { creationSubmitted=true; qaRouterDiagnostic("create","ZTE_CREATE_SENT"); status.setText("Conferindo a gravação no roteador…"); }
+            if ("confirmed".equals(phase)) qaRouterDiagnostic("create","ZTE_CREATE_CONFIRMED");
             if ("wait".equals(phase) || "sent".equals(phase)) {
                 // Never resubmit the initial request, even after a delayed callback.
                 handler.postDelayed(() -> advanceCreation(token,nonce,"null"),200);
@@ -1278,8 +1291,10 @@ public final class RouterActivity extends ComponentActivity {
     private void finishCreation(int token, boolean confirmed) {
         if (token!=epoch || !active || exiting) return;
         cancelRead();
-        Toast.makeText(this,confirmed ? "Regra criada desativada." :
-            "Criação não confirmada. Confira a lista antes de tentar novamente.",Toast.LENGTH_LONG).show();
+        Toast.makeText(this,confirmed ? "Regra criada desativada." : creationSubmitted ?
+            "Gravação enviada. Confira a lista antes de repetir." :
+            "Criação não confirmada. Atualize antes de repetir.",Toast.LENGTH_LONG).show();
+        creationSubmitted=false;
         refresh();
     }
 

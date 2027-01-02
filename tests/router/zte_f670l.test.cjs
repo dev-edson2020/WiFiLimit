@@ -626,7 +626,7 @@ function creation(mode='',override={},url=undefined) {
   const d=f.doc,w=d.defaultView, create=w.eval(createJs), panel=d.getElementById('ParentCtrl_container');
   const draft=17, suffix=':'+draft;
   const get=k=>d.getElementById(k+suffix);
-  let writes=0, opened=0, selected=0;
+  let writes=0, opened=0, selected=0, lateSavedGroup=null;
   const request={ref:result.clientes[0].pick,name:'WFLAB1230',mask:9,start:1330,end:1340,...override};
   const click=d.getElementById('addInstBar_ParentCtrl');
   click.onclick=()=>{
@@ -659,6 +659,10 @@ function creation(mode='',override={},url=undefined) {
       writes++;
       if(mode==='timeout')return;
       get('instName_ParentCtrl').textContent=get('Name:ParentCtrl').value;
+      if(mode==='late-save') {
+        lateSavedGroup=get('topLine_ParentCtrl').closest('.form_content');
+        lateSavedGroup.remove();
+      }
     };
   };
   d.getElementById('parentCtrl').onclick=()=>{
@@ -675,6 +679,7 @@ function creation(mode='',override={},url=undefined) {
   if(mode==='logout')d.getElementById('LogOffLnk').remove();
   let reply=create('fixture',request);
   for(let i=0;i<22 && ['sent','wait'].includes(reply.tipo);i++) {
+    if(i===9 && lateSavedGroup) { panel.appendChild(lateSavedGroup); lateSavedGroup=null; }
     if(i===15) {
       const state=w[Symbol.for('controlepais.create')];
       if(state)state.until=0;
@@ -698,6 +703,7 @@ function creation(mode='',override={},url=undefined) {
 }
 test('criação desativada por MAC com índice dinâmico, inventário e releitura',()=>{
   assert.deepEqual(creation(),['confirmed',1,1,1]);
+  assert.deepEqual(creation('late-save'),['confirmed',1,1,1]);
   assert.equal(creation('',{name:'X'})[0],'confirmed');
   assert.equal(creation('',{name:'A123456789'})[0],'confirmed');
 });
@@ -816,7 +822,7 @@ test('late status redraw closes WLAN: reopen the new bar and read the fresh inve
 
 test('reports only an authenticated local router wall clock with the observed format',()=>{
   const f=editorPage(form(7,'Test','01'));
-  f.doc.body.insertAdjacentHTML('beforeend','<div id="timeArea">Hora atual: 2027-01-01T21:58</div>');
+  f.doc.body.insertAdjacentHTML('beforeend','<div id="timeArea" hidden>Hora atual: 2027-01-01T21:58</div>');
   assert.equal(f.read(0).routerClock,'2027-01-01T21:58');
   f.doc.getElementById('timeArea').textContent='Hora atual: Carregando...';
   assert.equal(f.read(0).routerClock,undefined);
